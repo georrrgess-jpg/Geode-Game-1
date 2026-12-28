@@ -20,7 +20,7 @@ from mathutils import Matrix  # noqa: E402
 from PIL import Image, ImageChops, ImageFilter  # noqa: E402
 
 import rig  # noqa: E402
-import geodes as G  # noqa: E402
+import geodes_v7 as G  # noqa: E402
 import hammers_lib as L  # noqa: E402
 import vault as VA  # noqa: E402
 
@@ -491,17 +491,157 @@ def river(depth=1.0):
     return m
 
 
+def _cut(n, h, view, px, tilt, seed, round_=70.0, ball=9.0, ss=2, thick=1.0):
+    """Clear blue glass with flat faces, followed ray by ray: `n` are the faces' directions and `h` how far out they lie.
+    Returns what is seen through it and what shines on its front, each straight RGB and alpha, 0 to 1."""
+    m = px * ss
+    a = math.radians(tilt)
+    look = np.array([0, math.cos(a), -math.sin(a)])
+    right, up = np.array([1.0, 0, 0]), np.array([0, math.sin(a), math.cos(a)])
+    g = (np.arange(m) + 0.5) / m * view - view / 2
+    gx, gy = np.meshgrid(g, -g)
+    o = gx[..., None] * right + gy[..., None] * up - 5 * look
+    d = np.broadcast_to(look, o.shape)
+
+    def normal(p):
+        """The faces' directions, worn round where two meet."""
+        far = np.concatenate([p @ n.T - h, np.linalg.norm(p, axis=-1, keepdims=True) - ball], -1)
+        w = np.exp(round_ * (far - far.max(-1, keepdims=True)))
+        w /= w.sum(-1, keepdims=True)
+        v = w[..., :-1] @ n + w[..., -1:] * p / np.maximum(np.linalg.norm(p, axis=-1, keepdims=True), 1e-6)
+        edge = 1 - np.sort(w, -1)[..., -1]
+        return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-6), far.argmax(-1), edge, w
+
+    def leave(p, v):
+        """From inside: how far to the face it leaves by."""
+        dn = v @ n.T
+        t = np.where(dn > 1e-6, (h - p @ n.T) / np.maximum(dn, 1e-6), 1e9).min(-1)
+        b = (p * v).sum(-1)
+        return np.maximum(np.minimum(t, -b + np.sqrt(np.maximum(b * b - (p * p).sum(-1) + ball * ball, 0))), 0)
+
+    dn = d @ n.T
+    q = (h - o @ n.T) / np.where(np.abs(dn) < 1e-9, 1e-9, dn)
+    t0 = np.where(dn < 0, q, -1e9).max(-1)
+    t1 = np.where(dn > 0, q, 1e9).min(-1)
+    b = (o * d).sum(-1)
+    disc = b * b - (o * o).sum(-1) + ball * ball
+    root = np.sqrt(np.maximum(disc, 0))
+    t0, t1 = np.maximum(t0, -b - root), np.minimum(t1, -b + root)
+    hit = (t1 > t0) & (disc > 0)
+    p0 = o + t0[..., None] * d
+    n0, face, edge, share = normal(p0)
+    rs = np.random.RandomState(seed)
+    tone = rs.permutation(np.resize([0.34, 0.95, 1.75], len(h) + 1))
+
+    def room(v):
+        """What stands about it: a lamp upper left, a cool window at the right, dark wood below."""
+        lamp = np.exp(-(1 - np.clip(v @ np.array([-0.55, -0.4, 0.73]), -1, 1)) / 0.10)
+        side = np.exp(-(1 - np.clip(v @ np.array([0.86, 0.35, 0.36]), -1, 1)) / 0.07)
+        sky = 0.30 + 0.42 * np.clip(v[..., 2:3] * 0.5 + 0.5, 0, 1)
+        return sky + lamp[..., None] * np.array([2.0, 1.9, 1.7]) + side[..., None] * np.array([0.7, 1.1, 1.5])
+
+    def bend(v, m_, eta):
+        c = -(v * m_).sum(-1, keepdims=True)
+        k = 1 - eta * eta * (1 - c * c)
+        return eta * v + (eta * c - np.sqrt(np.maximum(k, 0))) * m_, k[..., 0] < 0
+    v, _ = bend(d, n0, 1 / 1.45)
+    p = p0
+    way = np.zeros(hit.shape)
+    seen = np.zeros((*hit.shape, 3))
+    left = np.ones(hit.shape)
+    for turn in range(3):
+        t = leave(p, v)
+        p = p + t[..., None] * v
+        way += t
+        nb, fb, eb, _ = normal(p)
+        out, stuck = bend(v, -nb, 1.45)
+        go = np.where(stuck & (turn < 2), 0.12, 1.0) * left
+        light = room(np.where(stuck[..., None], v, out)) * tone[fb][..., None] * (1 + 1.4 * eb[..., None])
+        seen += go[..., None] * light * np.exp(-way[..., None] * np.array([1.55, 0.50, 0.06]) * thick)
+        left = left - go
+        v = v - 2 * (v * nb).sum(-1, keepdims=True) * nb
+        p = p - nb * 1e-4
+    # the light it gathers opposite the lamp, low on the right, just inside the edge
+    side = n0 @ right
+    high = n0 @ up
+    rim = np.clip(1 - np.abs((n0 * d).sum(-1)), 0, 1)
+    low = np.clip((side * 0.72 - high * 0.70 - 0.35) / 0.5, 0, 1) ** 1.3
+    seen += (low * np.clip(rim * 1.5, 0, 1))[..., None] * np.array([0.30, 0.95, 1.25])
+    fres = 0.04 + 0.96 * rim ** 5
+    back = 1 - np.exp(-1.25 * seen)
+    # each face holds one of three blues, lighter the more it looks to the lamp, and clearer toward the bottom
+    blues = np.array([[0.012, 0.070, 0.36], [0.050, 0.27, 0.80], [0.20, 0.58, 1.0]])
+    turned = n @ np.array([-0.42, -0.30, 0.62]) + rs.uniform(-0.30, 0.30, len(n))
+    rank = np.digitize(turned, np.quantile(turned[n @ look < -0.15], [0.36, 0.72])) if len(n) > 12 else rs.randint(0, 3, len(n))
+    face_blue = share[..., :-1] @ blues[rank] + share[..., -1:] * blues[1]
+    fall = 1.12 - 0.30 * np.clip(gy / view + 0.5, 0, 1)
+    back = 1 - (1 - np.clip(back, 0, 1)) * (1 - 0.86 * face_blue * fall[..., None])
+    # the front: its edges catch light, its rim is bright, each face has a breath of its own
+    lit = np.clip(n0 @ np.array([-0.55, -0.4, 0.73]), 0, 1)
+    sheen = 0.07 + 0.20 * lit ** 3 * tone[face] / 1.75 + 0.75 * edge * (0.30 + lit) + 0.75 * np.clip(fres * 1.6, 0, 1)
+    front = np.concatenate([np.ones((*hit.shape, 3)) * np.array([0.80, 0.93, 1.0]), np.clip(sheen, 0, 0.92)[..., None]], -1)
+
+    def small(img, alpha):
+        img = np.concatenate([img[..., :3] * alpha[..., None], alpha[..., None]], -1)
+        img = img.reshape(px, ss, px, ss, 4).mean((1, 3))
+        img[..., :3] /= np.maximum(img[..., 3:], 1e-4)
+        return img
+    cover = hit.astype(float)
+    return small(back, cover), small(front[..., :3], front[..., 3] * cover), (n0, face, edge, gx, gy, hit, p0)
+
+
+def _picture_of(img):
+    return Image.fromarray((np.clip(img, 0, 1) * 255).astype('uint8'), 'RGBA')
+
+
 def glass():
-    rig.reset(view=2.36, tilt=11)
-    geode(glass=True).data.materials.append(river())
-    img = shoot(560, 560, 32)
-    # clear toward its heart, so what turns inside can be made out
-    w, h = img.size
-    yy, xx = np.mgrid[0:h, 0:w]
-    d = np.sqrt(((xx / w - 0.5) / 0.42) ** 2 + ((yy / h - 0.5) / 0.42) ** 2)
-    a = np.asarray(img.getchannel('A')).astype(float) * (0.7 + 0.3 * np.clip((d - 0.35) / 0.5, 0, 1))
-    img.putalpha(Image.fromarray(a.astype('uint8')))
-    save(img, 'scene/rare_glass', 82)
+    """The stone as river glass, and what it breaks into. A sheet of 960 by 640: seen through it (480), its front (480), six shards of 160.
+    What it holds is drawn between the two; src/vault/scenes/rare.ts repeats the places."""
+    rs = np.random.RandomState(12)  # the faces of the rough stone, so one turns into the other
+    n = G.normalize(rs.normal(size=(30, 3)))
+    h = rs.uniform(0.82, 0.97, 30) - 0.015
+    back, front, (n0, face, edge, gx, gy, hit, p0) = _cut(n, h, 2.36, 480, 11, 5, 52.0, 1.03)
+    # one hard glint upper left: the window in the lamp, bent over the face it lies on
+    w, hh = 480, 480
+    glint = Image.new('L', (w * 4, hh * 4))
+    from PIL import ImageDraw
+    pen = ImageDraw.Draw(glint)
+    at = lambda x, y: ((x / 2.36 + 0.5) * w * 4, (0.5 - y / 2.36) * hh * 4)
+    pen.polygon([at(-0.63, 0.34), at(-0.56, 0.47), at(-0.40, 0.64), at(-0.26, 0.54), at(-0.40, 0.38), at(-0.48, 0.22)], fill=255)
+    pen.polygon([at(-0.66, 0.25), at(-0.64, 0.30), at(-0.51, 0.17), at(-0.55, 0.06)], fill=200)
+    glint = np.asarray(glint.filter(ImageFilter.GaussianBlur(5)).resize((w, hh), Image.LANCZOS)).astype(float) / 255
+    yy, xx = np.mgrid[0:hh, 0:w]
+    glint *= np.clip(1.25 - ((xx - 0.26 * w) + (yy - 0.30 * hh)) / (0.30 * w), 0.7, 1)
+    a = front[..., 3]
+    front[..., :3] = front[..., :3] * (1 - glint[..., None]) + glint[..., None]
+    front[..., 3] = np.maximum(a, np.clip(glint * 1.15, 0, 1) * (back[..., 3] > 0.9))
+    sheet = Image.new('RGBA', (960, 640))
+    sheet.paste(keyline(_picture_of(back), 1.8), (0, 0))
+    sheet.paste(_picture_of(front), (480, 0))
+    # shards: thin slabs with broken sides
+    rs = np.random.RandomState(4)
+    for i in range(6):
+        sides = (3, 4, 3, 5, 4, 3)[i]
+        a = (np.arange(sides) + rs.uniform(-0.24, 0.24, sides)) / sides * math.tau + rs.uniform(0, 6)
+        lie = rs.uniform(-0.35, 0.35, sides)
+        n = [np.array([math.cos(q), l, math.sin(q)]) for q, l in zip(a, lie)]
+        far = list(rs.uniform(0.34, 0.62, sides) * (0.8 if sides > 3 else 0.62))
+        for y in (-1, 1):
+            n.append(np.array([rs.uniform(-0.45, 0.45), y, rs.uniform(-0.45, 0.45)]))
+            far.append(0.17)
+        n.append(np.array([rs.uniform(-0.8, 0.8), -1, rs.uniform(-0.8, 0.8)]))
+        far.append(0.2)
+        b, f, _ = _cut(G.normalize(np.array(n)), np.array(far), 2.3, 160, 0, 20 + i, 60.0, thick=2.2)
+        img = _picture_of(b)
+        img.alpha_composite(_picture_of(f))
+        box = img.getbbox()
+        img = img.crop(box)
+        k = 146 / max(img.size)
+        img = img.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS)
+        cell = Image.new('RGBA', (160, 160))
+        cell.paste(img, ((160 - img.width) // 2, (160 - img.height) // 2))
+        sheet.paste(keyline(cell, 1.4), (i * 160, 480))
+    save(sheet, 'scene/rare_glass', 84, 86)
 
 
 def drop_glass(name='drop', deep='#072C7C'):

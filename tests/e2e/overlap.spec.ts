@@ -10,7 +10,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { computeStage, stageRects } from '../../src/shared/layout';
-import { TITAN_WAKE } from '../../src/titan/data';
+import { wakeAt } from '../../src/titan/data';
 import { BUDDIES } from '../../src/buddy/roster';
 import { ALL_SIZES, boot, FULL, player, raise, REWARDS, SCREENS, SOME_SIZES, tap, walk } from './fit';
 
@@ -59,6 +59,68 @@ for (const [width, height] of SIZES) {
       if (cut.size) await picture(page, `${width}-${s.name}`);
       cut.forEach((c) => found.push(`${s.name}: ${c}`));
       await walk(page, s.close, () => page.evaluate(() => window.__clock.run(400)));
+    }
+    expect(found).toEqual([]);
+  });
+}
+
+/** Runs in the page: every button and every word that lies under the notch or in the strip of the home bar. */
+function covered([top, right, bottom, left]: readonly number[]): string[] {
+  const out = new Set<string>();
+  const layer = [...document.querySelectorAll('.sheet, .rf, .vault-screen, .tt-screen, .dg-screen')].filter((e) => e.getClientRects().length).pop() ?? document.getElementById('shell')!;
+  for (const e of layer.querySelectorAll<HTMLElement>('*')) {
+    const button = e.matches('button, a, input');
+    const word = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
+    if (!button && !word || e.closest('[aria-hidden="true"], .sr-only, .gold-fly')) continue;
+    if (!e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+    const range = document.createRange();
+    range.selectNodeContents(e);
+    const b = button ? e.getBoundingClientRect() : range.getBoundingClientRect();
+    if (b.width < 4 || b.height < 4) continue;
+    // what a list can bring into the clear is not covered, and what it has put away is not in sight
+    let rolls = false, across = false, away = false;
+    for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) {
+      const s = getComputedStyle(p), r = p.getBoundingClientRect();
+      if (/auto|scroll/.test(s.overflowY) && p.scrollHeight > p.clientHeight + 1) rolls = true;
+      if (/auto|scroll/.test(s.overflowX) && p.scrollWidth > p.clientWidth + 1) across = true;
+      if (s.overflow !== 'visible' && (b.top >= r.bottom - 1 || b.bottom <= r.top + 1 || b.left >= r.right - 1 || b.right <= r.left + 1)) away = true;
+    }
+    if (away) continue;
+    const name = `${window.__eyes.name(e)} "${e.textContent!.trim().slice(0, 16)}"`;
+    if (!across && b.left < left! - 1) out.add(`${name} ${Math.round(left! - b.left)} px under the notch on the left`);
+    if (!across && b.right > innerWidth - right! + 1) out.add(`${name} ${Math.round(b.right - innerWidth + right!)} px under the notch on the right`);
+    if (!rolls && b.top < top! - 1) out.add(`${name} ${Math.round(top! - b.top)} px under the notch`);
+    if (!rolls && b.bottom > innerHeight - bottom! + 1) out.add(`${name} ${Math.round(b.bottom - innerHeight + bottom!)} px in the home bar`);
+  }
+  return [...out];
+}
+
+for (const [how, width, height, edges] of [['sideways', 844, 390, [0, 47, 21, 47]], ['upright', 390, 844, [47, 0, 34, 0]]] as const) {
+  test(`the notch and the home bar cover nothing on any screen: ${how}`, async ({ page }) => {
+    test.setTimeout(300_000);
+    const cdp = await page.context().newCDPSession(page);
+    const [top, right, bottom, left] = edges;
+    await cdp.send('Emulation.setSafeAreaInsetsOverride' as never, { insets: { top, right, bottom, left } } as never);
+    await boot(page, { width, height, save: player('late') });
+    const found: string[] = [];
+    for (const s of SCREENS) {
+      if (!wanted(s.name)) continue;
+      await walk(page, s.open, () => page.evaluate(() => window.__clock.run(700)));
+      const under = await page.evaluate(covered, edges);
+      if (under.length) await picture(page, `notch-${how}-${s.name}`);
+      found.push(...under.map((u) => `${s.name}: ${u}`));
+      await walk(page, s.close, () => page.evaluate(() => window.__clock.run(400)));
+    }
+    for (const kind of REWARDS) {
+      if (!wanted(kind)) continue;
+      await page.evaluate(raise, kind);
+      await page.evaluate(() => window.__clock.run(2600));
+      const under = await page.evaluate(covered, edges);
+      if (under.length) await picture(page, `notch-${how}-${kind}`);
+      found.push(...under.map((u) => `${kind}: ${u}`));
+      await tap(page, 'reveal-continue');
+      await tap(page, 'daily-close');
+      await page.evaluate(() => window.__clock.run(400));
     }
     expect(found).toEqual([]);
   });
@@ -153,10 +215,13 @@ for (const [width, height] of SIZES) {
     test.setTimeout(400_000);
     const found: string[] = [];
     const look = watcher(page, width, found);
-    await boot(page, { width, height, save: player('late') });
+    // three places that were bought and not seen yet: each gets its whole arrival
+    const late = player('late');
+    await boot(page, { width, height, save: { ...late, tips: [...late.tips!, 'bought-2', 'bought-5', 'bought-9'] } });
     for (const place of wanted('travel') ? [2, 5, 9] : []) {
       await page.evaluate((n) => window.__GEODE_DEBUG__!.setPlace(n), place);
       await look(`travel to ${place}`, 2400);
+      await expect(page.locator('.tv-facts')).toHaveCount(1);
       // what the new place brings
       await look(`arrived at ${place}`, 3000);
       await tap(page, 'reveal-continue');
@@ -214,9 +279,11 @@ for (const [who, place] of [['early', 1], ['mid', 5], ['late', 8]] as const) {
     test(`an evening at place ${place} brings no two things together at ${width}x${height}`, async ({ page }) => {
       test.setTimeout(500_000);
       const save = player(who);
+      // the trip in "chest while travelling" is a first arrival
+      save.tips = [...save.tips!, `bought-${place > 1 ? place - 1 : 2}`];
       // the Titan of this place wakes in the middle of it, and the player was away for a day
       const cracks = save.tierCracks.slice();
-      cracks[place - 1] = TITAN_WAKE[1] - 3;
+      cracks[place - 1] = wakeAt(place)[1] - 3;
       const titan = { ...save.titan, medals: save.titan.medals.map((m, i) => (i === place - 1 ? 1 : m)) };
       await boot(page, { width, height, save: { ...save, tierCracks: cracks, titan, lastSeen: Date.now() - 26 * 36e5 } });
       const found = new Set<string>();
@@ -302,9 +369,9 @@ test('a level of three digits clears the arrow, and leaves the picture in sight'
   }
 });
 
-test('the word of a reminder lies on nothing: not on CRACK, a badge, the place sign or the dish it speaks of', async ({ page }) => {
-  test.setTimeout(FULL ? 400_000 : 150_000);
-  for (const [width, height] of SIZES) {
+for (const [width, height] of SIZES) {
+  test(`the word of a reminder lies on nothing at ${width}x${height}: not on CRACK, a badge, the place sign or the dish it speaks of`, async ({ page }) => {
+    test.setTimeout(150_000);
     for (const [what, more] of [['chest', { chestsReady: 1 }], ['skills', { chestsReady: 0, skills: {} }]] as const) {
       await boot(page, { width, height, save: { ...player('early'), claimedLevels: Array.from({ length: 60 }, (_, i) => i + 2), ...more } });
       await expect.poll(async () => {
@@ -325,8 +392,31 @@ test('the word of a reminder lies on nothing: not on CRACK, a badge, the place s
       });
       expect(over, `${what} at ${width}x${height}`).toEqual([]);
     }
-  }
-});
+  });
+}
+
+// (a tip is said once, so every size has a save of its own)
+for (const [width, height] of SIZES) {
+  test(`the mole's card never lies on the sign of the rock's kind at ${width}x${height}`, async ({ page }) => {
+    const save = player('late');
+    await boot(page, { width, height, save: { ...save, tips: save.tips.filter((tip) => tip !== 'mole') } });
+    // past the show of the arrival
+    await page.evaluate(() => window.__GEODE_DEBUG__!.setPlace(5));
+    await pass(page, 14_000);
+    await page.evaluate(() => window.__GEODE_DEBUG__!.forceTrait('armored'));
+    await pass(page, 5000);
+    const look = (): Promise<{ card: boolean; sign: boolean; over: boolean }> => page.evaluate(() => {
+      const box = (s: string): DOMRect | undefined => [...document.querySelectorAll(s)].find((e) => e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))?.getBoundingClientRect();
+      const card = box('.tut-card'), sign = box('.trait-sign');
+      return { card: !!card, sign: !!sign, over: !!card && !!sign && Math.min(card.right, sign.right) > Math.max(card.left, sign.left) && Math.min(card.bottom, sign.bottom) > Math.max(card.top, sign.top) };
+    });
+    expect(await look(), `${width}x${height}: the rock wears its sign`).toEqual({ card: false, sign: true, over: false });
+    await page.evaluate(() => window.__GEODE_DEBUG__!.forceCritter('keys'));
+    let seen = await look();
+    for (let i = 0; i < 80 && !seen.card; i++) { await pass(page, 250); seen = await look(); }
+    expect([seen.card, seen.over], `${width}x${height}: a card, and not on the sign`).toEqual([true, false]);
+  });
+}
 
 test('Gold Fever and the sign of the place never share their words', async ({ page }) => {
   for (const [width, height] of SIZES) {

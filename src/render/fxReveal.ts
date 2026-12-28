@@ -656,9 +656,13 @@ function writeLine(ctx: Ctx, parts: ReadonlyArray<readonly [string, number, stri
   }
 }
 
+/** A stamp hangs on the plate's right corner: the words of the plate leave it this much room. */
+const STAMP = 50;
+const stamped = (r: Reveal): boolean => !r.twin && (r.isNew || !!r.newRadiant || !!r.best);
+
 /** The find's rank and name, painted once: the rarity's shape, colour and word together. A twin's holds both names. */
 function plateSprite(r: Reveal, width: number, h: number, dpr: number): HTMLCanvasElement {
-  const key = `${r.crystal.id}|${r.twin?.id ?? ''}|${r.golden}|${r.radiant ? 1 : 0}|${Math.round(width)}|${Math.round(h)}|${dpr}`;
+  const key = `${r.crystal.id}|${r.twin?.id ?? ''}|${r.golden}|${r.radiant ? 1 : 0}|${stamped(r) ? 1 : 0}|${Math.round(width)}|${Math.round(h)}|${dpr}`;
   let canvas = plates.get(key);
   if (canvas) return canvas;
   const pad = 3;
@@ -683,10 +687,11 @@ function plateSprite(r: Reveal, width: number, h: number, dpr: number): HTMLCanv
     return remember(plates, key, canvas, 8);
   }
   drawRarityBadge(ctx, r.crystal.rarity, h * 0.54, h / 2, h * 0.5);
+  const free = stamped(r) ? STAMP : 0;
   const rank: readonly [string, number, string] = r.radiant
     ? [`Radiant x${RADIANT_PAY}`, h * 0.33, '#8A2B04'] : r.golden
     ? [`Golden x${GOLDEN_MULT}`, h * 0.33, '#8A2B04'] : [RARITY_LABEL[r.crystal.rarity], h * 0.32, colour];
-  writeLine(ctx, [rank, [r.crystal.name, h * 0.38, gilt ? '#3A1604' : '#FFF4DC']], h * 0.5 + width / 2 - h * 0.12, h * 0.36, width - h * 1.55, h * 0.2);
+  writeLine(ctx, [rank, [r.crystal.name, h * 0.38, gilt ? '#3A1604' : '#FFF4DC']], h * 0.5 + (width - free) / 2 - h * 0.12, h * 0.36, width - free - h * 1.55, h * 0.2);
   return remember(plates, key, canvas, 8);
 }
 
@@ -747,7 +752,7 @@ export function drawRevealPlate(ctx: Ctx, stage: Stage, r: Reveal, t: number, ca
   ctx.translate(x + w / 2, cy);
   ctx.scale(pop, pop);
   ctx.drawImage(img, -img.width / dpr / 2, -img.height / dpr / 2, img.width / dpr, img.height / dpr);
-  if (!r.twin) detail.draw(ctx, tall * 0.4, tall * 0.23);
+  if (!r.twin) detail.draw(ctx, tall * 0.4 - (stamped(r) ? STAMP / 2 : 0), tall * 0.23);
   ctx.restore();
   // The stamp comes down a moment later, where the sum never reaches: on the plate's lower corner, or,
   // as two names fill the plate of a twin, on the shell above its own crystal.
@@ -758,7 +763,7 @@ export function drawRevealPlate(ctx: Ctx, stage: Stage, r: Reveal, t: number, ca
   const gone = !!r.twin && flown(r, t);
   if (!gone && (r.isNew || r.newRadiant || r.best)) {
     const at = r.twin ? gx - R * 0.55 : right - (r.isNew || r.newRadiant ? 30 : 39);
-    drawWord(ctx, r.isNew || r.newRadiant ? 'new' : 'best', dpr, at, r.twin ? high : cy + tall / 2 - 8, age - 0.16, 9, calm, Infinity, -0.05);
+    drawWord(ctx, r.isNew || r.newRadiant ? 'new' : 'best', dpr, at, r.twin ? high : cy + tall / 2 - (stage.h < 270 ? 16 : 8), age - 0.16, 9, calm, Infinity, -0.05);
   }
   if (r.newTwin && !gone) drawWord(ctx, 'new', dpr, gx + R * 0.65, high, age - 0.24, 9, calm, Infinity, 0.05);
   ctx.restore();

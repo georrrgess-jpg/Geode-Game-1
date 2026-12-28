@@ -342,7 +342,7 @@ test('title, fight, opening and hatching', async ({ page }) => {
  * An opening aims at 3 like the fight. The great scenes are not there yet: while the picture of the room falls apart, or the sky
  * of a Celestial turns, they paint more. These are the numbers they keep to; lower them when a scene gets cheaper.
  */
-for (const [id, usual, worst] of [['riverslate', 3, 3.5], ['jellybell', 3, 3.5], ['phoenix', 3.2, 6.6], ['timeglass', 4.4, 4.6], ['dawnbreaker', 4, 6.2]] as const) {
+for (const [id, usual, worst] of [['riverslate', 3, 3.5], ['frostpine', 3.2, 4], ['jellybell', 3, 3.5], ['phoenix', 3.2, 6.6], ['timeglass', 4.4, 4.6], ['dawnbreaker', 4, 6.2]] as const) {
   test(`an opening of the vault: ${id}`, async ({ page }) => {
     await begin(page, LATE);
     await page.evaluate((skin) => {

@@ -94,6 +94,8 @@ interface Actions {
 }
 
 const IGNORE_MS = 450;
+/** After a show of blows and taps the room itself takes no goodbye for a moment: what was made is seen first. */
+const SEEN_MS = 1300;
 /** A show waits this long for its pictures, in the dark of its room. */
 const MOST_WAIT_MS = 1100;
 /** From this much of the XP bar on, the pictures of a tenth level are fetched. */
@@ -474,6 +476,8 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       else forge?.skip();
     };
     let skipper: HTMLButtonElement | null = null;
+    /** From when on a tap on the room itself closes the card. */
+    let roomFrom = 0;
     const close = (): void => {
       // during the forging a dismissal only hurries it along; clear() (readyAt 0) still closes
       if (current && forge && !forge.done && current.readyAt > 0) {
@@ -516,7 +520,8 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     extras.forEach((b) => (b.disabled = true));
     frame.actions.append(...extras, cont);
     node.addEventListener('click', (ev) => {
-      // One tap anywhere that is not a button sends it away.
+      // One tap anywhere that is not a button sends it away. While the smith works a tap is his blow (nudge), nothing more
+      if (performance.now() < roomFrom || (forge && !forge.done)) return;
       if (current && !(ev.target as Element).closest('button') && performance.now() > current.readyAt) close();
     });
 
@@ -599,6 +604,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
           skipper?.remove();
           // the tap that skipped must not also dismiss
           if (current?.node === node) current.readyAt = performance.now() + IGNORE_MS;
+          roomFrom = performance.now() + SEEN_MS;
           arm();
         },
       };

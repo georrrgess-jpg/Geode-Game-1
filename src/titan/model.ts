@@ -5,11 +5,11 @@
 import type { Reward } from '../shared/types';
 import {
   minuteCoins, type Phase, RANK_COIN_PERCENT, rankPrize, RANKS, REPLAY_MINUTES, REPLAYS_PAID, RESTLESS_MINUTES, STAR_FLAMES, STAR_GEMS,
-  STAR_PRIZES, TITAN_WAKE, titanFor, TITANS,
+  STAR_PRIZES, titanFor, TITANS, wakeAt,
 } from './data';
 import { createDuel, type DuelResult } from './duel';
 import { markOf, marksWon, recordTime, timeOf } from './records';
-import { lossAt, type StarKind, starBit, starCount, titanCode } from './save';
+import { lossAt, type StarKind, starBit, starCount, titanCode, toWake } from './save';
 import type {
   DuelPaid, FightResult, RestlessView, TitanController, TitanDef, TitanDuel, TitanEntry, TitanMedal, TitanRank, TitanSave, TitanView,
 } from './types';
@@ -64,9 +64,7 @@ export function createTitans(deps: TitanDeps): TitanModel {
   const beaten = (tier: number): TitanMedal => (deps.data().medals[tier - 1] ?? 0) as TitanMedal;
   const nextRank = (tier: number): TitanRank | null => RANKS[beaten(tier)] ?? null;
 
-  /** Cracks still missing for a rank, whether or not the one before it is beaten. */
-  const missing = (tier: number, rank: TitanRank): number =>
-    Math.max(0, TITAN_WAKE[rank - 1]! - deps.cracks(tier));
+  const missing = (tier: number, rank: TitanRank): number => toWake(deps.data(), tier, rank, deps.cracks(tier));
 
   /** The rank a fight would be at now. */
   function fights(tier: number): TitanRank | null {
@@ -246,7 +244,7 @@ export function createTitans(deps: TitanDeps): TitanModel {
         const rank = nextRank(def.tier);
         if (!rank || fights(def.tier) !== rank) continue;
         // The first crack after loading only ever announces the Titan it woke itself.
-        if (first && (def.tier !== tier || deps.cracks(tier) !== TITAN_WAKE[rank - 1])) continue;
+        if (first && (def.tier !== tier || deps.cracks(tier) !== wakeAt(tier)[rank - 1])) continue;
         if (announce(def.tier, rank)) return { tier: def.tier, rank };
       }
       return null;

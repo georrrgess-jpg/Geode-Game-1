@@ -2,8 +2,8 @@
 .recut {
   position: absolute;
   /* the pictures on the menu keys rise out of them, so the panel stops above those */
-  inset: 6px max(7px, env(safe-area-inset-right, 0px)) calc(var(--nav-h) + var(--gap) + 14px + env(safe-area-inset-bottom, 0px))
-    max(7px, env(safe-area-inset-left, 0px));
+  inset: 6px max(7px, var(--in-r)) calc(var(--nav-h) + var(--gap) + 14px + env(safe-area-inset-bottom, 0px))
+    max(7px, var(--in-l));
   z-index: 4;
   display: none;
   flex-direction: column;
@@ -62,7 +62,7 @@
 }
 @container shell (max-height: 540px) and (min-width: 500px) {
   /* the offer covers the cards and CRACK side by side, as they stand here */
-  .recut { inset: 3px calc(var(--nav-w) + 17px + env(safe-area-inset-right, 0px)) calc(3px + env(safe-area-inset-bottom, 0px)) 7px; flex-direction: row; gap: 10px; }
+  .recut { inset: 3px calc(var(--nav-w) + 17px + var(--in-r)) calc(3px + env(safe-area-inset-bottom, 0px)) 7px; flex-direction: row; gap: 10px; }
   .recut { padding: 4px 6px; }
   .recut-pick { gap: 3px; }
   #hud .recut-btn { flex-direction: row; gap: 6px; height: 46px; }

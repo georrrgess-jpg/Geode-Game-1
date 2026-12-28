@@ -8,7 +8,7 @@ import { formatNum } from '../shared/theme';
 import { animate, burst, button as press, el, pop, setClass } from '../ui/dom';
 import { chestIcon, coinIcon } from '../ui/icons';
 import { button, page } from '../ui/kit';
-import { RANKS, STAR_PRIZES, STARS_ALL, TITAN_WAKE } from './data';
+import { RANKS, STAR_PRIZES, STARS_ALL, wakeAt } from './data';
 import { clockText, MARK_NAMES, markOf, MARKS_ALL } from './records';
 import { type StarKind, starBit } from './save';
 import type { TitanEntry, TitanRank, TitanView } from './types';
@@ -33,7 +33,7 @@ export interface HallHooks {
 const short = (name: string): string => name.replace(/^The /, '');
 /** Cracks one that sleeps still asks for, in the words that fit its state. */
 const wakes = (t: TitanEntry): string => {
-  if (t.state === 'hidden') return `Wakes after ${TITAN_WAKE[0]} rocks at ${getTier(t.tier).place}`;
+  if (t.state === 'hidden') return `Wakes after ${wakeAt(t.tier)[0]} rocks at ${getTier(t.tier).place}`;
   return `Wakes after ${t.cracksToWake} more ${t.cracksToWake === 1 ? 'rock' : 'rocks'}`;
 };
 

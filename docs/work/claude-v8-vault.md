@@ -15,3 +15,6 @@
   `vault.spec.ts` sets the insets). A Primordial is won at 270 units on a foot of its own (`python art/scene_primordial.py foot`, `scene/primordial_foot`: stone above, the light of its
   veins below), a Celestial at 240 (`rank` in `scenes/stage.ts`). A Primordial copy stands at 244, because its landing paints the most. Celestial and Primordial copies paint 4.4 to 4.5
   screens of the 4.5 allowed: anything added there has to save as much. `art/sprite_bounds.py` covers only geode, buddy and hammer pictures, so it had nothing to do.
+- Round 3 (art 3, end F7, the two keys), 2026-12-28: `scene/rare_glass` is a sheet now (seen through the glass, its front, six shards; `python art/scene_front.py glass`), and
+  the skin's own still turns between the two sides. `scene_front.py` uses `geodes_v7`, because `geodes` no longer has its tools. Dust is written with commas everywhere in the
+  vault. `chest/prize_key` is made from the model of `icon/key`.

@@ -14,12 +14,12 @@ import { createVaultScreen } from '../vault/ui';
 import { createVaultEntry } from '../vault/uiEntry';
 import { fullRow, visit } from './ask';
 import {
-  BOOST_MULT, HAMMER_LOOK_LEVELS, masteryProgress, TUTORIAL_DONE, xpForLevel,
+  BOOST_MULT, HAMMER_LOOK_LEVELS, masteryProgress, TUTORIAL_DONE, xpForLevel, POWER_SURGE_MULT,
 } from '../game/balance';
 import { FLIGHT_TIME } from '../game/find';
 import { waitingCounts } from '../game/waiting';
 import { spriteUrl } from '../render/sprites';
-import { type Box, computeStage, stageRects, type Stage } from '../shared/layout';
+import { type Box, computeStage, notch, stageRects, type Stage } from '../shared/layout';
 import { formatNum } from '../shared/theme';
 import type { Engine, GameEvent, HammerId, Hud, Point, RenderView, Reward, SoundSystem } from '../shared/types';
 import { createCelebrations, forceReveal } from './celebrate';
@@ -519,6 +519,11 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     const safeTop = topbar.offsetHeight;
     const safeBottom = dock.node.offsetHeight;
     if (!width || !height || !safeTop || !safeBottom) return;
+    // (the header keeps 9 px of air of its own, a dish 6)
+    const air = getComputedStyle(topbar);
+    const past = (pad: string): number => { const n = parseFloat(pad) || 0; return n > 9 ? n - 4 : 0; };
+    notch.left = past(air.paddingLeft);
+    notch.right = past(air.paddingRight);
     insetCache = { safeTop, safeBottom, coinTarget: offsetIn(coinIco), gemTarget: offsetIn(gemIco) };
     stageLayer.style.top = `${safeTop}px`;
     stageLayer.style.bottom = `${safeBottom}px`;
@@ -865,10 +870,12 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       roll(coins, Math.max(0, s.coins - aloft.coins - goalNews.coins), dt);
       roll(gems, Math.max(0, s.gems - aloft.gems - goalNews.gems), dt);
     }
-    if (s.artisanLevel !== cache.level || s.artisanXp !== cache.xp) {
-      cache.level = s.artisanLevel;
+    if (s.artisanLevel + s.masteryStars !== cache.level || s.artisanXp !== cache.xp) {
+      cache.level = s.artisanLevel + s.masteryStars;
       cache.xp = s.artisanXp;
-      setText(artisanLevel, String(s.artisanLevel));
+      // past the end of the road every Mastery Star is a master level, as the Journey counts them
+      const level = s.artisanLevel + s.masteryStars;
+      setText(artisanLevel, String(level));
       artisanRing.style.setProperty('--p', Math.min(1, s.artisanXp / xpForLevel(s.artisanLevel)).toFixed(3));
       const rank = rankFor(s.artisanLevel);
       const badge = rankArt(s.artisanLevel);
@@ -877,7 +884,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       setClass(artisan, 'has-art', !!badge);
       artisan.style.setProperty('--hue', rank.hue);
       artisan.style.setProperty('--deep', rank.deep);
-      artisan.setAttribute('aria-label', `Level ${s.artisanLevel}, ${rank.name}. Open the Level Road.`);
+      artisan.setAttribute('aria-label', `${s.masteryStars > 0 ? 'Master level' : 'Level'} ${level}, ${rank.name}. Open the Level Road.`);
     }
 
     syncStage(view);
@@ -945,7 +952,9 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
         const look = HAMMER_LOOK_LEVELS.find((l) => l.visual === e.visual);
         if (look && look.level > 1 && look.level > seenLook) {
           seenLook = look.level;
-          celebrations.push({ kind: 'evolve', visual: e.visual, level: engine.state().hammerLevel }, inMenu && !fromReward);
+          // after a prestige it is a hammer from long ago: a line is enough
+          if (engine.state().totalShards > 0) icoToast('evolve', hammerIcon(), `Power ${look.level}`, `+${Math.round((POWER_SURGE_MULT - 1) * 100)}% coins`);
+          else celebrations.push({ kind: 'evolve', visual: e.visual, level: engine.state().hammerLevel }, inMenu && !fromReward);
         }
         break;
       }
