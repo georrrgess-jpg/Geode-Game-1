@@ -51,6 +51,8 @@ export function spriteHtml(name: string, cls: string, fallback = ''): string {
 export const PIP_EGG = 'nest/egg_common';
 /** An egg nobody has laid yet, as the road and the places promise it. */
 export const PLACE_EGG = 'land/road_egg';
+/** The bench of an era, for every place that names it as a prize. */
+export const benchArt = (era: number): string => [`land/road_bench${era}`, 'land/road_bench'].find(hasSprite) ?? '';
 export const pipEggIcon = (): string => spriteHtml(PIP_EGG, 'ico', eggPicture('COMMON', 'ico'));
 export const placeEggIcon = (): string => spriteHtml(PLACE_EGG, 'ico', eggPicture('COMMON', 'ico'));
 export const standIcon = (): string => spriteHtml('hammer/shop_stand', 'ico is-stand', hammersIcon());
