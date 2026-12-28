@@ -71,6 +71,8 @@ const PIP_BY_ROCK = 40;
 const WELCOME_EGG_TOLD = 'v8-welcome-egg';
 /** The tip of a save that has been asked once whether to sell or to cut: from then on the question has a clock. */
 export const CUT_ASKED = 'v8-cut-asked';
+/** The first offer shows no clock, but a bench left alone goes on: it sells after this long. */
+export const FIRST_OFFER_SECONDS = 20;
 const WELCOME_EGG_AFTER = 1; // seconds of play
 /** Shelves filled before there were eggs: this many lay one, a day apart, and each other pays gems. */
 const OLD_SHELF_EGGS = 3;
@@ -1492,7 +1494,7 @@ export function createEngine(deps: EngineDeps): Engine {
       openOffer();
       if (!state.tips.includes(CUT_ASKED)) {
         // the first time there is a lot to read ('recut' is the coach's tip, which older saves have had)
-        if (state.freeCut && !state.tips.includes('recut')) offer!.waits = true;
+        if (state.freeCut && !state.tips.includes('recut')) Object.assign(offer!, { waits: true, timeLeft: FIRST_OFFER_SECONDS, duration: FIRST_OFFER_SECONDS });
         state.tips.push(CUT_ASKED);
       }
       payout(0, unpaidGems, 'crack');
@@ -1889,7 +1891,7 @@ export function createEngine(deps: EngineDeps): Engine {
         }
         split.t += dt;
         if (offer) {
-          if (split.t >= split.duration && !offer.waits) offer.timeLeft = Math.max(0, offer.timeLeft - dt);
+          if (split.t >= split.duration) offer.timeLeft = Math.max(0, offer.timeLeft - dt);
           if (offer.timeLeft <= 0) {
             sellHeldCoins();
             spawnNext();

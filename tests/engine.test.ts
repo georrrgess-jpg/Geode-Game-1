@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { getHammer, getTier, MAX_TIER } from '../src/data/catalog';
 import * as B from '../src/game/balance';
-import { CUT_ASKED, OFFER_REVEAL_SECONDS } from '../src/game/engine';
+import { CUT_ASKED, FIRST_OFFER_SECONDS, OFFER_REVEAL_SECONDS } from '../src/game/engine';
 import { defaultSave } from '../src/save/storage';
 import type { GameEvent, RenderView, SaveState } from '../src/shared/types';
 import { EPIC, FINE, HOUR, T0, crack, isReady, lastPayout, setup, strike, type Harness } from './harness';
@@ -336,16 +336,22 @@ describe('Re-Cut offer', () => {
     expect(h.of('swing')).toHaveLength(2);
   });
 
-  it('waits for an answer the first time, and has a clock from the second on', () => {
+  it('takes its time the first time, and has a clock from the second on', () => {
     const { h } = offer();
-    h.step(B.RECUT_OFFER_SECONDS * 3);
-    expect(h.engine.view().recutOffer).toMatchObject({ waits: true, timeLeft: B.RECUT_OFFER_SECONDS });
+    h.step(B.RECUT_OFFER_SECONDS * 2);
+    expect(h.engine.view().recutOffer).toMatchObject({ waits: true });
     expect(h.engine.state().tips).toContain(CUT_ASKED);
     h.engine.sellOffer();
     h.until(() => isReady(h.engine.view()), 6);
     crack(h, 'GOOD');
     h.until(() => h.engine.view().recutOffer !== null, 5);
     expect(h.engine.view().recutOffer!.waits).toBeUndefined();
+  });
+
+  it('does not hold up a bench left alone', () => {
+    const { h, value } = offer();
+    h.step(FIRST_OFFER_SECONDS + OFFER_REVEAL_SECONDS + 1);
+    expect(h.engine.state().coins).toBe(value);
   });
 
   it('has a clock at once for a save that has cut or been coached before', () => {

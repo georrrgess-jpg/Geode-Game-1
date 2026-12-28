@@ -13,5 +13,5 @@
 
 ## L9, N14, K3, K6
 - The sledge is `hammer/shop_smith` (not `hammer/smith`): under that name it loads and leaves with the hammer room. Script: `art/hammer_smith.py`. `CROWN` in `evolve.ts` says where each old hammer is struck.
-- The first offer of a save has no clock (`recutOffer.waits`). The tip `v8-cut-asked` remembers it; a save that had the coach's tip `recut` or has cut before is not new.
+- The first offer of a save shows no clock (`recutOffer.waits`); left alone it sells after 20 seconds, so the bench never stands still. The tip `v8-cut-asked` remembers it; a save that had the coach's tip `recut` or has cut before is not new.
 - `recutPanel.ts` rings `recutOffer` as the buttons come. The coins ring from the payout alone: `sell`, `recutBank` for a win taken home, `recutWin` for the last cut.

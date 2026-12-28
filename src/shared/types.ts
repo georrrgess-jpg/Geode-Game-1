@@ -570,7 +570,7 @@ export interface RenderView {
   /** t = seconds since the final impact; duration = when the next rock comes (unless a re-cut is offered). */
   split: { t: number; result: CrackResult; duration: number } | null;
   recut: RecutDial | null;
-  /** `waits`: the first offer of a save has no clock. */
+  /** `waits`: the first offer of a save, which shows no clock and has plenty of time. */
   recutOffer: { value: number; timeLeft: number; duration: number; waits?: boolean } | null;
   hammerLevel: number;
   luckLevel: number;
