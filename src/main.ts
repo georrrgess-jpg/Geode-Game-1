@@ -188,6 +188,10 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
     else engine.onVisible();
   });
   window.addEventListener('pagehide', () => engine.onHidden());
+  // a page taken out of the browser's back-and-forward store
+  window.addEventListener('pageshow', (ev) => {
+    if (ev.persisted && document.visibilityState !== 'hidden') engine.onVisible();
+  });
 
   // Debug / QA hook: the engine publishes game fields, main adds renderer and audio probes.
   const debug = window.__GEODE_DEBUG__;
