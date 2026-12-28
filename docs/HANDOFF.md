@@ -62,3 +62,6 @@ the code where they differ. Continue on a branch only when its chat has stopped;
 ## Current handoff
 On 25 December 2026, 23:30 UTC, no other branch, pull request or claim existed on GitHub, and no work was half built.
 Next steps are under "Known and open" and "Later" in `docs/V7_STATUS.md`.
+
+On 28 December 2026 version 8 stood finished on `claude/focused-lamport-p8itqt`, not merged into the shared branch and not on the game link.
+Start with `docs/V8_STATUS.md`; the handoff of its chat is in `docs/work/claude-focused-lamport-p8itqt.md`.

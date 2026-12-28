@@ -52,6 +52,7 @@ const nuggets: Array<HTMLCanvasElement | null> = [null, null, null];
 /** The two halves of each opened nugget, left and right: they part along the same tear. */
 const halves: Array<HTMLCanvasElement | null> = [null, null, null, null, null, null];
 let dent: HTMLCanvasElement | null = null;
+let room: HTMLCanvasElement | null = null;
 let drawn = false;
 let big: HTMLCanvasElement | null = null;
 let plaque: HTMLCanvasElement | null = null;
@@ -112,7 +113,8 @@ const MOULDS: ReadonlyArray<{ wide(up: number): number; lean(up: number): number
   {
     wide: (up) => 0.98 - 0.26 * up + 0.05 * Math.sin(up * 7),
     lean: (up) => 0.16 * up * up,
-    tall: (at) => 1.17 + 0.1 * Math.sin(at * 3 + 0.6),
+    // (no more: the tallest rock, place 4, would leave its picture at 1.18)
+    tall: (at) => 1.06 + 0.08 * Math.sin(at * 3 + 0.6),
     tint: '#D9480A',
   },
   {
@@ -203,6 +205,21 @@ function bakeHalf(i: number): HTMLCanvasElement | null {
   g.beginPath();
   for (const [x, y] of TEAR) g.lineTo((x + way * 0.004) * px, y * px);
   g.stroke();
+  return c;
+}
+
+/** Walnut dark that thins out in the middle, where the rocks lie. */
+function bakeRoom(): HTMLCanvasElement {
+  const c = makeCanvas(128, 96);
+  const g = c.getContext('2d')!;
+  g.scale(128, 96);
+  const dark = g.createRadialGradient(0.5, 0.56, 0.04, 0.5, 0.56, 0.6);
+  dark.addColorStop(0, 'rgba(96,40,14,0.5)');
+  dark.addColorStop(0.45, 'rgba(76,32,14,0.68)');
+  dark.addColorStop(0.85, 'rgba(58,28,12,0.9)');
+  dark.addColorStop(1, 'rgba(58,28,12,0.93)');
+  g.fillStyle = dark;
+  g.fillRect(0, 0, 1, 1);
   return c;
 }
 
@@ -343,7 +360,7 @@ const baker = new IdleBaker([
   () => (bakeGlyphs(), true),
   ...[0, 1, 2].map((i) => () => ((nuggets[i] = bakeNugget(i, ROCK_PX)), nuggets[i] !== null)),
   ...[0, 1, 2, 3, 4, 5].map((i) => () => ((halves[i] = bakeHalf(i)), true)),
-  () => ((dent ??= bakeDent()), true),
+  () => ((dent ??= bakeDent()), (room ??= bakeRoom()), true),
   () => ((big = bakeRock(GIANT_PX)), true),
   () => ((plaque ??= bakePlaque()), true),
   () => ((panel ??= bakePanel()), true),
@@ -656,10 +673,11 @@ addLayer({
     const f = showOf(view);
     if (!f) return;
     catchUp(view, f, stage);
-    // the room steps back into warm shade, so the gold on the bench is the brightest thing in it
-    ctx.globalAlpha = 0.46 * clamp(age * 5, 0, 1);
-    ctx.fillStyle = '#4A1602';
-    ctx.fillRect(-10, stage.y - 10, stage.w + 20, stage.h + 20);
+    // the room steps back into walnut shade, and only behind the rocks a lamp stays lit: gold never stands on yellow
+    ctx.globalAlpha = clamp(age * 5, 0, 1);
+    const reach = Math.max(stage.geode.x, stage.w - stage.geode.x) + 10;
+    room ??= bakeRoom();
+    ctx.drawImage(room, stage.geode.x - reach, stage.y - 10, reach * 2, stage.h + 20);
     ctx.globalAlpha = 1;
   },
 

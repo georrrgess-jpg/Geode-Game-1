@@ -71,6 +71,8 @@ export interface UpgradeText {
   gain: string;
   /** What the purchase that reached this level added: said out loud, in big letters. */
   bought: string;
+  /** The level `next` belongs to, where one level alone adds nothing. */
+  later?: number;
 }
 
 /**
@@ -106,6 +108,7 @@ export function upgradeText(engine: Engine, kind: UpgradeKind): UpgradeText {
       now: formatNum(now),
       next: maxed ? null : formatNum(next),
       unlock: maxed ? 'Max for now' : look ? look.name : milestone % POWER_SURGE_EVERY === 0 ? `Pay ×${POWER_SURGE_MULT}` : `+${MILESTONE_GEMS} gems`,
+      later: maxed || grows === level + 1 ? undefined : grows,
       gain: maxed ? 'Maxed for your level' : `+${formatNum(next - now)} coins ${grows === level + 1 ? 'a crack' : `at level ${grows}`}`,
       bought: now > before ? `+${formatNum(now - before)} coins per crack` : `${formatNum(now)} coins per crack`,
     };

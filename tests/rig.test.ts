@@ -17,6 +17,7 @@ function canvas() {
     get: (o, k) => (k in o ? o[k as string] : (...a: unknown[]) => {
       if (k === 'drawImage') seen.pictures++;
       if (a.some((x) => typeof x === 'number' && !Number.isFinite(x))) seen.bad++;
+      return k === 'createRadialGradient' ? { addColorStop() {} } : undefined;
     }),
     set: (o, k, v) => { o[k as string] = v; return true; },
   });

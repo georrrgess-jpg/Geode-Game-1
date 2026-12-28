@@ -2,7 +2,7 @@
 import { hash, TAU } from '../../render/fxMath';
 import { createFx } from '../fx';
 import { load, skinPic } from '../uiArt';
-import { canvas, REST } from './_shell';
+import { canvas, insets, REST } from './_shell';
 import type { SceneStage, VaultScene } from './types';
 
 const DROP = 0.17;
@@ -88,7 +88,7 @@ const scene: VaultScene = {
       const fast = (i % 3 ? 250 : 430) + hash(i * 9.1 + 3) * 220;
       return {
         x: Math.cos(a) * r, y: Math.sin(a) * r, vx: Math.cos(a) * fast, vy: Math.sin(a) * fast - 150,
-        turn: hash(i * 2.3) * TAU, spin: (hash(i * 4.9 + 2) - 0.5) * 13, flip: 5 + hash(i * 6.1) * 7, size: 44 + hash(i * 8.3 + 5) * 44,
+        turn: hash(i * 2.3) * TAU, spin: (hash(i * 4.9 + 2) - 0.5) * 13, flip: 5 + hash(i * 6.1) * 7, size: 27 + hash(i * 8.3 + 5) * 26,
       };
     });
     // where each drop hangs: two loose rings about the glass, and how it falls from there
@@ -219,6 +219,8 @@ const scene: VaultScene = {
       }
     }
 
+    // the buttons stand below this line: nothing of the glass is left there
+    const clear = s.h - 96 - insets(s.dom).b;
     /** The glass flies apart: every shard turns, catches the light when it lies flat, and falls. What goes up comes down behind the skin. */
     function shards(t: number, behind: boolean): void {
       const q = t - OPEN;
@@ -229,14 +231,18 @@ const scene: VaultScene = {
         const slow = (1 - Math.exp(-2.6 * q)) / 2.6;
         const flat = Math.cos(q * p.flip);
         const size = p.size * u * (1 + 0.25 * q);
+        const x = s.x + (p.x + p.vx * slow) * u;
+        const y = from + (p.y + p.vy * slow + 620 * q * q) * u;
+        const seen = clamp01((0.8 - q) / 0.25) * clamp01((clear - y - size / 2) / (80 * u));
+        if (seen <= 0) continue;
         ctx.save();
-        ctx.translate(s.x + (p.x + p.vx * slow) * u, from + (p.y + p.vy * slow + 620 * q * q) * u);
+        ctx.translate(x, y);
         ctx.rotate(p.turn + p.spin * q);
         ctx.scale(1, Math.max(0.14, Math.abs(flat)));
-        ctx.globalAlpha = clamp01((0.8 - q) / 0.25);
+        ctx.globalAlpha = seen;
         ctx.drawImage(sheetOfGlass, (i % 6) * SHARD, PANE, SHARD, SHARD, -size / 2, -size / 2, size, size);
         ctx.restore();
-        if (Math.abs(flat) > 0.985) fx.glow(s.x + (p.x + p.vx * slow) * u, from + (p.y + p.vy * slow + 620 * q * q) * u, size * 0.4, '#ffffff', 0.7);
+        if (Math.abs(flat) > 0.985) fx.glow(x, y, size * 0.4, '#ffffff', 0.7 * seen);
       }
     }
 

@@ -471,7 +471,7 @@ export const shopSheet: SheetFactory = (ctx) => {
       if (left) {
         const lacks = GEM_BOOST.cost - s.gems;
         return put(button({
-          kind: lacks > 0 ? 'later' : 'go', label: `Double coins, ${GEM_BOOST.rocks} rocks`, price: `${gemIcon()}${GEM_BOOST.cost}`,
+          kind: lacks > 0 ? 'later' : 'go', label: `2x coins, ${GEM_BOOST.rocks} rocks`, price: `${gemIcon()}${GEM_BOOST.cost}`,
           note: lacks > 0 ? `${formatNum(lacks)} more gems` : `${left} left today`, testid: 'hammer-action', onClick: () => {
             if (lacks > 0) openCard(hintCard('Gems come from Jackpots and goals', () => ctx.open('goals')));
             else if (!engine.buyGemBoost()) ctx.denied(box);

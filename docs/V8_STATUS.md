@@ -9,7 +9,7 @@ Read this first when picking the work up. The rules for working beside other cha
   merging and the update of the link are for the person to decide, and the link belongs to another account (see `CLAUDE.md`).
 - A private test copy with separate progress exists on the account that built version 8. It is not the game link.
 - Design: `docs/DESIGN_V8.md`. Work orders: `docs/v8/orders/`. What each builder left behind: `docs/v8/notes/`. Findings of the critics and what
-  became of them: `docs/v8/notes/round1.md`, `round2.md`. Every joining and its tests: `docs/v8/STATUS.md`.
+  became of them: `docs/v8/notes/round1.md`, `round2.md`, `round3.md`. Every joining and its tests: `docs/v8/STATUS.md`.
 
 ## What is new
 | Area | Version 8 |
@@ -27,13 +27,33 @@ Read this first when picking the work up. The rules for working beside other cha
 ## Rules that must hold
 - Limits of one build (`vite.art.ts`): 480 files, 72 MB, page 6 MB. Pictures named `<group>/<owner>_<part>.webp` travel in packs.
 - After new pictures: `python art/sprite_bounds.py`. After new skins: `node tools/v8/skin-bounds.cjs`.
-- A strike paints at most 3 screens a frame, shows of prizes 4, and no canvas is made while something moves (`tests/e2e/paint-budget.spec.ts`,
-  `break-cost.spec.ts`). Never raise a budget to pass.
+- What one frame may paint, in screens of the phone (`tests/e2e/paint-budget.spec.ts`): the usual strike 3.5, golden and perk strikes 4.5, a Mega
+  Geode 5, the single dearest frame of sixty strikes 6.5, shows of prizes 4 (a second Celestial 4.5). No canvas is made while something moves
+  (`break-cost.spec.ts`). The first version of this page said 3 for every strike; that was a wish, these are the numbers the game is held to.
+  Mend the picture, do not raise a number to pass.
+- `tests/e2e/newcomer.spec.ts` plays the first ten minutes on an exact clock. It needs four to eight minutes on a busy machine.
 - Nothing may overlap, be cut off or scroll the page behind it (`layout-gate`, `overlap` and `scroll` specs, seven sizes with `LAYOUT_FULL=1`).
 - Pay, prices, odds and keys are held by `tests/pacing*.test.ts` on three seeds. Never move a window. Radiant gems of 25 and 5 were tried and
   taken back: the hammer rack filled 40 minutes too early.
 - The save keeps its key and `version: 2`; `tests/` holds a set of saves from every version.
 - Words in the game: "level" for the player, "place", "rocks", "mastery"; no "XP", no "rank"; no long dashes; text 11 px or more.
+
+## Third round (28 December, 08:00 to 10:30 UTC)
+Six critics played the joined game as six different people (a newcomer, a returning player, one near the end, an animation director, an art
+director, and one who only held the game against the person's list). What they found, who mended it and what was decided is in
+`docs/v8/notes/round3.md`; four of them looked a second time and confirmed that nearly all of it is gone.
+In the player's words: the saving for place 2 has a name and a bar, dear upgrades no longer invite before it, a Titan's news waits for the
+player, a too early tap costs nothing in a re-cut, the Skills shine as cut gems, unowned skins can be found by their rarity's gem, the bench keeps
+the rock in the middle when everything is lit, late Power levels show what they pay, gems can buy double coins (three times a day), the Glacier
+King throws icicles, pages close in one motion.
+
+## Left open on purpose
+- Place 9 has no Titan of its own.
+- The keys come after about 20 minutes of a new game, as decided with the drop of the keys.
+- With all 68 skins owned, dust from further openings has no use.
+- Late Power levels still pay in three figures, so two neighbouring levels can show the same number; the card then names the next level that
+  shows a gain. Why it was left: `docs/v8/notes/upgrades.md`.
+- On a phone held sideways below 640 px the Power card has no room for that line.
 
 ## Not checked by anybody
 - The sounds by ear: only levels, lengths, spectrograms and voices at once were measured.

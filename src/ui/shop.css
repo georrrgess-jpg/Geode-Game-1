@@ -17,9 +17,9 @@
 .hs-stage { position: relative; min-height: 0; overflow: hidden; overflow: clip; background: linear-gradient(180deg, #4a2813, #381c0d 76%, #6b3d1e 78%, #3a1d0d); cursor: grab; touch-action: none; }
 .hs-stage:active { cursor: grabbing; }
 .hs-stage > * { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-/* room, stand, hammer and rack come up together (sheetShop.ts, wake) */
-.hs :is(.hs-room, .hs-tint, .hs-art, .hs-wood > *, .hs-cell .hs-peg) { opacity: 0; }
-.hs.is-whole :is(.hs-room, .hs-art, .hs-wood > *, .hs-cell .hs-peg) { opacity: 1; transition: opacity 160ms ease-out, transform 0.18s var(--ease-land); }
+/* room, stand and hammer come up together (sheetShop.ts, wake); the rack is there with the page */
+.hs :is(.hs-room, .hs-tint, .hs-art) { opacity: 0; }
+.hs.is-whole :is(.hs-room, .hs-art) { opacity: 1; transition: opacity 160ms ease-out; }
 .hs.is-whole .hs-tint { opacity: 0.6; transition: opacity 160ms ease-out; }
 /* the lamp takes a little of the hammer's own colour */
 .hs-tint { background: radial-gradient(46% 52% at 50% 42%, color-mix(in srgb, var(--accent) 34%, transparent), transparent), linear-gradient(180deg, rgba(20, 7, 1, 0.42), transparent 16%, transparent 84%, rgba(20, 7, 1, 0.5)); pointer-events: none; }

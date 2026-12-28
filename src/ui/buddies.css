@@ -238,7 +238,9 @@
   .sheet-buddies .sheet-body > :not(.bd-stage) { grid-column: 2; }
   .bd-grid { grid-template-columns: repeat(9, minmax(0, 1fr)); }
   .bd-board { align-self: center; }
+  /* the odds lie over his perk as well, however many lines it has */
   .bd-odds { inset: -62px -2px -2px; gap: 5px; }
+  .sheet-buddies .sheet-body:has(.is-odds) .bd-fact { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ht-rays::before, .ht-travel .bd-egg { animation: none; }

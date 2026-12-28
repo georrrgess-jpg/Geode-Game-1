@@ -1,7 +1,7 @@
 /**
  * The Re-cut wheel's stage show. The find lies on a jeweller's wheel, a blade runs round its rim, and one
- * tap sets the cut. A clean cut crosses the stone, leaves a new facet, turns it once and rolls its value
- * up; a miss lets a corner fall, which turns into coins, and says what is kept. Every number is read from
+ * tap sets the cut. On the green the blade bites, stops short, and goes through the stone in a fan of sparks; the
+ * stone turns its new facet to the light and its value rolls up; a miss lets a corner fall, which turns into coins, and says what is kept. Every number is read from
  * the engine, and every picture is painted while the choice is still open.
  */
 import { getCrystal } from '../data/catalog';
@@ -22,7 +22,9 @@ import { rehearse } from './rehearse';
 import { dim } from './stageLight';
 
 /** Seconds from the tap: what a clean cut does, and when. */
-const WIN = { line: 0.07, facet: 0.16, turn: 0.26, roll: 0.42, stamp: 0.62, end: 0.9 };
+const WIN = { bite: 0.05, line: 0.12, facet: 0.21, turn: 0.28, roll: 0.42, rolled: 0.76, stamp: 0.68 };
+/** The blade is back on the rim by then. */
+const HOME = 0.42;
 /** And a miss: shorter, and nothing in it is loud. */
 const MISS = { fall: 0.03, kept: 0.12, coins: 0.3, end: 0.65 };
 const WORDS = ['Clean cut!', 'Superb cut!', 'Master cut!'];
@@ -275,8 +277,12 @@ function facets(ctx: Ctx, size: number, cuts: number): void {
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalCompositeOperation = 'overlay';
-  ctx.globalAlpha = 0.2 + cuts * 0.13;
+  ctx.globalAlpha = 0.26 + cuts * 0.08;
   ctx.drawImage(own, 0, 0);
+  // and a cut stone gives back more light than it did
+  ctx.globalCompositeOperation = 'screen';
+  ctx.globalAlpha = 0.14;
+  ctx.drawImage(own, 0, 0, own.width, own.height * STAND_TOP, 0, 0, own.width, own.height * STAND_TOP);
   ctx.restore();
   ctx.save();
   ctx.beginPath();
@@ -299,11 +305,11 @@ function facets(ctx: Ctx, size: number, cuts: number): void {
     ctx.closePath();
     // lit from the upper left, with a flash on every third face
     const light = Math.cos((i / n) * TAU - Math.PI / 2 + 2.3);
-    const k = 0.1 + cuts * 0.05;
-    ctx.fillStyle = light > 0 || i % 3 === 0 ? `rgba(255,255,255,${k * (0.5 + Math.max(0, light))})` : `rgba(20,4,40,${k * -light})`;
+    const k = 0.18;
+    ctx.fillStyle = light > 0 || i % 3 === 0 ? `rgba(255,255,255,${k * (0.5 + Math.max(0, light))})` : `rgba(20,4,40,${(k + cuts * 0.05) * -light})`;
     ctx.fill();
-    ctx.strokeStyle = `rgba(255,255,255,${0.05 + cuts * 0.05})`;
-    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = `rgba(255,255,255,${0.24 + cuts * 0.08})`;
+    ctx.lineWidth = 1.2;
     ctx.stroke();
   };
   for (let i = 0; i < n; i++) {
@@ -501,10 +507,19 @@ function drawGreen(ctx: Ctx, p: Place, d: RecutDialState, time: number, lit: boo
   arc(ctx, x, y, R + TRACK - 4, from + 0.05, to - 0.05, 2.2, '#EFFFF4');
 }
 
-function drawBlade(ctx: Ctx, p: Place, angle: number, dpr: number, back: number): void {
+/** How far along its way from the rim to the heart of the stone the blade is: it meets the edge, sticks, and goes through. */
+function bladeWay(u: number): number {
+  const edge = 0.42;
+  if (u < WIN.bite) return edge * easeOutCubic(u / WIN.bite);
+  if (u < WIN.line) return edge + 0.03 * ((u - WIN.bite) / (WIN.line - WIN.bite));
+  if (u < WIN.facet) return edge + (1 - edge) * easeOutCubic((u - WIN.line) / (WIN.facet - WIN.line));
+  return 1 - easeInOut(clamp((u - WIN.facet) / (HOME - WIN.facet), 0, 1));
+}
+
+function drawBlade(ctx: Ctx, p: Place, angle: number, dpr: number, back: number, low = 0): void {
   const mid = BLADE_H / 2 - 3;
   ctx.save();
-  ctx.translate(p.x + Math.cos(angle) * (p.R + back), p.y + Math.sin(angle) * (p.R + back));
+  ctx.translate(p.x + Math.cos(angle) * (p.R + back), p.y + Math.sin(angle) * (p.R + back) + low);
   ctx.rotate(angle + Math.PI / 2);
   ctx.drawImage(bladeSprite(dpr), -BLADE_W / 2, -mid, BLADE_W, BLADE_H);
   ctx.restore();
@@ -568,10 +583,69 @@ function drawLight(ctx: Ctx, p: Place, cy: number, size: number, c: CrystalDef, 
   ctx.globalAlpha = full;
 }
 
+/** Sparks thrown back at the blade: a burst while it sticks at the edge, then a fan all along the cut. */
+function drawSparks(ctx: Ctx, p: Place, cy: number, size: number, u: number, full: number): void {
+  const n = 16 + s.made * 8;
+  const biting = n * 0.4;
+  const [ax, ay] = [Math.cos(s.angle), Math.sin(s.angle)];
+  const reach = size * (0.9 + s.made * 0.18);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+  // three ages, one path each: white hot, gold, and the last ember
+  for (let age = 0; age < 3; age++) {
+    ctx.beginPath();
+    let some = false;
+    for (let i = 0; i < n; i++) {
+      const early = i < biting;
+      const along = early ? 0 : (i - biting) / (n - biting);
+      const v = (u - (early ? WIN.bite + (i / biting) * 0.05 : WIN.line + along * (WIN.facet - WIN.line))) / (0.22 + hash(i * 7.1) * 0.2);
+      if (v <= 0 || v >= 1 || Math.floor(v * 3) !== age) continue;
+      some = true;
+      // from the stone's edge to its far side
+      const from = (early ? 0.5 : 0.5 - along) * size * 0.8;
+      const way = s.angle + (hash(i * 3.3 + s.made) - 0.5) * 2.2;
+      const far = reach * (0.3 + hash(i * 5.7) * 0.7);
+      const at = (k: number): [number, number] => {
+        const out = far * easeOutCubic(k);
+        return [p.x + ax * from + Math.cos(way) * out, cy + ay * from + Math.sin(way) * out + size * 0.34 * k * k];
+      };
+      ctx.moveTo(...at(Math.max(0, v - 0.13)));
+      ctx.lineTo(...at(v));
+    }
+    if (!some) continue;
+    ctx.globalAlpha = full * [1, 0.9, 0.5][age]!;
+    ctx.strokeStyle = ['#FFFFFF', '#FFD870', '#FF8A2A'][age]!;
+    ctx.lineWidth = [3.4, 2.6, 1.8][age]!;
+    ctx.stroke();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = full;
+}
+
+/** The new facet catches the lamp: a slanted band of light goes over the stone once it has turned. */
+function drawGlint(ctx: Ctx, picture: HTMLCanvasElement, x: number, cy: number, px: number, u: number, full: number): void {
+  const k = clamp((u - 0.5) / 0.3, 0, 1);
+  if (k <= 0 || k >= 1) return;
+  const mid = x + px * (k * 1.5 - 0.75);
+  const wide = px * 0.13;
+  const lean = px * 0.16;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(mid - wide + lean, cy - px / 2);
+  ctx.lineTo(mid + wide + lean, cy - px / 2);
+  ctx.lineTo(mid + wide - lean, cy + px / 2);
+  ctx.lineTo(mid - wide - lean, cy + px / 2);
+  ctx.clip();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = full * 0.9;
+  ctx.drawImage(picture, x - px / 2, cy - px / 2, px, px);
+  ctx.restore();
+}
+
 /** The cut itself: one white line from the blade through the stone, then three slivers fall away from it. */
 function drawCut(ctx: Ctx, p: Place, cy: number, size: number, c: CrystalDef, u: number, full: number, calm: boolean): void {
-  const run = clamp((u - WIN.line) / 0.09, 0, 1);
-  const fade = clamp((0.36 - u) / 0.18, 0, 1);
+  const run = clamp((u - WIN.line) / (WIN.facet - WIN.line), 0, 1);
+  const fade = clamp((0.42 - u) / 0.18, 0, 1);
   if (run > 0 && fade > 0) {
     const fx = p.x + Math.cos(s.angle) * (p.R - TRACK);
     const fy = p.y + Math.sin(s.angle) * (p.R - TRACK);
@@ -589,7 +663,8 @@ function drawCut(ctx: Ctx, p: Place, cy: number, size: number, c: CrystalDef, u:
       ctx.stroke();
     }
   }
-  if (calm || u < WIN.facet || u > 0.78) return;
+  if (!calm) drawSparks(ctx, p, cy, size, u, full);
+  if (calm || u < WIN.facet || u > 0.83) return;
   const k = (u - WIN.facet) / 0.62;
   const side = Math.sin(s.angle) > 0 ? -1 : 1;
   for (let i = 0; i < 3; i++) {
@@ -663,7 +738,7 @@ function draw(ctx: Ctx, stage: Stage, view: RenderView, dpr: number): void {
   ctx.fillRect(0, stage.y - 2, stage.w, stage.h + 4);
   ctx.globalAlpha = full;
   if (won && made >= 3) drawMaster(ctx, p, u, full, calm);
-  if (won) {
+  else if (won) {
     // the lamp's own warmth comes up behind the wheel, and most of it goes again
     const warm = clamp((u - WIN.facet) / 0.2, 0, 1) * (1 - 0.6 * clamp((u - WIN.stamp) / 0.5, 0, 1));
     const wide = R * 1.9;
@@ -672,6 +747,13 @@ function draw(ctx: Ctx, stage: Stage, view: RenderView, dpr: number): void {
     ctx.globalAlpha = full;
   }
 
+  // while it cuts, the blade is over the stone and not on its rim
+  const cutting = won && !calm && u < HOME;
+  // the wheel gives where the blade bites, more for each cut in a row
+  if (cutting && u > WIN.bite) {
+    const kick = (2 + made * 1.4) * Math.exp(-(u - WIN.bite) * 16) * Math.cos((u - WIN.bite) * 60);
+    ctx.translate(-Math.cos(s.angle) * kick, -Math.sin(s.angle) * kick);
+  }
   // a touch of recoil on a miss, and nothing else moves
   const nudge = missed && !calm && u < 0.2 ? Math.sin((u / 0.2) * Math.PI) * 2.5 : 0;
   if (open < 1) {
@@ -693,6 +775,12 @@ function draw(ctx: Ctx, stage: Stage, view: RenderView, dpr: number): void {
     const lit = result === null ? inArc(d.angle, d.windowStart, d.windowSize) : won && u < 0.5;
     ctx.globalAlpha = result === null ? full : full * clamp((won ? 0.7 - u : 0.3 - u) / 0.2, 0, 1);
     if (ctx.globalAlpha > 0) drawGreen(ctx, p, d, time, lit, calm);
+    if (won && u < 0.16) {
+      // the tap is answered in the same frame
+      ctx.globalAlpha = full * (1 - u / 0.16);
+      ctx.lineCap = 'round';
+      arc(ctx, x, y, R, d.windowStart, d.windowStart + d.windowSize, TRACK * 2 + 14 * (u / 0.16), '#EFFFF4');
+    }
     ctx.globalAlpha = full;
     if (result === null) {
       const left = RECUT_TIMEOUT - (d.t ?? 0);
@@ -710,7 +798,7 @@ function draw(ctx: Ctx, stage: Stage, view: RenderView, dpr: number): void {
         ctx.globalAlpha = full;
       }
     }
-    drawBlade(ctx, p, d.angle, dpr, nudge + (won ? -4 * clamp(u / WIN.line, 0, 1) : 0));
+    if (!cutting) drawBlade(ctx, p, d.angle, dpr, nudge);
   }
 
   if (won && !calm) drawRing(ctx, p, u, full);
@@ -733,13 +821,20 @@ function draw(ctx: Ctx, stage: Stage, view: RenderView, dpr: number): void {
     const flash = won ? clamp(1 - Math.abs(u - WIN.facet - 0.03) / (u < WIN.facet + 0.03 ? 0.05 : 0.24), 0, 1) : 0;
     if (flash > 0) {
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = full * flash * 0.85;
+      ctx.globalAlpha = full * flash * 0.6;
       ctx.drawImage(picture, x - (px * turn) / 2, cy - px / 2, px * turn, px);
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = full;
     }
   }
-  if (won) drawCut(ctx, p, cy, size, c, u, full, calm);
+  if (won) {
+    if (picture && !calm) drawGlint(ctx, picture, x, cy, px, u, full);
+    drawCut(ctx, p, cy, size, c, u, full, calm);
+    if (cutting && d) {
+      const way = bladeWay(u);
+      drawBlade(ctx, p, d.angle, dpr, -(R - BLADE_H * 0.3) * way, (cy - y) * way);
+    }
+  }
   else if (missed) drawCorner(ctx, p, cy, size, c, u, full, calm);
   ctx.globalAlpha = full;
 
@@ -764,10 +859,10 @@ function draw(ctx: Ctx, stage: Stage, view: RenderView, dpr: number): void {
     ctx.globalAlpha = full * clamp((u - MISS.kept) / 0.12, 0, 1);
     putLine(ctx, 'said', text, x, foot + (calm ? 0 : 5 * (1 - easeOutCubic(clamp((u - MISS.kept) / 0.2, 0, 1)))));
   } else {
-    const k = won ? easeOutCubic(clamp((u - WIN.roll) / 0.25, 0, 1)) : 0;
+    const k = won ? 1 - (1 - clamp((u - WIN.roll) / (WIN.rolled - WIN.roll), 0, 1)) ** 2 : 0;
     const now = won ? (k >= 1 ? s.value : Math.round(s.inHand + (s.value - s.inHand) * k)) : s.inHand;
     const text = figureFor(now);
-    const jump = won && !calm ? 0.3 * Math.sin(clamp((u - WIN.roll) / 0.42, 0, 1) * Math.PI) : 0;
+    const jump = won && !calm ? (0.24 + 0.07 * made) * Math.sin(clamp((u - WIN.roll) / 0.5, 0, 1) * Math.PI) : 0;
     const fit = Math.min(high, (high * room) / Math.max(1, figuresWidth(text, high)));
     ctx.globalAlpha = full * (missed ? 1 - u / MISS.kept : 1);
     drawFigures(ctx, text, x, foot, fit * (1 + jump));

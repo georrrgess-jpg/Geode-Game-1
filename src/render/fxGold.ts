@@ -114,7 +114,7 @@ export function drawWords(ctx: Ctx, w: Words | null, x: number, y: number, scale
   if (w) ctx.drawImage(w.img, x - (w.w * scale) / 2, y - (w.h * scale) / 2, w.w * scale, w.h * scale);
 }
 
-/** Bright cracks opening over a rock's face, in a square 2 radii wide. More branches with each stage. */
+/** Dark cracks with a thin bright core, opening over a rock's face, in a square 2 radii wide. More branches with each stage. */
 const cracks: HTMLCanvasElement[] = [];
 export function crackPicture(stage: number): HTMLCanvasElement {
   const i = clamp(stage, 0, 1);
@@ -144,7 +144,7 @@ export function crackPicture(stage: number): HTMLCanvasElement {
       }
     }
   };
-  for (const [color, w] of [['rgba(255,150,20,0.4)', 15], ['#401600', 9.5], ['#FF9A1A', 4.6], ['#FFFBE0', 2]] as const) {
+  for (const [color, w] of [['rgba(90,42,4,0.35)', 13], ['#5A2A04', 9], ['#FFE9A0', 1.8]] as const) {
     c.strokeStyle = color;
     c.lineWidth = w;
     trace();

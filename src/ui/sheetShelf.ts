@@ -46,14 +46,14 @@ export const shelfSheet: SheetFactory = (ctx) => {
   };
 
   // Where you dig comes first, then the fullest, then the next place. Decided once: no row moves while the page is open.
-  const { shown, hidden } = ((): { shown: number[]; hidden: number } => {
+  const { shown, hidden } = ((): { shown: number[]; hidden: number[] } => {
     const s = engine.state();
     const first = ctx.opts.tier ?? s.selectedTier;
     const next = s.unlockedTier + 1;
     // (after a new start, places with finds in them stay)
     const seen = TIERS.map((t) => t.tier).filter((t) => t <= next || foundIn(t) > 0);
     const rank = (t: number): number => (t === first ? -100 : t === next && !foundIn(t) ? 100 : -foundIn(t));
-    return { shown: seen.sort((a, b) => rank(a) - rank(b) || a - b), hidden: TIERS.length - seen.length };
+    return { shown: seen.sort((a, b) => rank(a) - rank(b) || a - b), hidden: TIERS.map((t) => t.tier).filter((t) => !seen.includes(t)) };
   })();
 
   /** Roughly how many rocks at its place one of these turns up in. */
@@ -273,6 +273,19 @@ export const shelfSheet: SheetFactory = (ctx) => {
     node.replaceChildren(head, el('i', 'cb-lamp'), bay);
   };
 
+  /** The places still to come: a closed door for each, its rarest crystal a dark shape behind the glass. */
+  const doors = (): HTMLElement => {
+    const list = el('ul', 'cb-doors', '', 'shelf-doors');
+    list.setAttribute('aria-label', 'Places still to come');
+    for (const tier of hidden) {
+      const li = el('li', 'cb-door', `<i class="cb-pane"></i><b>${getTier(tier).place}</b>`);
+      const rarest = inTier(tier).reduce((a, b) => (RARITY_RANK[b.rarity] > RARITY_RANK[a.rarity] ? b : a));
+      li.firstElementChild!.appendChild(specimenPic(rarest, false));
+      list.appendChild(li);
+    }
+    return list;
+  };
+
   // ---------------------------------------------------------------- what a full shelf pays, at the foot
   const foot = (): void => {
     const tier = shown.find((t) => !claimed(t) && isFull(t));
@@ -373,8 +386,8 @@ export const shelfSheet: SheetFactory = (ctx) => {
         }
       });
       root.appendChild(list);
+      if (hidden.length) root.appendChild(doors());
       const lines: string[] = [];
-      if (hidden) lines.push(`<b>${hidden} more ${hidden === 1 ? 'place' : 'places'} to discover</b>`);
       const stars = CRYSTALS.reduce((n, c) => n + crystalStarsFor(count(c.id)), 0) * CRYSTAL_STAR_BONUS;
       if (stars) {
         const rows = engine.radiantInfo().rows.filter((r) => r.full).length * RADIANT_ROW_BONUS;
