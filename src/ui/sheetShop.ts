@@ -657,6 +657,11 @@ export const shopSheet: SheetFactory = (ctx) => {
       parts = { root, tint: stage.querySelector('.hs-tint')!, live: stage.querySelector('.hs-art')!, name, notches, facts: lines, act: box };
       sync();
     },
+    // a small card left open is not what the next visit is about
+    opening() {
+      card?.remove();
+      card = null;
+    },
     patch() {
       sync();
     },
