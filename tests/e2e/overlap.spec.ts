@@ -309,3 +309,28 @@ test('Gold Fever and the sign of the place never share their words', async ({ pa
     expect(sign, `${width}x${height}`).toBe(0);
   }
 });
+
+test('the word of a reminder lies on nothing: not on CRACK, a badge, the place sign or the dish it speaks of', async ({ page }) => {
+  for (const [width, height] of SIZES) {
+    for (const [what, more] of [['chest', { chestsReady: 1 }], ['skills', { chestsReady: 0, skills: {} }]] as const) {
+      await boot(page, { width, height, save: { ...player('early'), claimedLevels: Array.from({ length: 60 }, (_, i) => i + 2), ...more } });
+      await expect.poll(async () => {
+        await pass(page, 1000);
+        return page.getByTestId('nudge').count();
+      }, { timeout: 60_000 }).toBeGreaterThan(0);
+      await pass(page, 400);
+      const over = await page.evaluate(() => {
+        const word = document.querySelector<HTMLElement>('.tut-nudge b')!;
+        if (word.hidden) return [];
+        const a = word.getBoundingClientRect();
+        return [...document.querySelectorAll('[data-testid="crack-btn"], .nav-btn .dot, .banner, .chest-ico, .next-strip')]
+          .filter((e) => e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))
+          .filter((e) => {
+            const b = e.getBoundingClientRect();
+            return b.width > 0 && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
+          }).map((e) => window.__eyes.name(e));
+      });
+      expect(over, `${what} at ${width}x${height}`).toEqual([]);
+    }
+  }
+});

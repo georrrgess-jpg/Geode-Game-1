@@ -208,8 +208,10 @@ const barnaby: BuddyModule = {
               ctx.globalAlpha = was;
             }
           }
-          if (open <= 0) {
-            if (!h.pic('buddyhatch/barnaby_egg', 0, -SEAT - up, wobble)) h.egg(0, -SEAT - up, wobble, '#8E4E26', '#45200F');
+          // (it fades over the two halves it was made of)
+          const whole = 1 - span(t, 2.3, 2.44);
+          if (whole > 0) {
+            if (!h.pic('buddyhatch/barnaby_egg', 0, -SEAT - up, wobble, 1, 1, whole) && open <= 0) h.egg(0, -SEAT - up, wobble, '#8E4E26', '#45200F');
           }
           const glow = smooth(span(t, 1.9, 2.02));
           if (glow > 0) h.shine(15 * open, y - (154 - 66 * open) * size, 30, 0.5 * glow, 0);

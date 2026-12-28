@@ -158,3 +158,24 @@ test('a gift put off waits in the dish on the bench', async ({ page }) => {
   await expect(page.getByTestId('daily-modal')).toBeHidden();
   await expect(page.getByTestId('gift-btn')).toBeHidden();
 });
+
+test('the key of a gift is told once: on its page, not again on the bench', async ({ page }) => {
+  await boot(page, { dailyLast: day(1), dailyCount: 3 });
+  const page1 = page.getByTestId('daily-modal');
+  await expect(page1).toBeVisible();
+  // the purse, not the seeded save: an old save is given a welcome key as it loads
+  const before = await keysInPurse(page);
+  const news = page.evaluate(() => new Promise<string[]>((done) => {
+    const seen = new Set<string>();
+    const watch = new MutationObserver(() => {
+      if (document.querySelector('.rw-modal')) return;
+      for (const n of document.querySelectorAll('#hud *')) if (!n.children.length && /^\+\d+ keys?$/.test(n.textContent ?? '')) seen.add(n.textContent!);
+    });
+    watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+    window.setTimeout(() => { watch.disconnect(); done([...seen]); }, 9000);
+  }));
+  await page.locator('.rs-tap').click();
+  await expect(page1).toBeHidden({ timeout: 8000 });
+  expect(await news).toEqual([]);
+  expect((await readSave(page)).vault.keys).toBe(before + 1);
+});

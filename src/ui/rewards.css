@@ -110,6 +110,8 @@
 .rw-tile > :is(b, small) { position: absolute; left: 50%; width: max-content; transform: translateX(-50%); font-family: var(--display); font-weight: 400; white-space: nowrap; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; }
 .rw-tile > b { top: 1px; font-size: var(--t16); line-height: 19px; }
 .rw-tile > small { top: 19px; font: 900 12px/15px var(--body); -webkit-text-stroke: 3.5px var(--ink); color: #ffe9b8; }
+/* the name of a skin is long: it may take two lines */
+.rw-tile.is-skin > small { width: calc(var(--u) * 62); white-space: normal; text-align: center; line-height: 12px; }
 /* a rendered object stands on 0.92 of its picture and brings its shadow */
 .rs-obj.is-art { bottom: calc(100% - var(--size) * 0.07); }
 .rw-tile:has(.rs-obj.is-art) > .rs-under { display: none; }

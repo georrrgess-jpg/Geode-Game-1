@@ -4,7 +4,7 @@
  */
 import { getCrystal, getTier, TIERS } from '../data/catalog';
 import { TRAITS, type TraitDef } from '../data/traits';
-import { crackWorth, masteryProgress, PRESTIGE_TIER, SHARD_BONUS } from '../game/balance';
+import { masteryProgress, PRESTIGE_TIER, SHARD_BONUS } from '../game/balance';
 import { CHAPTER_PRIZES, tickText } from '../game/chapters';
 import { hasSprite } from '../render/sprites';
 import { drawGeodePreview } from '../render/geodeRenderer';
@@ -12,6 +12,7 @@ import { formatNum } from '../shared/theme';
 import { openTitan, openTitans, titanFace, titansMet, titanSign } from '../titan/uiEntry';
 import type { TitanEntry } from '../titan/types';
 import { glow, spriteImg } from './art';
+import { rockPays } from './text';
 import { animate, button, el, reducedMotion, setClass } from './dom';
 import type { SheetContext, SheetFactory } from './drawers';
 import {
@@ -343,7 +344,8 @@ export function createPlaces(ctx: SheetContext): JourneyView {
       }
     } else if (next && cost !== null) {
       const short = cost - s.coins;
-      gauge(s.coins / cost, `${formatNum(Math.min(cost, s.coins))} of ${formatNum(cost)} coins`);
+      // (no second bar: the one under the goal bar tells the way)
+      title.append(el('small', '', `${formatNum(Math.min(cost, s.coins))} of ${formatNum(cost)} coins`));
       say(asked ? coinIcon() : NEW_HERE[tier]!.icon(), asked ? 'Crack rocks to earn the rest' : `Brings: ${NEW_HERE[tier]!.text.charAt(0).toLowerCase()}${NEW_HERE[tier]!.text.slice(1)}`);
       const b: HTMLButtonElement = short <= 0
         ? act({ kind: 'go', label: 'Unlock', price: `${coinIcon()}${formatNum(cost)}`, testid: 'place-go', onClick: () => {
@@ -397,8 +399,7 @@ export function createPlaces(ctx: SheetContext): JourneyView {
         p.trophy ? `${trophyIcon()}<span>Trophy for your bench</span>` : `${hammersIcon()}${buddyIcon()}<span>Hammer stand and a place egg</span>`}</p>`).join('');
       body.append(el('div', 'jp-prizes', prizes));
     } else {
-      const best = { tier: s.unlockedTier, stars: masteryProgress(s.tierCracks[s.unlockedTier - 1] ?? 0).stars };
-      const worth = crackWorth({ tier, hammerLevel: s.hammerLevel, stars: masteryProgress(s.tierCracks[tier - 1] ?? 0).stars, globalMult: engine.coinMultiplier(), best });
+      const worth = rockPays(engine, tier);
       body.append(el('p', 'jp-pays', `${coinIcon()}<span>A rock here pays <b>${formatNum(worth)}</b></span>`));
       const finds = el('div', 'jp-finds');
       for (const id of t.crystalIds) {

@@ -15,3 +15,12 @@
 - The words of the next-place strip keep to the longer side of the hammer.
 - Open: `intro.spec.ts` "the title keeps to its budget" failed on the base before this branch too (127.8 MB of decoded
   pictures, limit 120); this branch added about 2 MB.
+
+## Round 2, F10 and F11 (28 December, 06:15 UTC)
+- F10: the Delver's egg settles on the board, breaks through it and leaves a lit hole; the first shove comes 0.55 s sooner.
+  `hatch.ownEgg` in a module tells the host that the scene goes on with the egg from the nest.
+- F11: Skip comes after 0.6 s, and a tap anywhere on the picture skips too (before, only the button and Escape did), also before the button once the show is 0.3 s old (sooner it is a double tap on the nest).
+- All 17 filmed at 390x745 and 320x568. `draw.ts` had copied the poses once, so parts that change size in `live()` never did:
+  the Prism Fox's tails and eyes, the Delver's eyes and lamp, Atlas's hut, trees and clouds. They are read where they stand now.
+- Softer changes from egg to buddy (Sprite, Automaton, Barnaby, Gearwing, Button); nothing cut off any more
+  (Golem's fist, Sprite's wings, Button's needle).

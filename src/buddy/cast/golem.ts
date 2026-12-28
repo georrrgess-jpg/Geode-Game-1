@@ -120,7 +120,9 @@ const golem: BuddyModule = {
           // where is his egg? left, right, under his foot
           const side = 8 * hold(span(t, 2.72, 2.98), 0.3) - 8 * hold(span(t, 2.94, 3.16), 0.3);
           const cheer = span(t, 4.3, 4.44);
-          h.buddy(act, -side, y - Math.sin(cheer * Math.PI) * 8, cheer > 0 ? 'cheer' : 'idle', cheer > 0 ? 'idle' : 'blink', cheer > 0 ? cheer : span(t, 2.6, 2.72), t, (0.8 + 0.2 * pop) * (1 - 0.17 * Math.sin(cheer * Math.PI)), 0.07 * (side / 8), side > 3); // (he ducks as his arms swing out, or his fists would leave a phone's screen)
+          // (he leans away and ducks as an arm swings out, or his fist would leave a phone's screen)
+          const swing = Math.sin(tap * Math.PI);
+          h.buddy(act, -side - 9 * swing, y - Math.sin(cheer * Math.PI) * 8, cheer > 0 ? 'cheer' : 'idle', cheer > 0 ? 'idle' : 'blink', cheer > 0 ? cheer : span(t, 2.6, 2.72), t, (0.8 + 0.2 * pop) * (1 - 0.17 * Math.max(swing, Math.sin(cheer * Math.PI))), 0.07 * (side / 8), side > 3);
           // one last bit of shell slides off his head
           const slip = span(t, 4.12, 4.6);
           if (slip < 1) h.pic('buddyhatch/golem_chip', -18 + 74 * slip, y - 92 + 96 * slip * slip - 26 * Math.sin(slip * Math.PI), -0.2 + slip * 5);

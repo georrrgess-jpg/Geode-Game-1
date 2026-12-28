@@ -350,7 +350,7 @@ export function eyes(): void {
   };
 
   /** What speaks or stands over the bench: none of these may touch another, nor the rock while the needle runs. */
-  const CARDS = '.toast:not(.leaving), .recut, .streak.on:not(.is-lost), .banner:not(.is-away), .chest-btn, [data-testid="dig-btn"], .nest, [data-testid="vault-btn"], .mo:not(.leaving), .fx-label, .fx-stamp, .coach, .tip, .tt-wake, .up-stamp, .up-boom';
+  const CARDS = '.toast:not(.leaving), .recut, .streak.on:not(.is-lost), .banner:not(.is-away), .chest-btn, [data-testid="dig-btn"], .nest, [data-testid="vault-btn"], .mo:not(.leaving), .fx-label, .fx-stamp, .coach, .tip, .tt-wake, .up-stamp, .up-boom, .tut-nudge';
   const meets: Eyes['meets'] = (rock) => {
     const out: string[] = [];
     const root = document.getElementById('hud')!;

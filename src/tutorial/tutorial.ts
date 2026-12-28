@@ -695,11 +695,20 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
   };
 
   /** The board while the lesson runs: bare wood for the coach, then Power, which stays from the step that teaches it. */
-  const setBoard = (running: boolean): void => {
+  const setBoard = (running: boolean, at = step): void => {
     root.classList.toggle('tut-on', running);
-    root.classList.toggle('tut-bare', running && step < UPGRADE);
-    root.classList.toggle('tut-solo', running && step >= UPGRADE);
+    root.classList.toggle('tut-bare', running && at < UPGRADE);
+    root.classList.toggle('tut-solo', running && at >= UPGRADE);
   };
+  /** Before the first picture of the bench, so that no card stands there only to be taken away. */
+  const layBoard = (): void => {
+    const at = engine.state().tutorial ?? TUTORIAL_DONE;
+    root.classList.add('tut-at-once');
+    setBoard(at < TUTORIAL_DONE, at);
+    // (two pictures later the change has been drawn, and cards may fade again)
+    requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('tut-at-once')));
+  };
+  layBoard();
 
   const look = (dt: number, v: RenderView): void => {
     const covered = blocked(v);
@@ -846,6 +855,7 @@ export function createTutorial(root: HTMLElement, engine: Engine, sound: SoundSy
       if (e.type === 'payout') sincePay = 0;
       if (e.type === 'reset') {
         staging.reset();
+        layBoard();
         praise = null;
         dropTip();
         quietFrom = -Infinity;

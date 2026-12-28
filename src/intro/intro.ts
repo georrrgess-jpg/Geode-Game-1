@@ -14,7 +14,7 @@ import { hammerVisual } from '../game/balance';
 import { computeStage } from '../shared/layout';
 import type { Engine, Rarity, SoundSystem } from '../shared/types';
 import { HAND } from '../tutorial/hand';
-import { BEAT, BLOWS, BREATH, drawFilm, drawSparks, OPEN, SLAM, WIND, type FilmFrame } from './film';
+import { BEAT, BLOWS, BREATH, drawFilm, drawSparks, HEART_HOME, OPEN, SLAM, WIND, type FilmFrame } from './film';
 import { buildLogo, type Logo } from './logo';
 import { bakeView, fitRoom, HEART_CUP, type Room } from './room';
 import { clamp, WARM_LIGHTS } from './scene';
@@ -103,7 +103,7 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, replay: bool
     chest: returning && engine.chest().ready > 0,
   };
   const shelf = shelfOf(who);
-  /** While the film runs the crystal's cup is still empty. */
+  /** Until the crystal has flown home its cup is still empty. */
   const filmShelf = [...shelf];
   filmShelf[HEART_CUP] = null;
 
@@ -436,7 +436,7 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, replay: bool
     const dpr = canvas.width / width;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    if (film && menuAt < 0 || rolling) drawFilm(ctx, room, layout, who, logo, filmShelf, f);
+    if (film && menuAt < 0 || rolling) drawFilm(ctx, room, layout, who, logo, f.open >= HEART_HOME ? shelf : filmShelf, f);
     else drawTitle(ctx, room, layout, who, logo, shelf, f);
     for (const t of taps) if (time - t.at < 0.5) drawSparks(ctx, t.x, t.y, 46, time - t.at, 9, 0.5);
     if (f.smash >= PLAY_HIT) part(layout);
