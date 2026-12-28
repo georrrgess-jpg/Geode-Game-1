@@ -6,13 +6,13 @@
 import { isReady, nestEgg } from '../buddy/eggs';
 import { getTier } from '../data/catalog';
 import { SHELF_BONUS, TUTORIAL_DONE, xpForLevel } from '../game/balance';
-import { onBoard, type FirstGoal, type FirstGoalId } from '../game/firstGoals';
+import { onBoard } from '../game/firstGoals';
 import { askRest, createBarPicker, forgetAsks, fullRow, RANK, visit, type Asks, type Candidate } from './ask';
 import { formatNum } from '../shared/theme';
 import type { GoalView, Reward } from '../shared/types';
 import { animate, button, el, pop, setClass, setText, type UiContext } from './dom';
 import { pipEggIcon, placeEggIcon } from './art';
-import { FIRST_ICON, goalNow } from './goalNow';
+import { FIRST_ICON, goalNow, type Aim, type AimId } from './goalNow';
 import { crystalsIcon, mapIcon, trophyIcon } from './icons';
 import { GOAL_ICON } from './sheetGoals';
 import { rewardTile } from './text';
@@ -34,6 +34,8 @@ export interface UrgentEntry {
   act?: string;
   /** 0..1 fills the thin bar. */
   ratio?: number;
+  /** It keeps the bar until it is done. */
+  stays?: boolean;
   go(from: Element): void;
 }
 
@@ -48,7 +50,7 @@ export function urgent(source: () => UrgentEntry | null): () => void {
 /** The bar is about slow things: it is looked over this often, not every frame. */
 const LOOK_EVERY_MS = 120;
 /** Where a tap on it leads; the others open the goals. */
-const FIRST_TARGET: Partial<Record<FirstGoalId, string>> = {
+const FIRST_TARGET: Partial<Record<AimId, string>> = {
   power: 'upgrade-info-hammer', crystals: 'shelf-btn', fortune: 'upgrade-info-luck', level: 'artisan', pip: 'artisan', chest: 'chest-btn',
 };
 
@@ -61,7 +63,8 @@ export interface ObjectiveHooks {
 
 export interface Objective {
   node: HTMLElement;
-  update(): void;
+  /** `hidden`: something lies over the bench, so nothing on the bar counts as told. */
+  update(hidden?: boolean): void;
   /** Nudge it: goal progress was made. */
   bump(): void;
   /** Goals that have paid themselves: the bar stands full until told() turns it gold for a moment. */
@@ -195,7 +198,7 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
   };
 
   /** The first ten goals of a new game stand in for the ordinary ones, which run on in the Goals sheet. */
-  const firstState = (g: FirstGoal): State => {
+  const firstState = (g: Aim): State => {
     // level 3 of the road holds the egg: it is claimed right here
     const claim = g.id === 'pip' && !engine.state().buddies.firstDone && engine.levelRoad().claimable.length > 0;
     const have = Math.min(g.have, g.need);
@@ -213,6 +216,12 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
       };
     }
     if (g.id === 'level' && have < g.need) return levelState(g.need, g.title);
+    if (g.id === 'place') {
+      return {
+        kind: 'goal', slot: 0, icon: FIRST_ICON.place, key: `f|place|${g.have}`, label: 'Your goal', text: g.title,
+        count: `${formatNum(g.have)}/${formatNum(g.need)}`, ratio: g.have / g.need, reward: '', act: '', target: 'next-place',
+      };
+    }
     if (g.id === 'chest' && have < g.need) {
       const chest = engine.chest();
       // it fills by itself: the bar counts along, and opens it once it is there
@@ -237,7 +246,7 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
     for (const source of sources) {
       const e = source();
       if (!e) continue;
-      out.push({ id: e.id, rank: e.rank, make: () => ({
+      out.push({ id: e.id, rank: e.rank, stays: e.stays, make: () => ({
         kind: 'entry', slot: 0, icon: () => e.icon(), key: `e|${e.id}|${e.text}|${e.ratio ?? ''}`, label: e.label, text: e.text,
         count: '', ratio: e.ratio ?? null, reward: '', act: e.act ?? '', entry: e,
       }) });
@@ -302,7 +311,7 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
   let lookedAt = 0;
   let rest: Omit<Asks, 'bar'> = { stage: null, dock: null, dockCount: '', vault: false };
 
-  const update = (): void => {
+  const update = (hidden = false): void => {
     const clock = performance.now();
     if (clock < lookAt) return;
     lookAt = clock + LOOK_EVERY_MS;
@@ -313,7 +322,7 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
       return;
     }
     touched = false;
-    const seconds = Math.min(0.5, (clock - lookedAt) / 1000);
+    const seconds = hidden ? 0 : Math.min(0.5, (clock - lookedAt) / 1000);
     lookedAt = clock;
     const st = pick(seconds);
     rest = askRest(engine, seconds);

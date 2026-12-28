@@ -731,7 +731,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
     if (nest.node.hidden !== nestAway) nest.node.hidden = nestAway;
     nextStrip.update(Math.round(coins.shown));
 
-    objective.update();
+    objective.update(benchHidden());
     setClass(stageLayer, 'is-recutting', !!view.recut);
     setClass(root, 'is-striking', !!(view.swing || view.split || view.recut));
 
