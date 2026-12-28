@@ -2,6 +2,7 @@
  * The ways to a Titan: a line on the objective bar and one on each place of the Map. Nothing here ever
  * opens by itself.
  */
+import { speaks } from '../audio/speaks';
 import { getTier } from '../data/catalog';
 import { setTrophies } from '../render/fxTrophy';
 import { spriteUrl } from '../render/sprites';
@@ -158,7 +159,8 @@ export function createTitanUi(ui: UiContext, layer: HTMLElement, hooks: { closeS
       Object.assign(wake.style, { left: `${at.left - from.left}px`, top: `${at.top - from.top}px`, width: `${at.width}px`, height: `${at.height}px` });
     }
     layer.append(wake);
-    ui.sound.ui('bossEnter');
+    speaks({ titan: tier });
+    ui.sound.ui('titanWake');
     const to = ui.root.querySelector('.objective .obj-ico')?.getBoundingClientRect();
     const at = face.getBoundingClientRect();
     const home = layer.getBoundingClientRect();

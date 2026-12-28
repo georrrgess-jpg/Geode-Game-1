@@ -12,7 +12,7 @@ import { setWornSkin } from '../src/vault/skinArt';
 import { BUDDIES } from '../src/buddy/roster';
 import { holdTone, LONGEST_HOLD, speaks } from '../src/audio/speaks';
 import { createDuel } from '../src/titan/duel';
-import { CALLERS, TOOL_OF } from '../src/audio/voices';
+import { CALLERS, HURTS, TOOL_OF } from '../src/audio/voices';
 import { PLACES } from '../src/assets/sfx/places';
 
 const defs = CUES as Record<CueName, CueDef>;
@@ -529,9 +529,10 @@ describe('the mix', () => {
   it('lets a beaten Titan fall without another cry, and the next one cry again', async () => {
     const { sound, ctx, go } = await desk();
     speaks({ titan: 3 });
-    const cries = new Set([0, 1, 2].map((v) => renderCue('titanHurt', 2 * 3 + v).length));
+    const takes = Array.from({ length: HURTS }, (_, v) => renderCue('titanHurt', 2 * HURTS + v));
+    const cries = new Set(takes.map((d) => d.length));
     const energy = (d: Float32Array): number => d.reduce((n, y) => n + y * y, 0);
-    const own = [0, 1, 2].map((v) => energy(renderCue('titanHurt', 2 * 3 + v)));
+    const own = takes.map(energy);
     /** Cries that are begun or booked and not taken back before they begin. */
     const cry = (): number => ctx.log.filter((x) => cries.has(x.buffer.length) && x.end > x.at && own.some((e) => Math.abs(e - energy(x.buffer.data)) < 1e-6 * e)).length;
     go(5);
@@ -549,6 +550,62 @@ describe('the mix', () => {
     go(0.5);
     sound.ui('duelStrike');
     expect(cry()).toBe(1);
+  });
+
+  it('is a breath when a Titan wakes behind the bench, and the next swing ends it', async () => {
+    const { sound, ctx, go } = await desk();
+    speaks({ titan: 2 });
+    go(5);
+    sound.ui('titanWake');
+    expect(ctx.log).toHaveLength(1);
+    expect(ctx.log[0]!.end - ctx.log[0]!.at).toBeLessThan(0.6);
+    go(0.1);
+    sound.handle(swing);
+    expect(ctx.log[0]!.end).toBeLessThan(ctx.currentTime + 0.15);
+  });
+
+  it('steps back when upgrades are bought in a row, and never piles them up', async () => {
+    const { sound, ctx, go } = await desk();
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    go(5);
+    for (let i = 0; i < 6; i++) {
+      sound.handle({ type: 'upgrade', kind: i % 2 ? 'luck' : 'hammer', level: 2 + i } as unknown as GameEvent);
+      go(0.35);
+    }
+    vi.restoreAllMocks();
+    const down = ctx.log.map((v) => 20 * Math.log10(v.to[0]!.gain.value / ctx.log[0]!.to[0]!.gain.value));
+    expect(down).toHaveLength(6);
+    for (const d of down.slice(1)) expect(d).toBeLessThanOrEqual(-4.9);
+    // Each has time for its answer, and is gone soon after the next but one.
+    ctx.log.slice(1).forEach((v, i) => expect(ctx.log[i]!.end).toBeGreaterThan(v.at + 0.3));
+    ctx.log.slice(2).forEach((v, i) => expect(ctx.log[i]!.end).toBeLessThan(v.at + 0.2));
+    expect(defs.upHammer.variants).toBe(3);
+    expect(defs.upLuck.variants).toBe(3);
+    expect(defs.upChisel.variants).toBe(3);
+  });
+
+  it('leaves the call of a buddy to its scene', async () => {
+    const { sound, ctx, go } = await desk();
+    speaks({ buddy: 'pip' });
+    go(5);
+    sound.ui('buddyHatch');
+    expect(ctx.log).toHaveLength(1);
+    go(1.7);
+    sound.ui('buddyCall');
+    expect(ctx.log).toHaveLength(2);
+  });
+
+  it('tells news one by one, and at the end of the queue only one of what is left', async () => {
+    const { sound, ctx, go } = await desk();
+    go(5);
+    const news = [
+      { type: 'milestone' }, { type: 'hammer-evolve' }, { type: 'level-up', level: 5 }, { type: 'level-up', level: 6 }, { type: 'unlock-tier', tier: 2 },
+      { type: 'crystal-star', stars: 1 }, { type: 'mastery-star' }, { type: 'shelf-complete' }, { type: 'boost-start' }, { type: 'chest-ready' },
+    ];
+    for (const e of news) sound.handle(e as unknown as GameEvent);
+    const at = ctx.log.filter((v) => v.end > v.at).map((v) => v.at).sort((a, b) => a - b);
+    expect(at.length).toBeGreaterThan(3);
+    at.slice(1).forEach((t, i) => expect(t - at[i]!).toBeGreaterThan(0.35));
   });
 
   it('gives every buddy its own call, tool and turn', () => {
