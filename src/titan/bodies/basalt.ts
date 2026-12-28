@@ -17,15 +17,19 @@ const flies = (dx: number, dy: number, turn = 0): Moves => ({ gull: [dx, dy, tur
 const STILL: Moves = { steamL: AWAY, steamR: AWAY, beam: [0, 0, 0, 4, 4], ...SITS };
 
 /** The right side wears the left side's pictures, turned over. */
-const TURNED: ReadonlySet<string> = new Set(['armUpR', 'armLowR', 'handR', 'plate6', 'steamR', 'loose3']);
+const TURNED: ReadonlySet<string> = new Set(['armUpR', 'armLowR', 'handR', 'plate6', 'steamR', 'armRestR']);
+/** Layers never change, so each forearm is there twice: this one goes along unseen behind the front one, and is what
+ *  is left when a pose puts the front one away. Then the arm passes behind his body. */
+const BEHIND: Partial<Record<Part, Part>> = { armRestL: 'armLowL', armRestR: 'armLowR' };
 
 /** Moves are written from the resting place, so an artist reads "arm up 165 degrees"; the fight gets places. */
 const pose = (moves: Moves, all = false): Record<string, Move> => {
   const out: Record<string, Move> = {};
   const want: Moves = all ? { ...STILL, ...moves } : moves;
-  for (const key of Object.keys(all ? REST : want) as Part[]) {
+  for (const key of Object.keys(REST) as Part[]) {
+    if (!all && !want[key] && !want[BEHIND[key] ?? key]) continue; // stands as in idleA
     const [x, y] = REST[key];
-    const [dx, dy, turn, sx = 1, sy = 1] = want[key] ?? [0, 0, 0];
+    const [dx, dy, turn, sx = 1, sy = 1] = want[key] ?? want[BEHIND[key] ?? key] ?? [0, 0, 0];
     out[key] = [x + dx, y + dy, turn, TURNED.has(key) ? -sx : sx, sy];
   }
   return out;
@@ -35,9 +39,12 @@ const pose = (moves: Moves, all = false): Record<string, Move> => {
 const POSES: Record<DuelPose, Record<string, Move>> = {
   // at attention: everything in line, chest out
   idleA: pose({ body: [0, 0, 0, 1.01, 1], head: [0, -1.5, 0], armUpL: [0, 0, 3], armLowL: [0, 0, -3], armUpR: [0, 0, -3], armLowR: [0, 0, 3] }, true),
-  // at ease: the forearms go behind his back
+  // at ease: elbows out, both forearms behind his back
   idleB: pose({
-    head: [0, 0.5, 5], armUpL: [1, 0, 26], armLowL: [0, 0, -78, 0.86, 0.42], handL: AWAY, armUpR: [-1, 0, -26], armLowR: [0, 0, 78, 0.86, 0.42], handR: AWAY,
+    head: [0, 0.5, 5], armUpL: [-1, 6, 24], armUpR: [1, 6, -24],
+    // the hands slip into the sleeves; the front forearms only lose their width, so band and bolt stay in line with the arm behind
+    armLowL: [0, 0, -72, 0, 1], armLowR: [0, 0, 72, 0, 1], handL: [0, -13, 0, 0, 0.3], handR: [0, -13, 0, 0, 0.3],
+    armRestL: [0, 0, -72], armRestR: [0, 0, 72],
   }),
   // one arm straight up, like a signal; nothing else stirs. The forearm turns against the arm, so the fist goes up
   // close to him and never leaves a narrow screen
@@ -118,6 +125,7 @@ const body: TitanBody = {
       // the elbow goes up, not out: a narrow screen ends a hand's breadth beside his shoulder
       call.move('armUpR', 1.4 * e - 20 * e * (1 - e), 0, -141 * e + 4 * push);
       call.move('armLowR', 0, -4 * e, 314 * e - 7 * push);
+      call.move('armRestR', 0, -4 * e, 314 * e - 7 * push);
     }
   },
 };

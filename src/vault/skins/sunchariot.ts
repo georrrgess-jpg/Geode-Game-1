@@ -45,10 +45,13 @@ export default {
       soft(c, 0, WY, 92, '#5c1204', 0.5);
       additive(c, () => soft(c, 0, WY, 82, '#ff8a18', 0.3 + 0.05 * beat + 0.2 * kick));
       // the burning rim: two crowns of flame turning against each other
-      const base = c.globalAlpha;
-      c.globalAlpha = base * 0.4;
-      additive(c, () => free(p, 'corona', 0, WY, run * 0.22 + 0.3, 1.1 + 0.03 * beat + 0.1 * kick));
-      c.globalAlpha = base;
+      if (p.menu) {
+        // the outer one is faint and wide, so it burns only where nothing else is going on
+        const base = c.globalAlpha;
+        c.globalAlpha = base * 0.4;
+        additive(c, () => free(p, 'corona', 0, WY, run * 0.22 + 0.3, 1.1 + 0.03 * beat + 0.1 * kick));
+        c.globalAlpha = base;
+      }
       free(p, 'corona', 0, WY, roll - run * 0.3, 0.98 - 0.02 * beat + 0.06 * kick);
     }
     at(p, 'haft');
