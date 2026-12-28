@@ -54,6 +54,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   sound.setHaptics(save.haptics ?? true);
   sound.handle({ type: 'select-tier', tier: save.selectedTier }); // the music of the saved place
   sound.handle({ type: 'equip-hammer', id: save.equippedHammer });
+  if (save.buddies.lead) sound.handle({ type: 'buddy-brought', id: save.buddies.lead, slot: 0 });
 
   const renderer = createRenderer(canvas);
   onHighFive(() => engine.highFive());

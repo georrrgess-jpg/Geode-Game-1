@@ -6,5 +6,5 @@ buddy scenes: `buddyHatch` is the shell by rarity and, 1.5 s later, the call; a 
 places: `python3 sfx/ambience.py` writes `pack-places.mp3` and `places.ts` (9 places and the dig); it does not need the bake. No loop for the Vault yet: there is no scene name for it
 sound: `voices.ts` holds Titans, duel and buddies; the eight throats are slices of `pack-voices.mp3`, fetched after everything else and decoded when that Titan comes on stage
 titan screens: `side` is the side the blow lands on (the wind-up comes from there), `away` where the Dodge went (left out: the other side); for 4 s after `duelFinish` no cry of pain plays, until the heart sits (`bossEnter`) or the next `titanIntro`
-lead: the edits in `src/titan/ui.ts` are not committed on the sound branch, since that file belongs to the fight screen. They are in `sound-voices-titan-ui.patch` here (`git apply docs/v8/notes/sound-voices-titan-ui.patch`, then delete it); without them every Titan sounds like Titan 1 and there is no victory phrase
+lead: the edits this order needed in `src/titan/ui.ts` are in the code
 sound: the last part of a Titan fight has a drum over the running piece: `titanPhase` brings it, `duelFinish`, `titanIntro` or leaving the fight ends it (`urgentNotes` in score.ts). Going on straight from part 3 sends no `titanPhase`, so there the drum stays out; with all files blocked there is none
