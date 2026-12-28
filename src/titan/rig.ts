@@ -32,6 +32,16 @@ export interface Rig {
   blow(limb: 'L' | 'R' | 'both'): void;
   /** Knocked away from a blow: `side` -1 to 1 is where it came from, `force` in units; that arm flies back. */
   shove(side: number, force: number): void;
+  /** A piece leaves him for good, in units a second; it bounces and stays on the floor. `stays`: the part itself is kept. */
+  fling(part: string, vx: number, vy: number, spin: number, stays?: boolean): void;
+  /** The same for a cell or a drawn stone that starts at (x, y), units from the feet. */
+  toss(cell: string, x: number, y: number, vx: number, vy: number, spin: number): void;
+  /** How far he has sat down, 0 to 1. */
+  sit(k: number): void;
+  /** How hard he strains, 0 to 1: he trembles. */
+  strain(k: number): void;
+  /** Units from his middle to the edge of the screen: neither he nor what falls off him goes past it. */
+  edge(units: number): void;
   /** For this frame only, in units from the feet; above the figure. */
   prop(name: string, x: number, y: number, turn: number, scale: number, alpha: number): void;
   /** Feet at (x, y), `h` high, at `t` seconds. A `t` that stands still is a hit stop. */
@@ -47,8 +57,12 @@ const BLOW_OUT = 0.13;
 /** Long enough for the hammer to meet it: a tap that is just in time lands 90 ms later. */
 const BLOW_STAY = 0.13;
 const BLOW_BACK = 0.12;
+/** Units his body goes down to the floor. */
+const SEAT = 11;
 const FALL = 1.7;
 const PROPS = 16;
+const PIECES = 22;
+const PIECE_LIFE = 3.4;
 const LOOSE = /^loose\d/;
 /** What live() may only move while he rests, or his habit would spoil a wind-up. */
 const LIMB = /^(body|head|arm|hand)/;
@@ -103,7 +117,7 @@ export function coreSpots(body: TitanBody): Point[] {
 
 interface Prop { name: string; x: number; y: number; turn: number; scale: number; alpha: number }
 
-function skeleton(body: TitanBody, drawn: boolean, picture: string | null, calm: () => boolean): Rig {
+function skeleton(body: TitanBody, drawn: boolean, calm: () => boolean): Rig {
   const { parts, cells } = body;
   const n = parts.length;
   const at = new Map(parts.map((p, i) => [p.name, i]));
@@ -145,12 +159,21 @@ function skeleton(body: TitanBody, drawn: boolean, picture: string | null, calm:
   const iEyes = find('eyes');
   const iPupils = find('pupils');
   const iMouth = find('mouth');
+  const iFrog = find('frog'); // his cheeks are a sign, so his habits wait like the face
+  const iBeat = find('beat');
+  const iLegs = find('legs');
   const plate = PLATES.map(({ part }) => find(part));
   /** Since when a plate falls (-1: it does not), and where from: x, y, turn, speed sideways. */
   const fallAt = new Float64Array(6).fill(-1);
   const fall = new Float64Array(6 * 4);
   const props: Prop[] = Array.from({ length: PROPS }, () => ({ name: '', x: 0, y: 0, turn: 0, scale: 1, alpha: 1 }));
   let propCount = 0;
+  const pieces = Array.from({ length: PIECES }, () => ({ part: -1, cell: '', at: -1, life: PIECE_LIFE, x: 0, y: 0, turn: 0, vx: 0, vy: 0, spin: 0, sx: 1, sy: 1 }));
+  let nextPiece = 0;
+  const gone = new Uint8Array(n); // flung away
+  let seated = 0;
+  let strained = 0;
+  let wall = 999;
 
   const landing = [table.hitL.subarray(iBlow * 5, iBlow * 5 + 5), table.hitR.subarray(iBlow * 5, iBlow * 5 + 5)];
 
@@ -197,7 +220,7 @@ function skeleton(body: TitanBody, drawn: boolean, picture: string | null, calm:
     },
     cell(name: string, cell: string): void {
       const i = find(name);
-      if (i >= 0 && cells[cell] && (rest > 0.9 || (i !== iMouth && i !== iEyes))) brief[i] = cell;
+      if (i >= 0 && cells[cell] && (rest > 0.9 || (i !== iMouth && i !== iEyes && i !== iFrog))) brief[i] = cell;
     },
     prop: addProp,
   };
@@ -213,7 +236,7 @@ function skeleton(body: TitanBody, drawn: boolean, picture: string | null, calm:
     const part = parts[i]!;
     const c = cell ? cells[cell]! : part;
     if (drawn) {
-      drawBoulderPart(ctx, body.tier, part.name, cell, picture ? sprite(picture) : null);
+      drawBoulderPart(ctx, body.tier, part.name, cell);
       return;
     }
     if (!sheet) return;
@@ -267,6 +290,19 @@ function skeleton(body: TitanBody, drawn: boolean, picture: string | null, calm:
     ctx.restore();
   }
 
+  /** Nothing falls round the star: what breaks off rises and circles him before it fades. */
+  function rising(ctx: CanvasRenderingContext2D, sheet: HTMLImageElement | null, k: number, u: number): void {
+    const o = k * 4;
+    const w = eased(Math.min(1, u / 0.8), 'inOut');
+    const a = Math.atan2(fall[o + 1]! + 46, fall[o]!) + u * 2.6 * Math.sign(fall[o + 3]!);
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, (FALL - u) / 0.45);
+    ctx.translate(fall[o]! + (Math.cos(a) * 40 - fall[o]!) * w, fall[o + 1]! + (-58 + Math.sin(a) * 34 - fall[o + 1]!) * w);
+    ctx.rotate(fall[o + 2]! + u * 1.8 * Math.sign(fall[o + 3]!));
+    ctx.scale(1 - 0.25 * w, 1 - 0.25 * w);
+    paint(ctx, sheet, plate[k]!, cells[PLATES[k]!.crack] ? PLATES[k]!.crack : null);
+    ctx.restore();
+  }
   function drawFalling(ctx: CanvasRenderingContext2D, sheet: HTMLImageElement | null, t: number): void {
     for (let k = 0; k < 6; k++) {
       if (fallAt[k]! < 0) continue;
@@ -275,6 +311,7 @@ function skeleton(body: TitanBody, drawn: boolean, picture: string | null, calm:
       const o = k * 4;
       const high = Math.max(4, -fall[o + 1]! - 5); // until its lower edge is on the floor
       const fell = Math.sqrt((2 * high) / 320);
+      if (body.id === 'meteor' && !calm()) { rising(ctx, sheet, k, u); continue; }
       let y = 160 * u * u;
       let roll = 1;
       if (calm()) { y = 0; roll = 0; } else if (u > fell) {
@@ -287,11 +324,53 @@ function skeleton(body: TitanBody, drawn: boolean, picture: string | null, calm:
       }
       ctx.save();
       ctx.globalAlpha *= Math.min(1, (FALL - u) / 0.35);
-      ctx.translate(fall[o]! + fall[o + 3]! * Math.min(u, 0.9) * roll, fall[o + 1]! + y);
+      // it comes to lie inside the screen, half its width before the edge
+      const lim = Math.max(Math.abs(fall[o]!), wall - parts[plate[k]!]!.box[2] / (2 * PX));
+      ctx.translate(Math.max(-lim, Math.min(lim, fall[o]! + fall[o + 3]! * Math.min(u, 0.9) * roll)), fall[o + 1]! + y);
       ctx.rotate(fall[o + 2]! + fall[o + 3]! * 0.05 * Math.min(u, 0.9) * roll);
       paint(ctx, sheet, plate[k]!, cells[PLATES[k]!.crack] ? PLATES[k]!.crack : null);
       ctx.restore();
     }
+  }
+
+  function drawPieces(ctx: CanvasRenderingContext2D, sheet: HTMLImageElement | null, t: number, dt: number): void {
+    for (const p of pieces) {
+      if (p.at < 0) continue;
+      const u = t - p.at;
+      if (u > p.life) { p.at = -1; continue; }
+      p.vy += 300 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.turn += p.spin * dt;
+      if (Math.abs(p.x) > wall - 7 && p.x * p.vx > 0) p.vx *= -0.3;
+      if (p.y > -3 && p.vy > 0) {
+        p.y = -3;
+        p.vy = p.vy > 25 ? p.vy * -0.36 : 0;
+        p.vx *= 0.55;
+        p.spin *= 0.45;
+      }
+      ctx.save();
+      ctx.globalAlpha *= Math.min(1, (p.life - u) / 0.4);
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.turn);
+      ctx.scale(p.sx, p.sy);
+      if (p.part >= 0) paint(ctx, sheet, p.part, p.cell || null);
+      else drawCell(ctx, sheet, p.cell);
+      ctx.restore();
+    }
+  }
+  /** A cell by its name round its own joint, or a drawn stone. */
+  function drawCell(ctx: CanvasRenderingContext2D, sheet: HTMLImageElement | null, name: string): void {
+    const c = cells[name];
+    if (c && sheet) {
+      const [bx, by, bw, bh] = c.box;
+      ctx.drawImage(sheet, bx, by, bw, bh, (bx - c.joint[0]) / PX, (by - c.joint[1]) / PX, bw / PX, bh / PX);
+    } else drawProp(ctx, body.tier, name);
+  }
+  function piece(vx: number, vy: number, spin: number): (typeof pieces)[number] {
+    const p = pieces[nextPiece++ % PIECES]!;
+    p.at = Math.max(0, clock); p.vx = vx; p.vy = vy; p.spin = spin * RAD; p.sx = p.sy = 1; p.turn = 0; p.part = -1; p.life = PIECE_LIFE;
+    return p;
   }
 
   return {
@@ -325,7 +404,26 @@ function skeleton(body: TitanBody, drawn: boolean, picture: string | null, calm:
       }
     },
     blow(limb) { blowLimb = limb; blowAt = clock; },
-    shove(side, force) { shoveSide = side; shoveForce = force; shoveAt = clock; },
+    // where he fills the screen from side to side he is thrown less far
+    shove(side, force) { shoveSide = side; shoveForce = Math.min(force, Math.max(1.6, wall - body.size[0] / 2)); shoveAt = clock; },
+    fling(name, vx, vy, spin, stays = false) {
+      const i = find(name);
+      if (i < 0 || gone[i]) return;
+      if (!stays) gone[i] = 1;
+      if (calm()) return;
+      const p = piece(vx, vy, spin);
+      const o = i * 8;
+      if (stays) p.life = 1.15; // a robe would lie over all that comes after it
+      p.part = i; p.cell = slot[i] ?? ''; p.x = m[o + 2]!; p.y = m[o + 3]!; p.turn = world[i]!; p.sx = m[o + 4]!; p.sy = m[o + 5]!;
+    },
+    toss(cell, x, y, vx, vy, spin) {
+      if (calm()) return;
+      const p = piece(vx, vy, spin);
+      p.cell = cell; p.x = x; p.y = y;
+    },
+    sit(k) { seated = k; },
+    strain(k) { strained = k; },
+    edge(units) { wall = units; },
     prop: addProp,
     where(name, out) {
       const core = typeof name === 'number' ? body.cores[name] : undefined;
@@ -368,6 +466,7 @@ function skeleton(body: TitanBody, drawn: boolean, picture: string | null, calm:
       brief.fill(null);
       rest = pose === 'idleA' && t - idleSince > 0.5 ? Math.min(1, rest + dt * 3) : Math.max(0, rest - dt * 8);
       if (body.live && !still) body.live(t, call);
+      if (iBeat >= 0 && slot[iBeat] !== null) brief[iBeat] = null; // a called beat goes before his own
       if (blowAt >= 0 && t - blowAt > BLOW_OUT + BLOW_STAY + BLOW_BACK) { blowLimb = null; blowAt = -1; }
       const breath = still ? 0 : Math.sin((t / BREATH) * Math.PI * 2);
       const late = still ? 0 : Math.sin((t / BREATH - 0.25) * Math.PI * 2);
@@ -397,8 +496,20 @@ function skeleton(body: TitanBody, drawn: boolean, picture: string | null, calm:
           if (i === iBody) dy -= Math.abs(Math.sin(t * 10)) * 1.4;
           if (i === iHead) turn += Math.sin(t * 20) * 0.03;
         } else if (!still && pose === 'dizzy') {
-          if (i === iBody) turn += Math.sin(t * 2.6) * 0.045;
-          if (i === iHead) turn += Math.sin(t * 2.6 - 0.9) * 0.12;
+          // it grows from nothing, or his crown would jump on the first frame
+          const sway = Math.min(1, Math.max(0, t - started) / 0.6);
+          if (i === iBody) turn += Math.sin(t * 2.6) * 0.045 * sway;
+          if (i === iHead) turn += Math.sin(t * 2.6 - 0.9) * 0.12 * sway;
+        }
+        if (seated > 0) {
+          if (i === iBody) dy += SEAT * seated;
+          if (i === iLegs) { sy *= 1 - 0.3 * seated; sx *= 1 + 0.12 * seated; }
+        }
+        if (strained > 0 && !still) {
+          // every part a little out of step with the next
+          const w = Math.sin(t * 71 + i * 1.7) * strained;
+          if (i === iBody) { dx += w * 0.75; sx *= 1 + strained * 0.02; sy *= 1 + strained * 0.012 * Math.sin(t * 23); }
+          else if (i === iHead) { turn += w * 0.022; dy -= strained * 0.8; } else if (limb[i]) turn += w * 0.035;
         }
         if (i === iPupils) { dx += gazeX * 0.78; dy += gazeY * 0.6; }
         if (up < 0 && i !== iBlow) dx -= shoveSide * shoveForce * kick;
@@ -434,23 +545,20 @@ function skeleton(body: TitanBody, drawn: boolean, picture: string | null, calm:
       ctx.imageSmoothingQuality = 'high';
       for (let j = 0; j < n; j++) {
         const i = layer[j]!;
-        if (hidden[i] || i === iBlow) continue;
+        if (hidden[i] || gone[i] || i === iBlow) continue;
         if (blowLimb && ((i === hands[0] && blowLimb !== 'R') || (i === hands[1] && blowLimb !== 'L'))) continue;
         part(ctx, sheet, i, 0, 0, 1);
       }
       drawFalling(ctx, sheet, t);
+      drawPieces(ctx, sheet, t, dt);
       for (let i = 0; i < propCount; i++) {
         const p = props[i]!;
-        const c = cells[p.name];
         ctx.save();
         ctx.globalAlpha *= Math.min(1, p.alpha);
         ctx.translate(p.x, p.y);
         ctx.rotate(p.turn * RAD);
         ctx.scale(p.scale, p.scale);
-        if (c && sheet) {
-          const [bx, by, bw, bh] = c.box;
-          ctx.drawImage(sheet, bx, by, bw, bh, (bx - c.joint[0]) / PX, (by - c.joint[1]) / PX, bw / PX, bh / PX);
-        } else drawProp(ctx, body.tier, p.name);
+        drawCell(ctx, sheet, p.name);
         ctx.restore();
       }
       propCount = 0;
@@ -463,17 +571,15 @@ function skeleton(body: TitanBody, drawn: boolean, picture: string | null, calm:
 export interface RigOptions {
   /** Whose colours the drawn boulder wears while there is no body. */
   tier?: number;
-  /** A one-piece picture (square, such as 'titan/3') that stands in for the boulder; the hands stay drawn. */
-  picture?: string;
   /** Reduced motion: no breath, no habit, no springs, nothing falls. */
   calm?: () => boolean;
 }
 
 /** The rig of a body. Without one, or until its sheet has arrived, a drawn boulder plays the same poses. */
-export function createRig(body: TitanBody | null, { tier = body?.tier ?? 1, picture, calm = () => false }: RigOptions = {}): Rig {
-  const stand = skeleton(boulder(tier), true, picture ?? null, calm);
+export function createRig(body: TitanBody | null, { tier = body?.tier ?? 1, calm = () => false }: RigOptions = {}): Rig {
+  const stand = skeleton(boulder(tier), true, calm);
   if (!body) return stand;
-  const real = skeleton(body, false, null, calm);
+  const real = skeleton(body, false, calm);
   let here: Rig = stand; // who was drawn last
   return {
     body,
@@ -485,6 +591,11 @@ export function createRig(body: TitanBody | null, { tier = body?.tier ?? 1, pict
     cell(slot, name) { real.cell(slot, name); },
     blow(limb) { real.blow(limb); stand.blow(limb); },
     shove(side, force) { real.shove(side, force); stand.shove(side, force); },
+    fling(part, vx, vy, spin, stays) { here.fling(part, vx, vy, spin, stays); },
+    toss(cell, x, y, vx, vy, spin) { here.toss(cell, x, y, vx, vy, spin); },
+    sit(k) { real.sit(k); stand.sit(k); },
+    strain(k) { real.strain(k); stand.strain(k); },
+    edge(units) { real.edge(units); stand.edge(units); },
     prop(name, x, y, turn, scale, alpha) { here.prop(name, x, y, turn, scale, alpha); },
     where: (part, out) => here.where(part, out),
     draw(ctx, x, y, h, t) {

@@ -1,7 +1,6 @@
 /**
  * The Titan nobody has built yet, or whose pictures are still on their way: a boulder with a face and two
- * round hands, drawn with paths. It plays the same eleven poses as a real body. With a one-piece picture
- * the picture stands in for boulder and face, and only the hands are drawn.
+ * round hands, drawn with paths. It plays the same eleven poses as a real body.
  */
 import type { Box, DuelPose, TitanBody, TitanPart } from './bodyTypes';
 
@@ -173,9 +172,9 @@ function mouth(ctx: CanvasRenderingContext2D, cell: string): void {
   ctx.fill();
 }
 
-/** One part of the boulder round its own joint. `picture` stands in for everything but the hands. */
+/** One part of the boulder round its own joint. */
 export function drawBoulderPart(
-  ctx: CanvasRenderingContext2D, tier: number, name: string, cell: string | null, picture: HTMLImageElement | null,
+  ctx: CanvasRenderingContext2D, tier: number, name: string, cell: string | null,
 ): void {
   const glow = tones(tier)[3];
   if (name === 'handL' || name === 'handR') return stone(ctx, tier, 10, 9.4, ROUND);
@@ -187,10 +186,6 @@ export function drawBoulderPart(
     ctx.beginPath();
     for (const x of [-9, 0, 9]) { ctx.moveTo(x, 3); ctx.lineTo(x, 14 - Math.abs(x) * 0.2); }
     ctx.stroke();
-    return;
-  }
-  if (picture) {
-    if (name === 'body') ctx.drawImage(picture, -50, -63, 100, 100);
     return;
   }
   if (name === 'body') return stone(ctx, tier, 30, 31, ROCK, 1.2);

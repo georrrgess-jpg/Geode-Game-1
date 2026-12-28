@@ -10,8 +10,9 @@ import { type Actor, createActor } from './poses';
 import { createRig, type Rig } from './rig';
 import { sprite } from '../render/sprites';
 import {
-  bakeCrystal, bakeDust, bakeFlare, bakeWeather, lookOf, OVER_H, OVER_W, paintRoom, placeOf, type Room, type TitanPlace,
+  bakeCrystal, bakeDust, bakeFlare, bakeRay, bakeWeather, lookOf, OVER_H, OVER_W, paintRoom, placeOf, type Room, type TitanPlace,
 } from './uiArena';
+import { bakeStar, breakOpen, burstOff, type Score, scoreOf } from './uiFinale';
 import { BAND_H, CORE_BIG, createSigns, softLight, type Signs } from './uiSigns';
 
 export { lookOf };
@@ -30,9 +31,13 @@ const GEMS = 40;
 const MOTES = 16;
 /** How the hammer leans as it lands, and how finely its trail is cut. */
 const TILT = -0.34;
+/** What shines through a sandstorm: the eyes of the riddle, then its seals. */
+const SHINING = ['gem1', 'gem2', 'gem3', 'seal1', 'seal2', 'seal3'] as const;
 const TRAIL = 10;
 const calmOf = (calm: () => boolean, v: number): number => (calm() ? 0 : v);
 
+/** What happens while he breaks open: a piece goes, he opens, the crystal is up, he is down, all is told. */
+export type Beat = 'burst' | 'open' | 'top' | 'sit' | 'over';
 /** What a blow of the hammer weighs. */
 export type Weight = 'good' | 'perfect' | 'strike' | 'last' | 'armour' | 'finish';
 const HEFT: Record<Weight, { stop: number; shake: number; chips: number; flare: number }> = {
@@ -41,7 +46,7 @@ const HEFT: Record<Weight, { stop: number; shake: number; chips: number; flare: 
   strike: { stop: 0.04, shake: 4, chips: 7, flare: 0.8 },
   last: { stop: 0.08, shake: 8, chips: 14, flare: 1.3 },
   armour: { stop: 0.14, shake: 14, chips: 26, flare: 1.7 },
-  finish: { stop: 0.22, shake: 14, chips: 30, flare: 2.4 },
+  finish: { stop: 0.3, shake: 14, chips: 30, flare: 2.4 },
 };
 
 /** Where things are on the screen, in CSS pixels. */
@@ -74,8 +79,8 @@ export interface Scene {
   paint(): void;
   /** The hammer comes down on a place given in units from the feet, or on a core. */
   strike(x: number, y: number, weight: Weight, damage: number): void;
-  /** The last blow, on his heart. */
-  strikeHeart(crystals: number): void;
+  /** The last blow, on his heart, and all that comes of it. `loot`: pictures of what he pays; `beat` is told each part as it happens. */
+  strikeHeart(clean: boolean, loot: readonly HTMLImageElement[], beat: (what: Beat) => void): void;
   /** On a core by its id: where it was drawn last. */
   strikeCore(id: number, weight: Weight, damage: number): void;
   hurt(): void;
@@ -94,7 +99,7 @@ export interface Scene {
   cores(): Array<{ id: number; x: number; y: number }>;
   /** 0 far off and black, 1 in front of you; `lit`: his eyes; `dark`: how much of him is a shadow. */
   enter(near: number, lit: number, dark: number): void;
-  /** Open for good: the crystal shows in him. */
+  /** Open for good, whatever was still to come: he sits, the crystal over his head. */
   open(): void;
   /** Where the camera goes for the cards at the end. */
   ending(on: boolean): void;
@@ -174,6 +179,8 @@ export function createScene(calm: () => boolean): Scene {
   let shards: HTMLCanvasElement[] = [];
   let crystals: HTMLCanvasElement[] = [];
   let heartPic: HTMLCanvasElement | null = null;
+  let ray: HTMLCanvasElement | null = null;
+  let star: HTMLCanvasElement | null = null;
   let numbers: HTMLCanvasElement[] = [];
 
   let t = 0; // the world's clock
@@ -222,6 +229,17 @@ export function createScene(calm: () => boolean): Scene {
   const puffs = Array.from({ length: 14 }, () => ({ x: 0, y: 0, vx: 0, t: 9, s: 0 }));
   const hits = Array.from({ length: 6 }, () => ({ x: 0, y: 0, t: 9, n: 0, big: false }));
   const motes = Array.from({ length: MOTES }, (_, i) => ({ x: ((i * 61) % 97) / 97, y: ((i * 37) % 89) / 89, k: 0.65 + ((i * 29) % 17) / 21 }));
+  /** He breaks open: how far it has come, where the crystal left him, and how his whole figure is thrown about. */
+  const fin = {
+    on: false, clean: false, t: 0, n: 0, open: false, top: false, sat: false, over: false, score: scoreOf(false, false) as Score,
+    x: 0, y: -32, tilt: 0, push: 0, lift: 0, squash: 0, turn: 0, small: 1,
+    loot: [] as readonly HTMLImageElement[], beat: null as ((what: Beat) => void) | null,
+  };
+  /** The crystal as it is drawn: screen pixels, and its size in units of its picture. */
+  const gem = { x: 0, y: 0, k: 1 };
+  /** What he pays, on its way past the player: it grows as it comes. */
+  const prizes = Array.from({ length: 16 }, () => ({ x: 0, y: 0, vx: 0, vy: 0, a: 0, va: 0, t: 9, wait: 0, pic: 0 }));
+  let rush = 0; // how far the light of a beam has run
   let nChip = 0;
   let nGem = 0;
   let nShock = 0;
@@ -297,8 +315,234 @@ export function createScene(calm: () => boolean): Scene {
     }
     if (swing.weight === 'finish') {
       opened = true;
-      burst(x, y, 20 * swing.damage); // twice as many for a clean break
+      fin.on = true;
+      fin.t = 0;
+      if (calm()) settle();
     }
+  }
+  function light(x: number, y: number, r: number): void {
+    const f = flares[nFlare++ % flares.length]!;
+    f.x = x; f.y = y; f.r = r; f.t = 0;
+  }
+  // ------------------------------------------------------------ he breaks open
+  const hasBody = (): boolean => !!bodyFor(tier) && !!sprite(rig.body.sheet);
+  function openNow(): void {
+    heartAt(spot);
+    fin.x = spot.x; fin.y = spot.y;
+    fin.open = true;
+    breakOpen(rig, tier, fin.clean);
+  }
+  /** Straight to the end of it. */
+  function settle(): void {
+    if (!fin.open) openNow();
+    fin.top = fin.sat = fin.over = true;
+    fin.n = 9;
+    fin.t = Math.max(fin.t, fin.score.over);
+    fin.tilt = fin.push = fin.lift = fin.squash = fin.turn = 0;
+    fin.small = 1;
+    actor.finale = 'sit';
+    rig.sit(1);
+  }
+  function finale(dt: number): void {
+    if (!fin.on || dt <= 0 || calm()) return;
+    fin.t += dt;
+    const { score } = fin;
+    const s = fin.t;
+    while (fin.n < score.bursts.length && s >= score.bursts[fin.n]!) {
+      const side = fin.n % 2 ? 1 : -1;
+      burstOff(rig, tier, fin.n, spot);
+      toScreen(spot.x, spot.y, seat);
+      chip(seat.x, seat.y, 9, 400);
+      light(seat.x, seat.y, 105);
+      shock(seat.x, seat.y, 62);
+      shake(7);
+      fin.push += side * 0.95;
+      actor.finale = side < 0 ? 'reelL' : 'reelR';
+      fin.n++;
+      fin.beat?.('burst');
+    }
+    if (!fin.open && s >= score.open) {
+      openNow();
+      toScreen(fin.x, fin.y, seat);
+      burst(seat.x, seat.y, fin.clean ? 38 : 16);
+      chip(seat.x, seat.y, fin.clean ? 26 : 12, 620);
+      light(seat.x, seat.y, fin.clean ? 230 : 150);
+      shock(seat.x, seat.y, fin.clean ? 210 : 120);
+      if (fin.clean) shock(seat.x, seat.y, 330);
+      shake(14);
+      punch = Math.max(punch, 0.06);
+      stop = Math.max(stop, fin.clean ? 0.08 : 0.05);
+      actor.finale = 'up';
+      fin.beat?.('open');
+    }
+    if (!fin.top && s >= score.top) {
+      fin.top = true;
+      fin.beat?.('top');
+    }
+    if (s >= score.drop) actor.finale = 'sit';
+    if (!fin.sat && s >= score.sit) {
+      fin.sat = true;
+      puff(frame.x - frame.figure * 0.2, frame.feet + 4, 1.1);
+      puff(frame.x + frame.figure * 0.2, frame.feet + 4, 1.1);
+      shock(frame.x + cam.x, frame.feet + cam.y, 150, 0.24);
+      shake(11);
+      if (fin.loot.length) {
+        for (let i = 0; i < prizes.length; i++) {
+          const p = prizes[i]!;
+          const side = (i % 2 ? 1 : -1) * (0.25 + ((i * 7) % 9) / 9);
+          p.x = gem.x; p.y = gem.y; p.vx = side * frame.w * 0.62; p.vy = -190 - ((i * 53) % 5) * 45;
+          p.a = side; p.va = side * 7; p.t = 0; p.wait = i * 0.022; p.pic = i % fin.loot.length;
+        }
+      }
+      fin.beat?.('sit');
+    }
+    // his whole figure: knocked from side to side, off his feet, down with a bump and a small bounce
+    fin.push += (-95 * fin.tilt - 7 * fin.push) * dt;
+    fin.tilt += fin.push * dt;
+    const air = fin.open ? Math.min(1, (s - score.open) / (score.drop - score.open)) : 0;
+    const down = Math.max(0, Math.min(1, (s - score.drop) / (score.sit - score.drop)));
+    const b = (s - score.sit) / 0.3;
+    const b2 = (b - 1) / 0.6;
+    const whirl = tier === 8 && fin.clean && hasBody();
+    fin.lift = air * (1 - air) * 4 * (whirl ? 10 : 6) + down * (1 - down) * 12 + (b > 0 && b < 1 ? b * (1 - b) * 13 : b2 > 0 && b2 < 1 ? b2 * (1 - b2) * 4 : 0);
+    fin.squash = b > 0 ? 0.11 * Math.exp(-b * 1.9) * Math.cos(b * 5.2) : 0;
+    // the star turns once head over heels, a little smaller so that nothing leaves the screen
+    fin.turn = whirl ? air * air * (3 - 2 * air) * TAU : 0;
+    fin.small = whirl ? 1 - 0.2 * Math.sin(air * Math.PI) : 1;
+    rig.sit(down * down);
+    if (!fin.over && s >= score.over) {
+      fin.over = true;
+      fin.beat?.('over');
+    }
+  }
+  /** Where the crystal is now, and how large. */
+  function placeGem(): void {
+    const { score } = fin;
+    if (!fin.open) {
+      heartAt(spot);
+      toScreen(spot.x, spot.y, gem);
+      gem.k = 0.8 + 0.2 * Math.min(1, fin.t / score.open) + 0.06 * Math.sin(clock * 22);
+      return;
+    }
+    const u = Math.min(1, (fin.t - score.open) / (score.top - score.open));
+    const e = 1 - (1 - u) ** 3;
+    const over = -(rig.body.size[1] - (hasBody() ? 3 : -8));
+    toScreen(fin.x * (1 - e), fin.y + (over - fin.y) * e + calmOf(calm, Math.sin(clock * 2.4) * 1.3 * e), gem);
+    gem.k = 1 + (fin.clean ? 0.36 : 0.12) * e + 0.35 * Math.sin(u * Math.PI);
+  }
+  /** Rays and light behind him, once the crystal is out. */
+  function drawHalo(): void {
+    if (!fin.on || !fin.open) return;
+    placeGem();
+    const u = unit() * cam.k;
+    const e = Math.min(1, (fin.t - fin.score.open) / 0.5);
+    const n = fin.clean ? 12 : 6;
+    c.globalCompositeOperation = 'lighter';
+    if (ray) {
+      for (let i = 0; i < n; i++) {
+        const long = u * (fin.clean ? (i % 2 ? 62 : 96) : i % 2 ? 34 : 50) * e * (1 + calmOf(calm, 0.08 * Math.sin(clock * 3 + i * 2)));
+        const wide = long * (i % 2 ? 0.2 : 0.27);
+        c.save();
+        c.translate(gem.x, gem.y);
+        c.rotate((i / n) * TAU + calmOf(calm, clock * 0.32));
+        c.globalAlpha = (i % 2 ? 0.34 : 0.5) * e;
+        c.drawImage(ray, 0, -wide / 2, long, wide);
+        c.restore();
+      }
+    }
+    const s = u * (fin.clean ? 104 : 70) * e * (1 + calmOf(calm, 0.05 * Math.sin(clock * 5)));
+    c.globalAlpha = 0.85;
+    c.drawImage(hot, gem.x - s / 2, gem.y - s / 2, s, s);
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'source-over';
+  }
+  /** A cell of the sheet with its middle on a place of the screen; `k` is screen pixels a sheet pixel. */
+  function cellAt(name: string, x: number, y: number, k: number, alpha: number, thin = 1): boolean {
+    const cell = rig.body.cells[name];
+    const img = cell && hasBody() ? sprite(rig.body.sheet) : null;
+    if (!cell || !img) return false;
+    const [bx, by, bw, bh] = cell.box;
+    c.globalAlpha = alpha;
+    c.drawImage(img, bx, by, bw, bh, x - (bw * k * thin) / 2, y - (bh * k) / 2, bw * k * thin, bh * k);
+    c.globalAlpha = 1;
+    return true;
+  }
+  /** Light out of the cracks while he reels, then the crystal itself, turning, and glints that run over it. */
+  function drawGem(): void {
+    if (!fin.on) return;
+    placeGem();
+    const u = unit() * cam.k;
+    if (!fin.open && ray) {
+      c.globalCompositeOperation = 'lighter';
+      const grow = 0.4 + fin.n * 0.22;
+      for (let i = 0; i < 7; i++) {
+        const long = u * 46 * grow * (0.7 + 0.3 * Math.sin(clock * 31 + i * 2.4));
+        c.save();
+        c.translate(gem.x, gem.y);
+        c.rotate(i * 0.9 + 0.3 + fin.tilt * 3);
+        c.globalAlpha = 0.75;
+        c.drawImage(ray, 0, -long * 0.16, long, long * 0.32);
+        c.restore();
+      }
+      c.globalCompositeOperation = 'source-over';
+    }
+    const thin = fin.open ? 1 - 0.2 * calmOf(calm, Math.sin(clock * 1.7) ** 2) : 1;
+    if (!cellAt('heart', gem.x, gem.y, (gem.k * u) / 10, 1, thin) && heartPic) {
+      const s = 26 * gem.k * u;
+      c.drawImage(heartPic, gem.x - (s * thin) / 2, gem.y - s / 2, s * thin, s);
+    }
+    if (!fin.open || !flare) return;
+    c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < (fin.clean ? 3 : 1); i++) {
+      const p = calm() ? 0.5 : (clock * 0.85 + i / 3) % 1;
+      const on = Math.sin(p * Math.PI);
+      const s = u * 17 * on;
+      const turn = calm() ? i : Math.floor(clock * 0.85 + i / 3) + i;
+      const x = gem.x + (((turn * 7) % 5) - 2) * 3.4 * u;
+      const y = gem.y + (((turn * 11) % 7) - 3) * 2.8 * u;
+      c.globalAlpha = on;
+      c.drawImage(flare, x - s / 2, y - s / 2, s, s);
+    }
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'source-over';
+  }
+  /** Stars round a head that spins. */
+  function drawStars(k: number): void {
+    if (!star || k <= 0 || !rig.where('eyes', spot)) return;
+    const real = hasBody();
+    toScreen(real ? spot.x : 0, (real ? spot.y - 17 : -78) - fin.lift, seat);
+    const u = unit() * cam.k;
+    for (let i = 0; i < 5; i++) {
+      const a = calmOf(calm, clock * 3.4) + (i / 5) * TAU;
+      const far = 0.5 + 0.5 * Math.sin(a);
+      const s = u * (6 + 4 * far) * k;
+      c.globalAlpha = 0.45 + 0.55 * far;
+      c.drawImage(star, seat.x + Math.cos(a) * 25 * u - s / 2, seat.y + Math.sin(a) * 6 * u - s / 2, s, s);
+    }
+    c.globalAlpha = 1;
+  }
+  function drawPrizes(dt: number): void {
+    for (const p of prizes) {
+      if (p.t >= 1.05) continue;
+      if (p.wait > 0) { p.wait -= dt; continue; }
+      p.t += dt;
+      p.vy += 980 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.a += p.va * dt;
+      const img = fin.loot[p.pic];
+      if (!img) continue;
+      const k = Math.min(1, p.t / 1.05);
+      const s = 26 + 74 * k * k;
+      const h = (s * img.naturalHeight) / img.naturalWidth;
+      c.save();
+      c.translate(p.x, p.y);
+      c.rotate(p.a);
+      c.globalAlpha = Math.min(1, (1 - k) * 6);
+      c.drawImage(img, -s / 2, -h / 2, s, h);
+      c.restore();
+    }
+    c.globalAlpha = 1;
   }
   function blow(x: number, y: number, weight: Weight, damage: number): void {
     if (swing.on && !swing.hit) land();
@@ -432,15 +676,19 @@ export function createScene(calm: () => boolean): Scene {
   /** The middle of his belly, where the last crystal sits. */
   function heartAt(out: { x: number; y: number }): void {
     const drawnBody = !!bodyFor(tier) && !sprite(rig.body.sheet); // the boulder stands in: its cores are elsewhere
-    if (drawnBody || !rig.where(rig.body.cores.findIndex((k) => k.part === 'body'), out)) { out.x = 0; out.y = -32; }
+    if (drawnBody) { out.x = 0; out.y = -32; return; }
+    if (rig.where(rig.body.cores.findIndex((k) => k.part === 'body' || k.part === 'dial' || k.part === 'door'), out)) return;
+    // a body whose cores are all on his limbs: the middle of his belly
+    if (rig.where('body', out)) out.y -= 15; else { out.x = 0; out.y = -32; }
   }
 
   /** What he breathes at you: three wedges of light, one inside the other, wavering. */
-  function drawBeam(v: DuelView): void {
+  function drawBeam(v: DuelView, real: number): void {
     const m = v.move;
     const holds = m?.move.verb === 'hold' && !m.answered;
     const want = holds && m.left <= 0 ? 1 : 0;
     beamNow += (want - beamNow) * 0.35;
+    const push = m?.held ? m.beam : 0; // the longer it lasts, the harder it presses
     if (!holds && beamNow < 0.03) return;
     if (!rig.where('door', spot) && !rig.where('mouth', spot)) { spot.x = 0; spot.y = -40; }
     toScreen(spot.x, spot.y, seat);
@@ -455,14 +703,15 @@ export function createScene(calm: () => boolean): Scene {
     if (beamNow >= 0.03) {
       const held = !!m?.held;
       const tx = touched ? touchX : frame.thumbX;
-      const ty = held ? (touched ? touchY : frame.thumbY) - 92 : frame.h + 40;
+      const jolt = calmOf(calm, held ? 1 + push * 4.5 : 0);
+      const ty = held ? (touched ? touchY : frame.thumbY) - 112 + push * 26 + Math.sin(clock * 83) * jolt * 0.6 : frame.h + 40;
       const colors = [look.breath, look.breath, '#fff6dc'];
       const alphas = [0.7, 0.5, 0.9];
       const wide = [62, 40, 19];
       for (let i = 0; i < 3; i++) {
         // the outer flame covers, so it is seen on snow and on gold too
         c.globalCompositeOperation = i ? 'lighter' : 'source-over';
-        const w = wide[i]! * beamNow * (1 + 0.09 * Math.sin(clock * 47 + i * 2));
+        const w = wide[i]! * beamNow * (0.72 + 0.6 * push + calmOf(calm, 0.1 * Math.sin(clock * 47 + i * 2) + 0.07 * Math.sin(clock * 29 + i)));
         c.globalAlpha = alphas[i]! * beamNow;
         c.fillStyle = colors[i]!;
         c.beginPath();
@@ -473,15 +722,28 @@ export function createScene(calm: () => boolean): Scene {
         c.closePath();
         c.fill();
       }
+      // balls of light run down it, faster and faster toward the moment to let go
+      rush += real * (1.5 + push * push * 5);
+      if (!calm()) {
+        for (let i = 0; i < 5; i++) {
+          const k = (rush + i / 5) % 1;
+          const s = (34 + 74 * k) * (0.75 + 0.5 * push);
+          c.globalAlpha = beamNow * Math.min(1, k * 5) * (0.55 + 0.4 * push);
+          c.drawImage(glow, x + (tx - x) * k - s / 2, y + (ty - y) * k - s * 0.36, s, s * 0.72);
+        }
+      }
       c.globalAlpha = 0.9 * beamNow;
-      c.drawImage(hot, x - 70, y - 70, 140, 140);
+      const src = 140 * (0.85 + 0.45 * push + calmOf(calm, 0.1 * Math.sin(clock * 37)));
+      c.drawImage(hot, x - src / 2, y - src / 2, src, src);
       if (held) {
         // it breaks on the raised hammer
-        c.drawImage(glow, tx - 120, ty - 90, 240, 180);
+        const hit = 1 + push * 0.5 + calmOf(calm, 0.12 * Math.sin(clock * 61));
+        c.drawImage(hot, tx - 130 * hit, ty - 100 * hit, 260 * hit, 200 * hit);
+        c.drawImage(glow, tx - 95 * hit, ty - 62 * hit, 190 * hit, 124 * hit);
         c.globalCompositeOperation = 'source-over';
-        drawHammer(tx - 74, ty + 8, 1, 150, 0.34 + calmOf(calm, Math.sin(clock * 52) * 0.02), 0, 1);
+        drawHammer(tx - 74 + Math.sin(clock * 97) * jolt * 0.7, ty + 8, 1, 150, 0.34 - push * 0.3 + Math.sin(clock * 52) * jolt * 0.014, 0, 1);
       }
-      if (held && !calm() && Math.random() < 0.5) chip(tx + (Math.random() - 0.5) * 60, ty, 1, 260);
+      if (held && !calm() && Math.random() < 0.25 + push * 0.6) chip(tx + (Math.random() - 0.5) * 60, ty, 1, 260);
     }
     c.globalCompositeOperation = 'source-over';
     c.globalAlpha = 1;
@@ -515,30 +777,77 @@ export function createScene(calm: () => boolean): Scene {
   /** His heart lies bare from the start of the last blow until the hammer is on it. */
   const bare = (v: DuelView | null): boolean => !opened && (v?.act === 'finish' || !!v?.done?.won);
 
+  /** Sand that drives past in front of her; her eyes and the seals shine through it. */
+  function drawStorm(v: DuelView, real: boolean): void {
+    const name = rig.body.arena.glow;
+    const sand = name ? sprite(name) : null;
+    if (sand) {
+      // it fits its own edge: two side by side, twice, the near one larger and faster
+      for (let i = 0; i < 2; i++) {
+        const w = frame.w * (1.5 + i);
+        const h = frame.h * (1 + i * 0.25);
+        const x = -((calmOf(calm, clock) * (0.16 + i * 0.22)) % 1) * w;
+        c.globalAlpha = veil * (0.4 - i * 0.12);
+        for (let at = x; at < frame.w; at += w) c.drawImage(sand, at, frame.h - h, w, h);
+      }
+    }
+    c.globalAlpha = 1;
+    if (!real) return;
+    c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < SHINING.length; i++) {
+      if (!rig.where(SHINING[i]!, spot)) continue;
+      toScreen(spot.x, spot.y, seat);
+      const s = unit() * cam.k * (i < 3 ? 17 : 22) * (1 + calmOf(calm, 0.08 * Math.sin(clock * 4 + i)));
+      // the eye that blinks now is told from the others
+      const m = v.move;
+      const told = i < 3 && m?.move.order && m.blink >= 0 && m.move.order[m.blink] === i && m.blink !== m.move.lie;
+      c.globalAlpha = veil * (told ? 0.6 : i < 3 ? 0.16 : 0.4);
+      c.drawImage(i < 3 ? glow : hot, seat.x - s / 2, seat.y - s / 2, s, s);
+    }
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'source-over';
+  }
+
   function drawTitan(v: DuelView | null, dt: number): void {
     t += dt;
-    const core = rig.body.cores.length - 1;
-    const real = !!bodyFor(tier) && !!sprite(rig.body.sheet);
-    if (opened && real && rig.body.cells.heart && rig.where(core, spot)) {
-      rig.prop('heart', spot.x, spot.y - 1, 0, 0.94 + 0.04 * Math.sin(clock * 4), 1);
-    } else if (bare(v) && real && rig.body.cells.coreOpen && rig.where(core, spot)) {
+    const real = hasBody();
+    rig.edge(frame.x / (unit() * cam.k));
+    if (bare(v) && real && rig.body.cells.coreOpen) {
+      heartAt(spot);
       rig.prop('coreOpen', spot.x, spot.y, 0, 1.25 + 0.12 * Math.sin(clock * 9), 1);
     }
+    if (fin.on && !fin.open && tier === 7 && rig.body.cells.dial && rig.where('dial', spot)) {
+      // the last clicks of his own lock
+      rig.prop('dial', spot.x, spot.y, fin.n * 40, 1, 1);
+    }
+    if (fin.on && !fin.open && tier === 3 && rig.body.cells.ring1) {
+      // the rings of her riddle turn until they make one eye
+      heartAt(spot);
+      const k = Math.max(0, 1 - fin.t / fin.score.open);
+      rig.prop('ring1', spot.x, spot.y, 48 * k, 1, 1);
+      rig.prop('ring2', spot.x, spot.y, -100 * k, 1, 1);
+      rig.prop('ring3', spot.x, spot.y, 135 * k, 1, 1);
+    }
+    drawHalo();
     c.save();
-    c.translate(frame.x + cam.x, frame.feet + cam.y);
-    c.scale(cam.k * near, cam.k * near);
-    const broken = opened && !real ? sprite(`titan/${tier}-broken`) : null;
-    if (broken) {
-      // the old picture of him lying open, its heart in the light
-      c.rotate(calmOf(calm, Math.sin(clock * 2.2) * 0.02));
-      c.drawImage(broken, -frame.figure / 2, -frame.figure * 0.96, frame.figure, frame.figure);
-    } else rig.draw(c, 0, 0, frame.figure, t);
+    c.translate(frame.x + cam.x, frame.feet + cam.y - fin.lift * unit() * cam.k);
+    c.scale(cam.k * near * (1 + fin.squash), cam.k * near * (1 - fin.squash));
+    c.rotate(fin.tilt);
+    if (fin.turn) {
+      const mid = -44 * unit();
+      c.translate(0, mid);
+      c.rotate(fin.turn);
+      c.scale(fin.small, fin.small);
+      c.translate(0, -mid);
+    }
+    rig.draw(c, 0, 0, frame.figure, t);
     c.restore();
 
     // only he is on this canvas so far: a tint laid over what is there is a tint of him
     const want = v?.act === 'opening' ? 0.12 : 0;
     shadeNow += (want - shadeNow) * 0.2;
-    const cover = Math.max(dark, veil * 0.9, shadeNow);
+    // a sandstorm is a warm haze: she must stay readable through it
+    const cover = Math.max(dark, veil * (v?.veil === 'sand' ? 0.34 : rig.body.cells.glowHeart ? 0.62 : 0.9), shadeNow);
     if (cover > 0.01) {
       c.globalCompositeOperation = 'source-atop';
       c.globalAlpha = cover;
@@ -547,13 +856,18 @@ export function createScene(calm: () => boolean): Scene {
       c.globalAlpha = 1;
       c.globalCompositeOperation = 'source-over';
     }
+    if (veil > 0.02 && v?.veil === 'sand') drawStorm(v, real);
     if (veil > 0.05 && v?.veil !== 'sand') {
       // in the dark his heart and his fists still glow
       c.globalCompositeOperation = 'lighter';
       c.globalAlpha = veil * 0.85;
-      for (const part of ['handL', 'handR', core] as const) {
-        if (!rig.where(part, spot)) continue;
+      for (const part of ['handL', 'handR', 'heart'] as const) {
+        if (part === 'heart') heartAt(spot);
+        else if (!rig.where(part, spot)) continue;
         toScreen(spot.x, spot.y, seat);
+        // her own lights are kept at half size in the sheet
+        if (cellAt(part === 'heart' ? 'glowHeart' : part === 'handL' ? 'glowHandL' : 'glowHandR', seat.x, seat.y, (unit() * cam.k) / 5, veil)) continue;
+        c.globalAlpha = veil * 0.85;
         const s = frame.figure * 0.3;
         c.drawImage(hot, seat.x - s / 2, seat.y - s / 2, s, s);
       }
@@ -568,7 +882,7 @@ export function createScene(calm: () => boolean): Scene {
     if (rig.body.cells.coreOpen && bodyFor(tier)) return;
     heartAt(spot);
     toScreen(spot.x, spot.y, seat);
-    const s = 74 * (1 + 0.06 * Math.sin(clock * 8)) * (v.done ? 1 : Math.min(1, v.since * 3));
+    const s = 26 * unit() * cam.k * (1 + 0.06 * Math.sin(clock * 8)) * (v.done ? 1 : Math.min(1, v.since * 3));
     if (heartPic) c.drawImage(heartPic, seat.x - s / 2, seat.y - s / 2, s, s);
   }
 
@@ -616,7 +930,7 @@ export function createScene(calm: () => boolean): Scene {
       }
       for (let i = 0; i < v.cores.length; i++) {
         const core = v.cores[i]!;
-        if (v.opening !== 'cores' || !rig.where(core.spot, spot)) { spot.x = core.x * rig.body.size[0]; spot.y = core.y * rig.body.size[0]; }
+        if ((v.opening !== 'cores' && !(v.opening === 'beard' && hasBody())) || !rig.where(core.spot, spot)) { spot.x = core.x * rig.body.size[0]; spot.y = core.y * rig.body.size[0]; }
         toScreen(spot.x, spot.y, seat);
         const slot = shown[core.id % shown.length]!;
         const edge = CORE_BIG / 2;
@@ -629,7 +943,7 @@ export function createScene(calm: () => boolean): Scene {
     if (v.act === 'finish') {
       heartAt(spot);
       toScreen(spot.x, spot.y, seat);
-      const arc = Math.min(150, frame.w * 0.4, frame.h - seat.y - 36);
+      const arc = Math.min(150, frame.w * 0.36, frame.h - seat.y - 36);
       if (v.since > 0.5) {
         c.globalAlpha = Math.min(1, (v.since - 0.5) * 3);
         signs.arc(c, seat.x, seat.y, arc, v.needle, v.green, v.held, clock);
@@ -649,7 +963,7 @@ export function createScene(calm: () => boolean): Scene {
       arm.up = true; arm.x = x; arm.y = y; arm.len = len; arm.back = back;
     } else if (v.done?.won && !opened && loose.needle !== null) {
       // where you let go, until the hammer is down
-      signs.arc(c, loose.x, loose.y, Math.min(150, frame.w * 0.4, frame.h - loose.y - 36), loose.needle, v.green, true, clock);
+      signs.arc(c, loose.x, loose.y, Math.min(150, frame.w * 0.36, frame.h - loose.y - 36), loose.needle, v.green, true, clock);
     }
   }
 
@@ -666,7 +980,7 @@ export function createScene(calm: () => boolean): Scene {
       for (const p of puffs) {
         if (p.t >= 0.8) continue;
         p.t += dt;
-        const k = p.t / 0.8;
+        const k = Math.min(1, p.t / 0.8); // past its end the alpha would be refused and the last one used
         p.x += p.vx * dt * (1 - k);
         const s = p.s * (0.6 + k);
         c.globalAlpha = (1 - k) * 0.7;
@@ -678,7 +992,7 @@ export function createScene(calm: () => boolean): Scene {
     for (const s of shocks) {
       if (s.t >= 0.34) continue;
       s.t += dt;
-      const k = s.t / 0.34;
+      const k = Math.min(1, s.t / 0.34);
       c.globalAlpha = (1 - k) * 0.8;
       c.beginPath();
       c.ellipse(s.x, s.y, s.r * (0.3 + k), s.r * (0.3 + k) * s.flat, 0, 0, TAU);
@@ -691,7 +1005,7 @@ export function createScene(calm: () => boolean): Scene {
     for (const f of flares) {
       if (f.t >= 0.24) continue;
       f.t += dt;
-      const k = f.t / 0.24;
+      const k = Math.min(1, f.t / 0.24);
       const s = f.r * 2 * (0.75 + k * 0.5);
       c.globalAlpha = 1 - k;
       if (flare) c.drawImage(flare, f.x - s / 2, f.y - s / 2, s, s);
@@ -716,7 +1030,7 @@ export function createScene(calm: () => boolean): Scene {
         c.save();
         c.translate(p.x, p.y);
         c.rotate(p.a);
-        c.globalAlpha = Math.min(1, (p.life - p.t) * 4);
+        c.globalAlpha = Math.max(0, Math.min(1, (p.life - p.t) * 4));
         c.drawImage(pics[p.pic]!, -p.s / 2, -p.s / 2, p.s, p.s);
         c.restore();
       }
@@ -724,7 +1038,7 @@ export function createScene(calm: () => boolean): Scene {
     for (const n of hits) {
       if (n.t >= 0.7) continue;
       n.t += dt;
-      const k = n.t / 0.7;
+      const k = Math.min(1, n.t / 0.7);
       const pop = calm() ? 1 : k < 0.14 ? 0.6 + k * 4.6 : 1.25 - Math.min(0.25, (k - 0.14) * 2);
       const size = (n.big ? 62 : 46) * pop;
       const text = String(n.n);
@@ -743,8 +1057,19 @@ export function createScene(calm: () => boolean): Scene {
     c.globalAlpha = 1;
   }
 
-  function weather(dt: number): void {
+  function weather(dt: number, last: boolean): void {
     if (calm() || !air) return;
+    if (last) {
+      // the end is near: sparks rise from the floor
+      c.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 18; i++) {
+        const k = (clock * (0.22 + (i % 5) * 0.05) + i * 0.137) % 1;
+        const s = 9 + (i % 4) * 5;
+        c.globalAlpha = 0.95 * Math.sin(k * Math.PI);
+        c.drawImage(hot, ((i * 61) % 97) / 97 * frame.w + Math.sin(clock * 2 + i * 2) * 14 - s / 2, frame.h * (0.98 - k * 0.9) - s / 2, s, s * 1.5);
+      }
+      c.globalCompositeOperation = 'source-over';
+    }
     if (place.shines) c.globalCompositeOperation = 'lighter';
     const streak = place.weather === 'streak';
     for (let i = 0; i < MOTES; i++) {
@@ -763,8 +1088,10 @@ export function createScene(calm: () => boolean): Scene {
   }
 
   function camera(real: number, v: DuelView | null): void {
-    const finish = v?.act === 'finish' || (v?.done?.won && !ended);
-    zoom += ((finish && !calm() ? 1.18 : 1) - zoom) * (1 - Math.exp(-real * (finish ? 3 : 6)));
+    const finish = v?.act === 'finish' || (v?.done?.won && !ended && !fin.on);
+    // for the last blow it goes close, then back again so that the crystal has the room over his head
+    const want = finish && !calm() ? 1.18 : fin.on && !ended ? (frame.wide ? 0.8 : 0.9) : 1;
+    zoom += (want - zoom) * (1 - Math.exp(-real * (finish ? 3 : 6)));
     punch *= Math.exp(-real * 11);
     if (clock - leanAt > 0.3) leanTo = 0;
     lean += (leanTo - lean) * (1 - Math.exp(-real * 15));
@@ -779,18 +1106,20 @@ export function createScene(calm: () => boolean): Scene {
       if (quakeFor <= 0) quake = 0;
     }
     // at the end he sits above the stone with the prizes, or beside it
-    const small = frame.wide ? 1 : Math.min(0.8, (frame.h * 0.5 - 30) / (frame.figure * rig.body.size[1] / 100));
+    const small = frame.wide ? 1 : Math.min(0.8, (frame.h * 0.5 - (fin.on ? 8 : 30)) / (frame.figure * (rig.body.size[1] + (fin.on ? 18 : 0)) / 100));
     cam.k = zoom * (1 + punch) * (1 + (small - 1) * endK);
     // he sways: near as you are, the middle between his head and his heart stays in the middle
     const near = finish && !frame.wide && rig.where('head', spot) ? spot.x * unit() * 0.5 : 0;
     centre += (near - centre) * (1 - Math.exp(-real * 5));
     cam.x = dx - centre + (frame.wide ? (frame.w * 0.24 - frame.x) * endK : 0);
     // in the last blow the eye goes to his heart, so his feet sink a little
-    cam.y = dy + (zoom - 1) * frame.figure * 0.3 + (frame.wide ? 0 : (frame.h * 0.5 - frame.feet) * endK);
+    cam.y = dy + (zoom > 1 ? (zoom - 1) * frame.figure * 0.3 : (zoom - 1) * frame.h * 0.24) + (frame.wide ? 0 : (frame.h * 0.5 - frame.feet) * endK);
     const ox = (OVER_W - 1) * frame.w / 2 + frame.x;
     const oy = (OVER_H - 1) * frame.h / 2 + frame.feet;
-    room.ground.style.transform = `translate(${(frame.x + cam.x - cam.k * ox).toFixed(2)}px, ${(frame.feet + cam.y - cam.k * oy).toFixed(2)}px) scale(${cam.k.toFixed(4)})`;
-    const far = 1 + (cam.k - 1) * (cam.k > 1 ? 0.55 : 0.8);
+    // he may step back further than the painted room reaches: it never shows its edge
+    const floor = Math.max(0.82, cam.k);
+    room.ground.style.transform = `translate(${(frame.x + cam.x - floor * ox).toFixed(2)}px, ${(frame.feet + cam.y - floor * oy).toFixed(2)}px) scale(${floor.toFixed(4)})`;
+    const far = 1 + (floor - 1) * (floor > 1 ? 0.55 : 0.8);
     room.back.style.transform = `translate(${(frame.x + cam.x * 0.6 - far * ox).toFixed(2)}px, ${(frame.feet + cam.y * 0.85 - far * oy).toFixed(2)}px) scale(${far.toFixed(4)})`;
   }
 
@@ -825,7 +1154,7 @@ export function createScene(calm: () => boolean): Scene {
     prepare(next, img) {
       hammer = img;
       const body = bodyFor(next);
-      rig = createRig(body, { tier: next, picture: body ? undefined : `titan/${next}`, calm });
+      rig = createRig(body, { tier: next, calm });
       // his hurt is shown when the hammer lands, a swing after the tap
       actor = createActor(rig, calm() ? 0 : SWING + LAG);
       signs ??= createSigns();
@@ -840,9 +1169,11 @@ export function createScene(calm: () => boolean): Scene {
         flare = bakeFlare(look.hue);
         dust = bakeDust(place.floor[0]);
         shards = look.chips.map(shard);
-        crystals = [look.hue, look.light, '#fff4dc'].map(bakeCrystal);
-        heartPic = bakeCrystal(look.light);
+        crystals = [look.hue, look.light, '#fff4dc'].map((ink) => bakeCrystal(ink));
+        heartPic = bakeCrystal(look.light, 256);
+        ray = bakeRay(look.light);
       }
+      star ??= bakeStar();
       scene.clear();
       scene.resize(frame.w, frame.h);
     },
@@ -850,9 +1181,13 @@ export function createScene(calm: () => boolean): Scene {
       toScreen(x, y, seat);
       blow(seat.x, seat.y, weight, damage);
     },
-    strikeHeart(n) {
+    strikeHeart(clean, loot, beat) {
+      fin.clean = clean;
+      fin.score = scoreOf(clean, hasBody());
+      fin.loot = loot;
+      fin.beat = beat;
       heartAt(spot);
-      scene.strike(spot.x, spot.y, 'finish', n);
+      scene.strike(spot.x, spot.y, 'finish', 0);
     },
     strikeCore(id, weight, damage) {
       const s = shown.find((k) => k.id === id);
@@ -897,11 +1232,18 @@ export function createScene(calm: () => boolean): Scene {
     },
     cores: () => shown.filter((s) => s.id >= 0 && clock - s.at < 0.05).map(({ id, x, y }) => ({ id, x, y })),
     enter(n, l, d) { near = n; lit = l; dark = d; },
-    open() { opened = true; },
+    open() {
+      if (swing.weight === 'finish') swing.on = false;
+      opened = fin.on = true;
+      if (!fin.over) settle();
+    },
     ending(on) { ended = on; },
     clear() {
       t = 0; stop = 0; quake = quakeFor = 0; near = 1; lit = dark = veil = shadeNow = 0; opened = ended = false; endK = 0; punch = 0; lean = leanTo = centre = 0;
       zoom = 1; grip = 0; arm.up = false; loose.needle = null; beamNow = 0; floorHit = 0; swing.on = false; touched = false;
+      fin.on = fin.open = fin.top = fin.sat = fin.over = false; fin.t = fin.n = 0; fin.beat = null; actor.finale = null;
+      fin.tilt = fin.push = fin.lift = fin.squash = fin.turn = 0; fin.small = 1; rig.sit(0);
+      for (const p of prizes) p.t = 9;
       for (const s of shown) s.id = -1;
       for (const list of [chips, gems, shocks, flares, puffs, hits]) for (const p of list) p.t = 9;
       c.setTransform(1, 0, 0, 1, 0, 0);
@@ -910,6 +1252,7 @@ export function createScene(calm: () => boolean): Scene {
     draw(dt, real, v) {
       clock += real;
       stop = Math.max(0, stop - real);
+      finale(dt);
       camera(real, v);
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.globalAlpha = 1;
@@ -925,14 +1268,17 @@ export function createScene(calm: () => boolean): Scene {
       }
       drawTitan(v, dt);
       flying(dt, false);
-      weather(dt);
+      weather(dt, v?.phase === 2 && !fin.on);
       if (v) {
-        drawBeam(v);
+        drawBeam(v, real);
         if (bare(v)) drawHeart(v);
+        drawGem();
+        if (fin.sat) drawStars(Math.min(1, (fin.t - fin.score.sit) * 5 + 0.2));
         drawSigns(v);
       }
       drawSwing(real);
       flying(stop > 0 ? 0 : real, true);
+      drawPrizes(dt);
     },
   };
   return scene;
