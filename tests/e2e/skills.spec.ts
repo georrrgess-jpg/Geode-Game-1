@@ -78,18 +78,22 @@ test('Combo Master shows what a streak really pays', async ({ page }) => {
   await expect(page.locator('.sg-numbers')).toHaveText(`x${streakMult(12, 1)}x${streakMult(12, 2)}`);
 });
 
-test('holding the button keeps learning, moves on, and stops with the thumb', async ({ page }) => {
+test('holding the button keeps learning and ends at a mastery', async ({ page }) => {
   const wrong = await start(page, { skills: { steady: 1 } });
   await open(page);
+  const before = await points(page);
   await page.getByTestId('skill-learn').hover();
   await page.mouse.down();
-  await expect.poll(() => points(page), { timeout: 6000, intervals: [50] }).toBeLessThanOrEqual(12);
-  // still held over a mastered stone: the show waits
-  await expect(page.getByTestId('skill-show')).toHaveCount(0);
-  await page.mouse.up();
+  // still held over the mastered stone: its show comes, and no other stone is learned
   await expect(page.getByTestId('skill-show')).toBeVisible();
   const left = await points(page);
+  // the page opened on Keen Eye, the least learned stone: all five of its ranks, no more
+  await expect(page.getByTestId('skill-keen')).toBeVisible();
+  expect(left).toBe(before - 5);
   await page.waitForTimeout(900);
+  expect(await points(page)).toBe(left);
+  await page.mouse.up();
+  await page.waitForTimeout(500);
   expect(await points(page)).toBe(left);
   expect(wrong).toEqual([]);
 });

@@ -18,10 +18,9 @@ import { button } from './kit';
 /** From the press: the point has landed, the gem flashes; then the pip fills and the number moves. */
 const LAND_MS = 180;
 const FILL_MS = 430;
-/** Holding: the first repeat, and every one after it. A step to another stone takes a breath, time enough to let go. */
+/** Holding: the first repeat, and every one after it. */
 const HOLD_MS = 320;
 const BEAT_MS = 260;
-const BREATH_MS = 480;
 /** The button answers again this soon after a press. */
 const AGAIN_MS = 150;
 const SHOW_MS = 1600;
@@ -358,17 +357,8 @@ export const skillsSheet: SheetFactory = (ctx) => {
         const show = learnOne();
         if (show === false) return release();
         if (show) waiting = show;
-        let wait = BEAT_MS;
-        if (!view(picked).canLearn) {
-          const next = recommend();
-          if (!next) return void (beat = window.setTimeout(release, FILL_MS));
-          // the mastered stone is seen to finish before the ring moves on
-          wait = BREATH_MS;
-          window.setTimeout(() => {
-            if (beat) choose(next);
-          }, BREATH_MS - AGAIN_MS);
-        }
-        beat = window.setTimeout(keepOn, wait);
+        // a mastered stone, or the last point, ends the hold: the pip is seen to fill, then its show comes
+        beat = view(picked).canLearn ? window.setTimeout(keepOn, BEAT_MS) : window.setTimeout(release, FILL_MS);
       };
       learn.addEventListener('pointerdown', (ev) => {
         if (ev.button > 0) return;
