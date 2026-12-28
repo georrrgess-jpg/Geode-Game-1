@@ -69,6 +69,7 @@ export const TUTORIAL_RARITY_STEP = 3;
 const PIP_BY_ROCK = 40;
 /** The tip of a save that has heard of the egg its old Buddy level brought. */
 const WELCOME_EGG_TOLD = 'v8-welcome-egg';
+const WELCOME_EGG_AFTER = 1; // seconds of play
 /** Shelves filled before there were eggs: this many lay one, a day apart, and each other pays gems. */
 const OLD_SHELF_EGGS = 3;
 const OLD_SHELF_GEMS = 40;
@@ -142,6 +143,7 @@ export function createEngine(deps: EngineDeps): Engine {
   let locked: number | null = null;
   let recover = 0; // Mega-Geode pause between hits
   const swing = { t: 0, grade: 'GOOD' as HitGrade, fever: false };
+  let welcomeIn = Infinity; // when the welcome egg is told, in seconds of play
   let goalRest = 0; // the next one is paid no sooner than this
   let settledOnce = state.tutorial < B.TUTORIAL_DONE; // the goals of a loaded save have been looked at
   let tipsSeen = -1;
@@ -649,7 +651,7 @@ export function createEngine(deps: EngineDeps): Engine {
         case 'chest': {
           const chests = Math.max(0, Math.min(amount, MAX_CHESTS - state.chestsReady));
           if (chests > 0) {
-            for (let i = 0; i < chests; i++) addChest(drawChestKey(i + 1));
+            for (let i = 0; i < chests; i++) addChest(plainChests-- > 0 ? false : drawChestKey(i + 1));
             emit({ type: 'chest-ready', ready: state.chestsReady });
             paid.push({ kind, amount: chests });
           }
@@ -703,6 +705,7 @@ export function createEngine(deps: EngineDeps): Engine {
           break;
       }
     }
+    plainChests = 0;
     queue.splice(at, 0, announce(paid));
     state.gems += gems;
     payout(coins, gems + shown, source);
@@ -712,10 +715,12 @@ export function createEngine(deps: EngineDeps): Engine {
   /** Another copy of this save, now joined with it, has collected this prize: its key is in the vault already. */
   const claimedElsewhere = (mark: ClaimMark): boolean => state.roadExtra.elsewhere?.includes(mark) ?? false;
 
-  /** What is left of a prize whose key may have come over from another copy. */
+  let plainChests = 0; // of those about to be granted, without a key: it came over already
+  /** What is left of a prize whose keys may have come over from another copy. Asked right before it is granted. */
   function withoutKeys(rewards: readonly Reward[], mark: ClaimMark): readonly Reward[] {
     if (!claimedElsewhere(mark)) return rewards;
     const rest = rewards.filter((x) => x.kind !== 'keys');
+    for (const x of rest) if (x.kind === 'chest') plainChests += x.amount;
     return rest.length > 0 ? rest : [{ kind: 'gems', amount: SPARE_CHEST_GEMS }];
   }
 
@@ -1636,12 +1641,6 @@ export function createEngine(deps: EngineDeps): Engine {
       const egg = featProgress(state, feat).done ? layFeatEgg(buddies, feat, eggs) : null;
       if (egg) emit({ type: 'egg-laid', egg });
     }
-    // The welcome egg was laid while the save was read. It is told once, and never during the lesson.
-    const welcome = buddies.eggs.find((e) => e.from === 'welcome');
-    if (welcome && !inTutorial() && !state.tips.includes(WELCOME_EGG_TOLD)) {
-      state.tips.push(WELCOME_EGG_TOLD);
-      emit({ type: 'egg-laid', egg: welcome });
-    }
     oldShelves();
     for (const tier of TIERS) payPlace(tier.tier, true);
     for (const stop of stopsLate(roadExtra)) {
@@ -1650,7 +1649,19 @@ export function createEngine(deps: EngineDeps): Engine {
       if (stop.skin) vault.grant(stop.skin);
     }
     payStars();
+    // with the other eggs, so that one line tells of all of them; alone it lets the bench arrive first
+    welcomeIn = play + (queue.slice(known).some((e) => e.type === 'egg-laid') ? 0 : WELCOME_EGG_AFTER);
+    if (welcomeIn <= play) tellWelcomeEgg();
     if (queue.length > known) save();
+  }
+
+  /** The egg an old Buddy level brought was laid while the save was read. It is told once, and never during the lesson. */
+  function tellWelcomeEgg(): void {
+    welcomeIn = Infinity;
+    const egg = state.buddies.eggs.find((e) => e.from === 'welcome');
+    if (!egg || inTutorial() || state.tips.includes(WELCOME_EGG_TOLD)) return;
+    state.tips.push(WELCOME_EGG_TOLD);
+    emit({ type: 'egg-laid', egg });
   }
 
   /** What a save is owed when it starts to be played. */
@@ -1778,6 +1789,7 @@ export function createEngine(deps: EngineDeps): Engine {
   function step(dt: number): void {
     play += dt;
     phaseTime += dt;
+    if (play >= welcomeIn) tellWelcomeEgg();
     rules.step(dt);
     // the mole keeps clear of anything that must not be interrupted
     // (and stands still behind a frenzy or the Re-cut wheel, where every tap has another meaning)
@@ -2504,7 +2516,7 @@ export function createEngine(deps: EngineDeps): Engine {
       if (!info.claimable) return refuse();
       state.dailyLast = today();
       state.dailyCount++;
-      const rewards = dailyRewards(info.day, state.selectedTier, worthAt());
+      const rewards = [...withoutKeys(dailyRewards(info.day, state.selectedTier, worthAt()), `day-${state.dailyLast}`)];
       const paid = grant(rewards, 'daily', (list) => ({ type: 'daily-claimed', day: info.day, rewards: list }));
       if (!claimedElsewhere(`day-${state.dailyLast}`)) payKeys('daily');
       save();
