@@ -199,7 +199,9 @@ export interface SaveState {
 
 export type RewardKind =
   | 'coins' | 'gems' | 'power' | 'fortune' | 'buddy' | 'boost' | 'chest' | 'hammer' | 'fever' | 'workshop'
-  | 'keys' | 'skin';
+  | 'keys' | 'skin'
+  /** An egg laid in the nest, and a free step at the forge: told by a reward, carried out by whoever pays it. */
+  | 'egg' | 'forge';
 
 export interface Reward {
   kind: RewardKind;
@@ -207,6 +209,8 @@ export interface Reward {
   hammer?: HammerId; // kind 'hammer'
   era?: number; // kind 'workshop'
   skin?: string; // kind 'skin'
+  epic?: boolean; // kind 'egg'
+  follows?: string; // paid instead of this thing, which comes later by itself
 }
 
 export type GoalType =

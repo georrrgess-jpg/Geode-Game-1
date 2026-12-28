@@ -20,7 +20,7 @@ import { Label } from './label';
 import { PayWord } from './fxPay';
 
 export const PARTICLE_CAP = 180;
-const COIN_POOL = 28;
+const COIN_POOL = 44;
 const PARTICLE_POOL = PARTICLE_CAP - COIN_POOL;
 const TAG_POOL = 3;
 const RAY_POOL = 3;
@@ -41,6 +41,8 @@ export interface ParticleOpts {
   rot?: number;
   vr?: number;
   size?: number;
+  /** Strength of a ring or a ground shock: 1 unless said otherwise. */
+  loud?: number;
   life?: number;
   delay?: number;
   color?: string;
@@ -130,7 +132,7 @@ const DEBRIS: ReadonlySet<ParticleKind> = new Set<ParticleKind>(['chip', 'rock',
 export class Vfx {
   private readonly parts: Particle[] = Array.from({ length: PARTICLE_POOL }, () => ({
     on: false, kind: 'chip' as ParticleKind, x: 0, y: 0, age: 0, vx: 0, vy: 0, g: 0, drag: 0, rot: 0, vr: 0,
-    size: 1, life: 1, delay: 0, color: '#fff', color2: '#fff', ang: 0, angV: 0, rad: 0, radV: 0, floor: 0,
+    size: 1, life: 1, delay: 0, loud: 1, color: '#fff', color2: '#fff', ang: 0, angV: 0, rad: 0, radV: 0, floor: 0,
   }));
   private readonly coins: Coin[] = Array.from({ length: COIN_POOL }, () => ({
     on: false, gem: false, x: 0, y: 0, vx: 0, vy: 0, floor: 0, hx: 0, hy: 0, mx: 0, my: 0, tx: 0, ty: 0,
@@ -223,6 +225,7 @@ export class Vfx {
     slot.rot = o.rot ?? rand(0, TAU);
     slot.vr = o.vr ?? 0;
     slot.size = o.size ?? 8;
+    slot.loud = o.loud ?? 1;
     slot.life = o.life ?? 0.8;
     slot.color = o.color ?? '#FFFFFF';
     slot.color2 = o.color2 ?? '#FFFFFF';
@@ -281,8 +284,8 @@ export class Vfx {
     this.emit('burst', x, y, { size, life: 0.26, color, delay: -0.07 });
   }
 
-  ring(x: number, y: number, size: number, color: string, life = 0.45, delay = 0): void {
-    this.emit('ring', x, y, { size, life, color, delay });
+  ring(x: number, y: number, size: number, color: string, life = 0.45, delay = 0, loud = 1): void {
+    this.emit('ring', x, y, { size, life, color, delay, loud });
   }
 
   flash(color: string, peak: number, life: number): void {
@@ -329,6 +332,8 @@ export class Vfx {
    */
   fly(
     kind: 'coin' | 'gem', n: number, x: number, y: number, tx: number, ty: number, spread: number, delay = 0, brisk = false,
+    /** Out from behind the sum to both sides of the rock, clear of the crystal. */
+    aside = false,
   ): void {
     let launched = 0;
     const apart = brisk ? Math.min(0.026, 0.22 / n) : 0.042;
@@ -340,7 +345,7 @@ export class Vfx {
       const side = (launched % 2 ? 1 : -1) * (0.4 + 0.6 * (((launched * 0.618) % 1) * 0.8 + rand(0, 0.2)));
       c.on = true;
       c.gem = kind === 'gem';
-      c.x = x + side * spread * 0.4; // from beside the crystal, never through it
+      c.x = x + side * spread * (aside ? 0.75 : 0.4); // from beside the crystal, never through it
       c.y = y;
       c.vx = side * spread * 2.5 * push;
       c.vy = -rand(260, 400) * push;
@@ -532,7 +537,7 @@ export class Vfx {
         break;
       }
       case 'shock':
-        drawWave(ctx, p.x, p.y, s * (0.3 + 0.7 * easeOutCubic(k)), 0.22, k, p.color);
+        drawWave(ctx, p.x, p.y, s * (0.3 + 0.7 * easeOutCubic(k)), 0.22, k, p.color, p.loud);
         break;
       case 'flare': {
         const grow = easeOutBack(Math.min(1, p.age / 0.09), 2);
@@ -617,7 +622,7 @@ export class Vfx {
       }
       case 'ring':
         // born around the blow, never as a small target on top of the find
-        drawWave(ctx, p.x, p.y, s * (0.3 + 0.7 * easeOutCubic(k)), 1, k, p.color);
+        drawWave(ctx, p.x, p.y, s * (0.3 + 0.7 * easeOutCubic(k)), 1, k, p.color, p.loud);
         break;
       case 'dust': {
         const r = s * (0.6 + easeOutCubic(k));

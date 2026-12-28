@@ -23,6 +23,13 @@
 .gq-prize b { font-family: var(--display); font-weight: 400; font-size: 14px; white-space: nowrap; }
 .is-hero .gq-prize .ico { width: 64px; height: 64px; filter: drop-shadow(0 8px 5px rgba(0, 0, 0, 0.5)); animation: gq-bob 2.2s ease-in-out infinite; }
 .is-hero .gq-prize b { font-size: 24px; text-shadow: var(--outline), 0 3px 0 var(--ink); }
+/* the first ten goals: a picture and two lines; the three that pay stand in a row beneath */
+.gq-card.is-first { text-align: center; }
+#hud .gq-list:has(> .is-first) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 11px; }
+.gq-list:has(> .is-first) .is-side .gq-dial { width: 50px; height: 50px; }
+.gq-list:has(> .is-first) .is-side .gq-dial .kit-medal { --size: 42px; }
+.gq-list:has(> .is-first) .is-side .gq-body h3 { font-size: 13px; }
+.gq-list:has(> .is-first) .is-side { padding-inline: 5px; }
 @keyframes gq-bob { 50% { transform: translateY(-6px); } }
 
 .gq-head { display: flex; align-items: center; gap: 11px; }
