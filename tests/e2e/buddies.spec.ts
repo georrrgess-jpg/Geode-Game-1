@@ -102,6 +102,19 @@ for (const [w, h] of [[320, 568], [375, 667], [390, 745], [430, 932], [844, 390]
   });
 }
 
+test('Go leads to the place of the deed, not to where the player stands', async ({ page }) => {
+  await boot(page, {}, [390, 745], { selectedTier: 1 });
+  await toPage(page);
+  await press(page, 'buddy-emberpup');
+  await press(page, 'buddy-go');
+  await page.waitForTimeout(900);
+  const inSight = (tier: number): Promise<boolean> => page.getByTestId(`map-node-${tier}`).evaluate((n) => {
+    const spot = n.getBoundingClientRect();
+    return spot.top > 0 && spot.bottom < innerHeight;
+  });
+  expect([await inSight(6), await inSight(1)]).toEqual([true, false]);
+});
+
 test('an egg that is ready hatches with its own scene, and he can come along at once', async ({ page }) => {
   const errors = await boot(page, ready('golem'));
   await expect(page.getByTestId('nest')).toHaveClass(/is-ready/);
