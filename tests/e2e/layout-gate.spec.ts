@@ -663,6 +663,34 @@ test.describe('in motion', () => {
 test.describe('a reward and the hammer', () => {
   test.use({ contextOptions: { reducedMotion: 'no-preference' } });
 
+  for (const [width, height] of CORE) {
+    test(`with every hammer forged the foot keeps clear of the rack at ${width}x${height}`, async ({ page }) => {
+      const all = ['magnet', 'guard', 'fever', 'prism', 'lucky', 'cosmic', 'drill', 'ember', 'starfall'] as const;
+      for (const gems of [98_765, 0]) {
+        await bench(page, width, height, { gems, ownedHammers: [...all], equippedHammer: 'cosmic', forge: Object.fromEntries(all.map((id) => [id, 3])) });
+        await page.getByTestId('shop-btn').click();
+        const action = page.getByTestId('hammer-action');
+        await expect(action).toContainText('2x coins, 20 rocks');
+        await page.waitForTimeout(400);
+        const at = await action.evaluate((b) => {
+          const words = [...b.querySelectorAll('*')].filter((e) => !e.children.length && e.textContent!.trim());
+          const r = b.getBoundingClientRect();
+          const rack = Math.max(...[...document.querySelectorAll('.hs-cell')].filter((c) => c.getBoundingClientRect().left < r.right && c.getBoundingClientRect().right > r.left).map((c) => c.getBoundingClientRect().bottom));
+          const lines = words.map((e) => {
+            const range = document.createRange();
+            range.selectNodeContents(e);
+            return new Set([...range.getClientRects()].map((k) => Math.round(k.top))).size;
+          });
+          return { top: r.top, bottom: r.bottom, rack, lines };
+        });
+        expect(at.lines.length).toBeGreaterThan(1);
+        expect(Math.max(...at.lines), 'words in two lines').toBe(1);
+        expect(at.top, 'over the rack').toBeGreaterThanOrEqual(at.rack - 0.5);
+        expect(at.bottom).toBeLessThanOrEqual(height);
+      }
+    });
+  }
+
   // The scene is painted, so no DOM box tells whether the edge of its canvas cuts something.
   for (const [width, height] of [[390, 745], [320, 568], [844, 390]] as const) {
     test(`the hammer and the badge of a tenth level come in whole at ${width}x${height}`, async ({ page }) => {
