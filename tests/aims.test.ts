@@ -86,13 +86,13 @@ describe('the long aim', () => {
   });
   it('keeps its aim until it is reached, tells that once, and goes on', () => {
     const s = late();
-    s.tierCracks[7] = 299;
+    s.tierCracks[7] = 399;
     s.selectedTier = 8;
     const keeper = createAimKeeper();
     expect(keeper.look(s).aim!.id).toBe('wake-8-2');
     s.buddies.owned.pip!.rocks = 399.5; // nearer now, but one thing at a time
     expect(keeper.look(s).aim!.id).toBe('wake-8-2');
-    s.tierCracks[7] = 300;
+    s.tierCracks[7] = 400;
     const { aim, reached } = keeper.look(s);
     expect(reached!.id).toBe('wake-8-2');
     expect(aim!.kind).not.toBe('titan');
@@ -100,7 +100,7 @@ describe('the long aim', () => {
   });
   it('lets go of a place the player has left', () => {
     const s = late();
-    s.tierCracks[7] = 299;
+    s.tierCracks[7] = 399;
     s.selectedTier = 8;
     const keeper = createAimKeeper();
     keeper.look(s);
