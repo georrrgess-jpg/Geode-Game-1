@@ -112,17 +112,19 @@ def seethrough(m, attr='col', alpha=None):
 
 # ====================================================================== LEGENDARY: frostwyrm
 FTILT = (9, 0, 16)
-ICE = [lin(c) for c in ('#062C9C', '#0A55D8', '#1E92F4', '#6CD2FF')]
-SNOW = [lin(c) for c in ('#A8DCF8', '#F2FCFF')]
+ICE = [lin(c) for c in ('#083CB4', '#0E5EE0', '#218CF4', '#5CC6FF')]
+# what lies behind is ice from the bottom of the lake: without it the coils melt into one at bench size
+DEEP = [lin(c) for c in ('#010A34', '#021254', '#051E78', '#0C36A0')]
+SNOW = [lin(c) for c in ('#CDEBFA', '#F8FEFF')]
 
 
 def _frost():
-    silver = L.worked('#93A2BE', '#D2DEF0', '#F6FAFF', edge='#FFFFFF', metal=1.0, rough=0.27, coat=0.4, relief='hammered',
+    silver = L.worked('#B4BFD2', '#E6EDF8', '#FFFFFF', edge='#FFFFFF', metal=0.86, rough=0.3, coat=0.4, relief='hammered',
                       strength=0.12, soot='#22304C')
     goldm = gold(0.17, '#FFC448')
     scale_ = vcol(rough=0.1, coat=1.0, emit=0.13, rim='#A8ECFF', rim_strength=0.3)
     spike = fresnel('#1C88F0', '#E8FBFF', emit=0.3, rough=0.05, metal_=0.1, mid='#6CCCFF')
-    eye = L.ember_glow('#FFC818', '#FF8A00', 1.25)
+    eye = L.ember_glow('#FFD21C', '#FF9800', 2.3)
     ink = mat('#081C48', rough=0.1, coat=1.0)
     return silver, goldm, scale_, spike, eye, ink
 
@@ -146,16 +148,15 @@ def frostwyrm_head():
     silver, goldm, scale_, spike, eye, ink = _frost()
     navy = mat('#16387E', rough=0.2, coat=1.0)
     with head(rot=FTILT):
-        # the hammer: a turned silver barrel, a striking face of cut ice in a gold collar
+        # the hammer: a turned silver barrel, a striking face of deep sapphire in a gold collar
         side_lathe([(0.1, -41), (13, -41), (18, -38.5), (18.5, -34), (16.6, -32.5), (16.6, 24), (19.4, 25.5), (21.2, 28), (21.2, 39),
                     (18.6, 41.5), (16.4, 41.5), (15.6, 38.5), (0.1, 38.5)], silver, sides=72)
         side_lathe([(16.4, 40.6), (18.6, 40.6), (19.2, 42.4), (17.6, 43.8), (15.4, 43.2)], goldm, sides=72)
         side_lathe([(16.9, 19), (18.2, 19.6), (18.2, 22.4), (16.9, 23)], goldm, sides=72)
-        side_lathe([(16.8, -14), (17.8, -13.4), (17.8, -1), (16.8, -0.4)], navy, sides=72)
         for h in (-14.2, -0.2):
             side_lathe([(16.8, h - 0.9), (18.4, h - 0.9), (18.4, h + 0.9), (16.8, h + 0.9)], goldm, sides=72)
         side_lathe([(18.2, -35.5), (19.6, -35), (19.6, -32.8), (16.9, -32.2)], goldm, sides=72)
-        face_ = jewel(15.6, 15.6, fresnel('#0C5CE0', '#D8F8FF', emit=0.35, rough=0.04, metal_=0.3, mid='#38B0FF'), at=(-42.0, 0, 0),
+        face_ = jewel(15.6, 15.6, fresnel('#061C86', '#7CC8FF', emit=0.3, rough=0.04, metal_=0.3, mid='#1444CC'), at=(-42.0, 0, 0),
                       rot=(0, 0, -90), sides=10, height=0.5)
         face_.name = 'face'
         for i in range(10):
@@ -183,13 +184,20 @@ def frostwyrm_head():
             _, s, up = fr[i]
             d = s * math.cos(a) + up * math.sin(a)
             toward = d.dot(backs[i][0])
+            # the belly is turned a little to the left, so that a pale edge parts every coil from the next
+            belly = d.dot((backs[i][0] + Vector((0.95, 0, 0.1))).normalized())
             k = 0.56 + 0.7 * noise.noise(Vector(p) * 0.09) + 0.3 * noise.noise(Vector(p) * 0.3)
             k = max(0.0, min(0.999, k)) * 3
             ice = mix(ICE[int(k)], ICE[int(k) + 1], k - int(k))
-            ice = mix(ice, ICE[0], 0.55 * smooth(0.55, 1.0, toward))
-            return mix(SNOW[i % 2], ice, smooth(-0.62, -0.3, toward))
+            ice = mix(ice, ICE[0], 0.4 * smooth(0.55, 1.0, toward))
+            # the coil that goes round first is the far one
+            ice = mix(mix(DEEP[int(k)], DEEP[int(k) + 1], k - int(k)), ice, smooth(0.5, 0.6, u))
+            snow = mix(mix(SNOW[i % 2], ICE[2], 0.6), SNOW[i % 2], smooth(0.5, 0.6, u))
+            wide = 0.2 * smooth(0.52, 0.62, u)  # throat and near coil show more of it
+            return mix(snow, ice, smooth(wide - 0.3, wide - 0.08, belly))
 
         cut(WYRM, WYRM_R, scale_, coat, n=n, sides=9)
+        dim = fresnel('#0A3C9C', '#7CC4F4', emit=0.12, rough=0.08, metal_=0.1, mid='#1C64CC')
         # a crest of clear crystals, small at the ends and tall over the shoulders
         for j in range(25):
             i = 4 + j * 3
@@ -198,7 +206,7 @@ def frostwyrm_head():
             d, t = backs[i]
             r = rs[i]
             big = 0.75 + 0.75 * math.sin(PI * min(1, j / 22)) + (0.25 if j % 2 else 0)
-            point(pts[i] + d * r * 0.72, d * 0.9 - t * 0.55, r * 0.95 * big, r * 0.3 * (0.8 + 0.2 * big), spike, sides=5, tip=0.72)
+            point(pts[i] + d * r * 0.72, d * 0.9 - t * 0.55, r * 0.95 * big, r * 0.3 * (0.8 + 0.2 * big), spike if i > n * 0.55 else dim, sides=5, tip=0.72)
         # one clawed foreleg gripping the collar
         cut([(-9, -31, 12), (-17, -33, 15), (-24, -30, 9), (-27, -25, 4)], [5.4, 4.6, 3.6, 3.0], scale_,
             lambda u, a, p: mix(ICE[1], ICE[2], u), n=14, sides=8)
@@ -219,12 +227,12 @@ def _wyrm_face():
     """Modelled looking at the viewer about (0, 0, 0), the jaws reaching forward (-y)."""
     silver, goldm, scale_, spike, eye, ink = _frost()
     before = scene_objects()
-    lidm = noisy(mat('#0E54CC', rough=0.12, coat=1.0, emit='#0A40B0', strength=0.12), [(0.35, '#0838A8'), (0.65, '#2484EC')], scale=3)
+    lidm = noisy(mat('#0A2C8C', rough=0.12, coat=1.0, emit='#0A2C90', strength=0.1), [(0.35, '#061C68'), (0.65, '#1048B4')], scale=3)
 
     def coat(u, a, p):
         k = max(0.0, min(0.999, 0.52 + 0.8 * noise.noise(Vector(p) * 0.13 + Vector((3, 1, 8))))) * 3
         ice = mix(ICE[int(k)], ICE[int(k) + 1], k - int(k))
-        return mix(ice, SNOW[1], smooth(-1.5, -6.5, p.z - 0.12 * p.y - 1))
+        return mix(ice, SNOW[1], smooth(0.6, -2.6, p.z - 0.12 * p.y - 1))
 
     def skull(path, w, h, n=22, sides=12, power=1.0):
         o = loft(path, w, h, scale_, n=n, sides=sides, power=power, normal=(0, 0, 1), smooth=False)
@@ -246,11 +254,11 @@ def _wyrm_face():
         loft([(s * 4.0, -16, 6.4), (s * 8.4, -10, 9.4), (s * 12.0, -2, 11.0), (s * 14, 7, 12.6)], [1.6, 3.0, 2.8, 0.5], [1.3, 2.2, 2.0, 0.4], spike,
              n=16, sides=7, smooth=False)
         # eyes of old gold
-        ball(5.8, eye, at=(s * 8.4, -8.8, 3.8), scale=(0.8, 1.05, 0.95), rot=(0, 0, s * 16), detail=5)
-        ball(2.3, ink, at=(s * 11.9, -12.0, 3.8), scale=(0.6, 0.5, 2.0), rot=(0, 0, s * 40), detail=4)
-        ball(1.1, glow('#FFFFFF', 4), at=(s * 11.6, -13.6, 6.4), detail=3)
+        ball(6.5, eye, at=(s * 8.6, -9.2, 3.7), scale=(0.8, 1.05, 0.95), rot=(0, 0, s * 16), detail=5)
+        ball(2.1, ink, at=(s * 12.6, -12.8, 3.7), scale=(0.5, 0.5, 2.1), rot=(0, 0, s * 40), detail=4)
+        ball(1.2, glow('#FFFFFF', 4), at=(s * 12.2, -14.6, 6.4), detail=3)
         # heavy lids: he has seen it all before
-        lid = shell(6.5, (s * 0.62, -0.42, 0.95), rad(54), lidm, at=(s * 8.4, -8.8, 3.8), scale=(0.84, 1.07, 0.98), n=8, sides=22)
+        lid = shell(7.2, (s * 0.5, -0.3, 1.0), rad(44), lidm, at=(s * 8.4, -8.8, 3.8), scale=(0.84, 1.07, 0.98), n=8, sides=22)
         flat(lid)
         # horns swept back, ringed with silver
         horn = [(s * 6.5, 4, 9), (s * 9.5, 10, 17), (s * 11.5, 20, 23), (s * 10.5, 31, 25)]
@@ -292,7 +300,7 @@ def frostwyrm_wing():
     tips = [Vector(p) for p in ((48, 9, 78), (70, 8, 66), (81, 7, 44), (74, 6, 20), (48, 6, 8))]
     edge = [wrist, *tips]
     pane = seethrough(vcol(rough=0.2, coat=0.5, emit=0.25))
-    A, B, C_ = lin('#0838B8'), lin('#1C9CF8'), lin('#C8F4FF')
+    A, B, C_ = lin('#0E50D0'), lin('#34A8FA'), lin('#BCECFF')
     nv = 160
 
     def hem(v):
@@ -324,7 +332,7 @@ def frostwyrm_wing():
 
     with head(rot=FTILT):
         surface(26, nv, web, pane, wrap=False, caps=False)
-        rime = mat('#E8FAFF', rough=0.3, coat=0.6, emit='#A8E6FF', strength=0.3)
+        rime = mat('#CFEFFC', rough=0.4, coat=0.4, emit='#A8E6FF', strength=0.2)
         arm = [tuple(root), tuple(root + (wrist - root) * 0.5 + Vector((-3, 0, 0))), tuple(wrist)]
         cut(arm, [5.6, 4.6, 3.6], scale_, lambda u, a, p: mix(ICE[0], ICE[2], 0.3 + 0.6 * noise.noise(Vector(p) * 0.14) + 0.4 * u), n=20, sides=8)
         point(wrist, (-0.35, -0.1, 1), 12, 2.4, spike, tip=0.8)
@@ -367,7 +375,7 @@ TAIL_COIL = 34
 def frostwyrm_haft():
     silver, goldm, scale_, spike, eye, ink = _frost()
     walnut = L.worked('#3A2B3C', '#6B5668', '#A48C9C', grain='z', rough=0.38, coat=0.5, relief='brushed')
-    hide = L.worked('#0E2A66', '#1E4CA0', '#4C86D8', rough=0.6, coat=0.25, relief='pebble', strength=0.4)
+    hide = L.worked('#081640', '#10286A', '#28509C', rough=0.6, coat=0.25, relief='pebble', strength=0.4)
     cord = metal('#D8E2F2', 0.24)
     haft(walnut, hide, cord, silver, top=-60, r=6.0, ferrules=(-34, 2), wrap_to=-30)
     for y in (-34, 2):
@@ -1180,7 +1188,7 @@ def P(name, **kw):
 
 SKINS = {
     'frostwyrm': dict(parts=['haft', 'tail', 'wing', 'head', 'face', 'shard'], loose=['shard'], bloom=0.24,
-                      shaded=dict(wing2=('wing', (0.5, 0.68, 0.92))), part_px=dict(wing2=300),
+                      shaded=dict(wing2=('wing', (0.2, 0.34, 0.68))), part_px=dict(wing2=300),
                       still=[P('wing2', pivot=(6, -101), rot=-24, k=0.86), P('wing'), P('haft'), P('tail'), P('head'), P('face')]),
     'emberbull': dict(parts=['haft', 'mane', 'head', 'ear', 'ring', 'coal'], loose=['coal'], bloom=0.3, quality=78, face=40,
                       still=[P('mane'), P('haft'), P('head'), P('ear'), P('ring')]),

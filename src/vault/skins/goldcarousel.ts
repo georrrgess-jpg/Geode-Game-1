@@ -14,6 +14,9 @@ const RIDERS = ['horse', 'swan', 'hare', 'horse', 'swan', 'hare'] as const;
 const ROOFS = ['roof0', 'roof1', 'roof2', 'roof3'] as const;
 const CLOTH = ['#12a8a0', '#ffe8c0', '#e8284c', '#ffc53f'] as const;
 
+/** Seconds after the blow at which the animals gallop off. */
+const LET_GO = 0.2;
+
 /** How far round it is, on the stage: every blow gives it a push, a streak keeps it going. */
 let turned = 0.38;
 let clock = 0;
@@ -98,10 +101,11 @@ export default {
   },
   impact(c, seed, age, u) {
     blow(c, age, u, '#ffb830', '#ffd870', 150);
-    // the ride lets go: animals gallop once round the foot of the rock, the lights ahead of them
-    if (age < 1.1) {
-      const k = age / 1.1;
-      const show = clamp(k * 8, 0, 1) * clamp((1 - k) * 3.4, 0, 1);
+    // the ride lets go: animals gallop once round the foot of the rock, the lights ahead of them.
+    // They wait until the ring and the first splinters have passed, or nobody sees them.
+    if (age > LET_GO && age < 1.14) {
+      const k = (age - LET_GO) / (1.14 - LET_GO);
+      const show = clamp(k * 9, 0, 1) * clamp((1 - k) * 4, 0, 1);
       const reach = u * (84 + 50 * (1 - (1 - k) ** 3));
       const base = c.globalAlpha;
       for (let i = 0; i < 6; i++) {
@@ -112,18 +116,22 @@ export default {
         const img = pic('goldcarousel', part);
         const b = meta.parts[part];
         if (!img || !b || near < -0.25) continue; // behind the rock
-        const s = u * 1.05 * (0.8 + 0.2 * near);
+        const s = u * 1.45 * (0.8 + 0.2 * near);
+        const seen = show * clamp((near + 0.25) * 3, 0, 1);
+        const x = Math.sin(a) * reach;
+        const y = u * (34 + 34 * near) - Math.abs(Math.sin(age * 13 + i * 2)) * u * 14;
+        soft(c, x, y, u * 36, '#fff0b8', 0.85 * seen); // its own lamplight parts it from the splinters
         c.save();
-        c.globalAlpha = base * show * clamp((near + 0.25) * 3, 0, 1);
-        c.translate(Math.sin(a) * reach, u * (34 + 34 * near) - Math.abs(Math.sin(age * 13 + i * 2)) * u * 12);
+        c.globalAlpha = base * seen;
+        c.translate(x, y);
         c.scale((near > 0 ? s : -s) * Math.max(0.34, Math.abs(near) ** 0.6), s);
         c.drawImage(img, b[0], b[1], b[2], b[3]);
         c.restore();
       }
       c.globalAlpha = base;
       additive(c, () => {
-        for (let i = 0; i < 8; i++) {
-          const a = (i * TAU) / 8 - age * 5.2;
+        for (let i = 0; i < 4; i++) {
+          const a = (i * TAU) / 4 - age * 5.2;
           soft(c, Math.sin(a) * reach * 1.12, u * (30 + 40 * Math.cos(a)), u * 7, i % 2 ? '#ffd050' : '#ff9a20', 0.7 * show);
         }
       });
