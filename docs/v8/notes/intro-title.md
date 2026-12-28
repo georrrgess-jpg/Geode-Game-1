@@ -1,0 +1,1 @@
+- The opening's packs are intro/film_*, intro/title_*; only intro/gate is inlined. Title parts: src/intro/room.ts (places), title.ts, film.ts (beats), intro.ts (controller). Frame-exact film strip: node S/intro-title/step.cjs film new out.jpg (EVERY, N, TAPS); paint per frame: paint.cjs.

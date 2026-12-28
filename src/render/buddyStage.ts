@@ -14,6 +14,7 @@ import { clamp, easeInOut, easeOutBack, easeOutCubic, type Ctx } from './fxMath'
 import { glowSprite } from './fxSprites';
 import { dprOf, SpriteCache } from './geodeUtil';
 import { addLayer } from './layers';
+import { rehearse } from './rehearse';
 import { sprite } from './sprites';
 
 /** Seconds without a tap before he yawns; he is asleep a yawn later. */
@@ -280,6 +281,10 @@ function pipPicture(lit: boolean, dpr: number): HTMLCanvasElement {
     }
   });
 }
+rehearse('gems of the lead', ({ ctx }) => {
+  pipPicture(false, dprOf(ctx));
+  pipPicture(true, dprOf(ctx));
+});
 
 /** The lead's foot plate with a gem for every chip he can put into this rock. */
 function drawBase(ctx: Ctx, stage: Stage): void {

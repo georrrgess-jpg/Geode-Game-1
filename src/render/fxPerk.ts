@@ -14,6 +14,7 @@ import { clamp, easeInCubic, easeOutBack, easeOutCubic, hash, lerp, sparkle, TAU
 import { drawBurstRays, glowSprite } from './fxSprites';
 import { makeCanvas } from './geodeUtil';
 import { headPoint, STREAK_FOOT, swingKeys } from './hammerSwing';
+import { CAP_PIPS, capLit, capPip } from './meterArt';
 import { addLayer } from './layers';
 import { sprite } from './sprites';
 
@@ -33,7 +34,7 @@ const TINTS: Record<HammerId, Tint> = {
 };
 /** The picture that stands for what the perk brings. */
 const HERO: Record<HammerId, string> = {
-  magnet: 'icon/coin', guard: 'icon/skills', fever: 'icon/fever', prism: 'icon/gem', lucky: 'icon/gem',
+  magnet: 'icon/coin', guard: 'icon/shield', fever: 'icon/fever', prism: 'icon/gem', lucky: 'icon/gem',
   cosmic: 'icon/coin', drill: 'icon/chest', ember: 'icon/coin', starfall: 'icon/gem',
 };
 const FLAMES = 'icon/fever';
@@ -236,7 +237,6 @@ function measure(stage: Stage, layout: Layout): void {
   arc.ry = clamp(head.y - arc.limit, R * 0.3, R * 0.62);
 }
 
-const pipAngle = (i: number): number => ((-166 + (i * 152) / (PERK_PIPS - 1)) * Math.PI) / 180;
 
 // ---------------------------------------------------------------- the show
 
@@ -501,25 +501,26 @@ function drawCallout(ctx: Ctx, stage: Stage, layout: Layout): void {
 
 // ---------------------------------------------------------------- the pips
 
+/** The eight charges of the perk are told by five steps round the meter's right cap. */
+const capOf = (pip: number): number => Math.min(CAP_PIPS - 1, capLit(pip + 1, PERK_PIPS) - 1);
+
 function drawPips(ctx: Ctx, view: RenderView, stage: Stage): void {
   const k = kit!;
   const perk = view.perk!;
   const still = calm();
   const firing = age < GATHER && !still;
   if (perk.ready && shown > 0.5 && k.ready && fullAge > 0.25) {
-    const top = arc.y - arc.ry - arc.size * 0.5 - 9;
-    if (top - 10 > arc.limit) {
+    const top = arc.limit + 6;
+    if (arc.y - top > arc.size) {
       ctx.globalAlpha = shown;
       drawWords(ctx, k.ready, Math.min(arc.x, measured!.w - k.ready.w / 2 - 3), top, still ? 1 : 1 + Math.sin(time * 6) * 0.04);
     }
   }
-  for (let i = 0; i < PERK_PIPS; i++) {
-    const a = pipAngle(i);
-    let x = arc.x + Math.cos(a) * arc.rx;
-    let y = arc.y + Math.sin(a) * arc.ry;
-    let size = arc.size;
+  const lights = capLit(perk.pips, PERK_PIPS);
+  for (let i = 0; i < CAP_PIPS; i++) {
+    let { x, y, size } = capPip(stage.bar, CAP_PIPS - 1 - i);
     // the one in flight is still dark
-    const lit = firing || (i < perk.pips && !(sparkAge < 0.3 && i === sparkTo && !still));
+    const lit = firing || (i < lights && !(sparkAge < 0.3 && i === capOf(sparkTo) && !still));
     if (firing) {
       const t = easeInCubic(clamp(age / GATHER - i * 0.02, 0, 1));
       x = lerp(x, stage.hammer.impact.x, t);
@@ -527,7 +528,7 @@ function drawPips(ctx: Ctx, view: RenderView, stage: Stage): void {
       size *= 1 + t * 0.4;
     } else if (!still) {
       if (perk.ready) size *= 1 + Math.max(0, Math.sin(time * 7 - i * 0.8)) * 0.24;
-      if (i === sparkTo && sparkAge > 0.3 && sparkAge < 0.62) size *= 1 + Math.sin(((sparkAge - 0.3) / 0.32) * Math.PI) * 0.8;
+      if (i === capOf(sparkTo) && sparkAge > 0.3 && sparkAge < 0.62) size *= 1 + Math.sin(((sparkAge - 0.3) / 0.32) * Math.PI) * 0.8;
       if (fullAge < 0.6) size *= 1 + Math.sin(clamp((fullAge - i * 0.03) / 0.36, 0, 1) * Math.PI) * 0.5;
     }
     ctx.globalAlpha = firing ? 1 : shown;
@@ -535,13 +536,11 @@ function drawPips(ctx: Ctx, view: RenderView, stage: Stage): void {
   }
   if (perk.shield) {
     ctx.globalAlpha = shown;
-    stamp(ctx, sprite('icon/skills'), arc.x - arc.rx - 1, arc.y + arc.size * 0.7, arc.size * 1.25);
+    stamp(ctx, sprite('icon/shield'), stage.bar.x + stage.bar.w - 6, stage.bar.y - 13, 20);
   }
   if (sparkAge < 0.32 && !still) {
     // the light of a Perfect goes from the blow to its pip
-    const a = pipAngle(sparkTo);
-    const tx = arc.x + Math.cos(a) * arc.rx;
-    const ty = arc.y + Math.sin(a) * arc.ry;
+    const { x: tx, y: ty } = capPip(stage.bar, CAP_PIPS - 1 - capOf(sparkTo));
     const from = stage.hammer.impact;
     for (let g = 0; g < 4; g++) {
       const t = clamp((sparkAge - g * 0.025) / 0.3, 0, 1);

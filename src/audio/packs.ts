@@ -3,7 +3,7 @@
  * cues.ts and instruments.ts, and shipped as a few files under audio/stems/. The browser only
  * decodes them. A pack that cannot be had is reported as failed, and its sounds are synthesised.
  */
-import { MARK_AT, PACKS } from '../assets/sfx/packs';
+import { DEEP, MARK_AT, PACKS } from '../assets/sfx/packs';
 import { decodeAudio, fetchAudio } from './files';
 
 export interface Clip {
@@ -15,7 +15,9 @@ export interface Clip {
 
 export type PackName = keyof typeof PACKS;
 
-const RATE = 32000;
+/** The blows and finds keep their edge; the long tail of the rest is kept a third smaller in memory. */
+const RATE: Partial<Record<PackName, number>> = { first: 48000 };
+const PLAIN_RATE = 32000;
 const clips = new Map<string, Clip>();
 const state = new Map<PackName, 'loading' | 'failed'>();
 const home = new Map<string, PackName>();
@@ -36,7 +38,7 @@ export async function loadPack(name: PackName, fallback: BaseAudioContext | null
     let decoder: BaseAudioContext | null = fallback;
     if (typeof OfflineAudioContext === 'function') {
       try {
-        decoder = new OfflineAudioContext(1, 1, RATE);
+        decoder = new OfflineAudioContext(1, 1, RATE[name] ?? PLAIN_RATE);
       } catch {
         // The live context decodes at its own rate instead.
       }
@@ -56,6 +58,9 @@ export async function loadPack(name: PackName, fallback: BaseAudioContext | null
 
 /** A cue take ("good:2") or a note of the band ("@bell:72"), once its pack is in. */
 export const clipOf = (key: string): Clip | null => clips.get(key) ?? null;
+
+/** It has a floor under 120 Hz (measured by the bake). */
+export const isDeep = (cue: string): boolean => DEEP.has(cue);
 
 /** Its pack may still arrive: better a missed sound than a stutter. */
 export function onItsWay(key: string): boolean {

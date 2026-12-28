@@ -652,7 +652,7 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
 }
 
 /** Clear of the marker's jewel, which waits at that same end while the pattern is shown. */
-const TAG_INSET = 24;
+const TAG_SCALE = 0.86;
 
 /** The pay figure, hung on the frame at the end away from the green. It jumps when the strike earns it. */
 function drawTag(ctx: Ctx, rect: Rect, view: RenderView, pay: number, struck: number, calm: boolean, dpr: number): void {
@@ -662,15 +662,15 @@ function drawTag(ctx: Ctx, rect: Rect, view: RenderView, pay: number, struck: nu
   const pop = struck >= 0 && struck < 0.3 && !calm ? 1 + 0.35 * Math.sin((Math.PI * struck) / 0.3) : 1;
   const scale = (land < 1 ? 1 + 0.5 * (1 - land) : 1) * pop;
   const right = view.zones.second !== null || view.zones.center <= 0.55;
-  // a Mega's marker never waits, and its pips need the room further in
-  const inset = TAG_W / 2 + (view.geode.pattern === 'shrink' ? -8 : TAG_INSET);
+  const inset = (TAG_W * TAG_SCALE) / 2 - 6;
   // twin greens have the room between them, and the figure is for both
   const x = view.zones.second !== null ? rect.x + rect.w / 2 : right ? rect.x + rect.w - inset : rect.x + inset;
-  const y = rect.y - bezelOf(rect.h) - TAG_H / 2 + 2;
+  // printed in the end cap; twin greens leave no end free, so there it stays on the frame
+  const y = view.zones.second !== null ? rect.y - bezelOf(rect.h) - TAG_H / 2 + 2 : rect.y + rect.h / 2;
   ctx.save();
   ctx.globalAlpha *= land;
   ctx.translate(x, y);
-  ctx.scale(scale, scale);
+  ctx.scale(scale * TAG_SCALE, scale * TAG_SCALE);
   ctx.drawImage(tagSprite(pay, dpr), -TAG_W / 2, -TAG_H / 2, TAG_W, TAG_H);
   ctx.restore();
 }
