@@ -903,7 +903,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       if (goalNews.age > GOAL_HOLD || drawers.kind) goalNews.coins = goalNews.gems = 0;
       // a scene about to start goes first, or it would cover the bar halfway through its line
       const quiet = view.phase === 'IDLE' && !root.hasAttribute('data-reveal-pending');
-      if (goalNews.titles.length && !unseen && (quiet || goalNews.age > GOAL_HOLD) && performance.now() - boughtAt >= AFTER_BUY_MS) tellGoal();
+      if (goalNews.titles.length && !unseen && (quiet || (goalNews.age > GOAL_HOLD && !view.swing && !view.split && !view.recut && !view.recutOffer)) && performance.now() - boughtAt >= AFTER_BUY_MS) tellGoal();
       roll(coins, Math.max(0, s.coins - aloft.coins - goalNews.coins), dt);
       roll(gems, Math.max(0, s.gems - aloft.gems - goalNews.gems - (drawers.kind ? 0 : fromCard)), dt);
     }

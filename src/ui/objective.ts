@@ -309,16 +309,22 @@ export function createObjective(ui: UiContext, hooks: ObjectiveHooks): Objective
   let shown = '';
   let lookAt = 0;
   let lookedAt = 0;
+  let inShow = false;
   let rest: Omit<Asks, 'bar'> = { stage: null, dock: null, dockCount: '', vault: false };
 
   const update = (hidden = false): void => {
     const clock = performance.now();
+    const { swing, split, recut, recutOffer } = engine.view();
+    const show = !!(swing || split || recut || recutOffer);
+    if (inShow && !show) lookAt = 0; // a quick player leaves it only a moment between two rocks
+    inShow = show;
     if (clock < lookAt) return;
     lookAt = clock + LOOK_EVERY_MS;
-    // a find has the eye to itself: whatever is new here waits for the next rock (an announcement still goes when its time is up)
-    const { split, recut, recutOffer } = engine.view();
-    if ((split || recut || recutOffer) && !news && !touched && !now?.entry && cache && engine.state().tutorial >= TUTORIAL_DONE) {
+    // from the strike to the end of the show the eye is on the rock: the line stays, its seconds stand still, and
+    // whatever is new waits for the next rock, a finished goal too
+    if (show && !touched && cache && engine.state().tutorial >= TUTORIAL_DONE) {
       lookedAt = clock;
+      if (turnAt && !cache.startsWith('paid|')) turnAt = clock + HOLD_MS; // told, but nobody has seen it yet
       return;
     }
     touched = false;
