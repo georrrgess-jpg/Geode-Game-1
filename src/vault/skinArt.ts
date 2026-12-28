@@ -180,6 +180,31 @@ export function drawStageHammer(
   if (id !== 'worldtree') drawHammerFire(ctx, pose, time);
 }
 
+/**
+ * Draw a skin once through all it does, on a canvas of one pixel, so that every light, tint and white sheet it
+ * mixes for itself exists before a show begins. Its parts must be decoded; false when they are not.
+ */
+export function warmSkin(id: string): boolean {
+  const look = skinModule(id);
+  if (!look || typeof document === 'undefined') return true;
+  if (!ready(id, look.meta)) return false;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return true;
+  const draw = (t: number, flash = 0, spread = 1, down = 0): void => {
+    ctx.save();
+    look.draw({ ctx, id, meta: look.meta, t, squash: 1, flash, ghost: false, still: false, spread, down, menu: true });
+    ctx.restore();
+  };
+  // the slowest habits come round in about twelve seconds
+  for (let t = 0; t < 13; t += 0.3) draw(t);
+  draw(0.1, 1);
+  draw(0.2, 0, 0);
+  draw(0.3, 0.5, 1, 1);
+  return true;
+}
+
 /** Seconds a skin's impact burst lasts; calls with a larger age draw nothing. */
 export const SKIN_IMPACT_SECONDS = 1.15;
 

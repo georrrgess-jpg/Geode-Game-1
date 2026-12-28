@@ -428,3 +428,24 @@ for (const [rarity, seconds] of [['CELESTIAL', 3], ['PRIMORDIAL', 4.5]] as const
     expect(most, 'screens painted in one frame').toBeLessThan(4.5);
   });
 }
+
+test('no Celestial copy makes a canvas during its show, whichever skin it is', async ({ page }) => {
+  test.setTimeout(240_000);
+  const made = await watchCanvases(page);
+  await page.setViewportSize({ width: 390, height: 745 });
+  await open(page, ownAll(() => 2, null), { tips: SEEN });
+  const nine = SKINS.filter((s) => s.rarity === (process.env.COPY_OF ?? 'CELESTIAL')).map((s) => s.id);
+  for (const [i, id] of nine.entries()) {
+    await page.evaluate((s) => window.__GEODE_DEBUG__!.forceSkin(s), id);
+    await press(page.getByTestId(i ? 'vault-again' : 'vault-open-1'));
+    await page.waitForTimeout(900);
+    await made.start();
+    await expect(page.getByTestId('vault-done')).toBeVisible({ timeout: 30_000 });
+    expect.soft(await made.list(), id).toEqual([]);
+    await page.evaluate(() => {
+      const seen = (window as unknown as { __opened: { on: boolean; made: string[] } }).__opened;
+      seen.on = false;
+      seen.made = [];
+    });
+  }
+});
