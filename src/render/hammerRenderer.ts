@@ -381,7 +381,7 @@ function paintHammer(ctx: Ctx, visual: HammerVisual, pose: HammerPose, time: num
   if (inHand) {
     ctx.scale(1 / sq, 1 / stretch);
     ctx.translate(0, -headY);
-    drawElementFront(ctx, visual, pose, time, false);
+    drawElementFront(ctx, visual, pose, time);
   }
   ctx.restore();
 }

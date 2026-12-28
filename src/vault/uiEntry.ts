@@ -160,7 +160,7 @@ export function createVaultEntry(
     panel.append(
       picture,
       el('h2', '', 'The Treasure Vault is open!'),
-      el('p', '', `New hammer skins to win, from Common to <b>${SKINS.some((s) => s.rarity === 'PRIMORDIAL') ? 'Primordial' : 'Celestial'}</b>. Keys come from playing. Here is your first one.`),
+      el('p', '', `New hammer skins to win, from Common to <b>${SKINS.some((s) => s.rarity === 'PRIMORDIAL') ? 'Primordial' : 'Celestial'}</b>. Keys come from playing. ${keys > 1 ? `Your ${keys} keys open it.` : 'Here is your first one.'}`),
       el('p', 'vi-count', `${keyImg()}<b>×${keys}</b>`),
       button('vi-go', 'Open the vault', 'vault-intro-open', () => {
         closeIntro();

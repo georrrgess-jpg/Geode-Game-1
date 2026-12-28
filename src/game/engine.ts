@@ -69,6 +69,10 @@ export const TUTORIAL_RARITY_STEP = 3;
 const PIP_BY_ROCK = 40;
 /** The tip of a save that has heard of the egg its old Buddy level brought. */
 const WELCOME_EGG_TOLD = 'v8-welcome-egg';
+/** The tip of a save that has been asked once whether to sell or to cut: from then on the question has a clock. */
+export const CUT_ASKED = 'v8-cut-asked';
+/** The first offer shows no clock, but a bench left alone goes on: it sells after this long. */
+export const FIRST_OFFER_SECONDS = 20;
 const WELCOME_EGG_AFTER = 1; // seconds of play
 /** Shelves filled before there were eggs: this many lay one, a day apart, and each other pays gems. */
 const OLD_SHELF_EGGS = 3;
@@ -151,7 +155,7 @@ export function createEngine(deps: EngineDeps): Engine {
   let goalsDue = true; // a finished goal waits to be paid; asked once on loading too
   let xpCarry = 0; // the fraction of an XP point Scholar has earned so far
   let split: { t: number; result: CrackResult; duration: number } | null = null;
-  let offer: { value: number; timeLeft: number; duration: number } | null = null;
+  let offer: { value: number; timeLeft: number; duration: number; waits?: boolean } | null = null;
   let dial: RecutDialState | null = null;
   let dialStart = 0;
   let held = 0; // coins earned but not yet credited (offer or dial)
@@ -382,7 +386,7 @@ export function createEngine(deps: EngineDeps): Engine {
       const place = getTier(state.unlockedTier + 1);
       viewNext.name = place.name;
       viewNext.art = `map/${place.tier}`;
-      viewNext.share = B.placeWay(state.coins, state.lifetimeCoins, cost, getTier(state.unlockedTier).unlockCost);
+      viewNext.share = B.placeWay(state.coins, cost);
     }
     view.nextPlace = cost === null ? null : viewNext;
   }
@@ -1555,6 +1559,11 @@ export function createEngine(deps: EngineDeps): Engine {
       cutsMade = 0;
       cutBest = state.records.bestRecut;
       openOffer();
+      if (!state.tips.includes(CUT_ASKED)) {
+        // the first time there is a lot to read ('recut' is the coach's tip, which older saves have had)
+        if (state.freeCut && !state.tips.includes('recut')) Object.assign(offer!, { waits: true, timeLeft: FIRST_OFFER_SECONDS, duration: FIRST_OFFER_SECONDS });
+        state.tips.push(CUT_ASKED);
+      }
       payout(0, unpaidGems, 'crack');
       emit({ type: 'recut-offer', value, crystalId: crystal.id });
     } else payout(value, unpaidGems, 'crack');
