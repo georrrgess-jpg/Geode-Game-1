@@ -129,6 +129,27 @@ test('it can be played with its pictures missing and in calm mode', async ({ pag
   await page.getByTestId('skill-learn').click();
   await expect(page.getByTestId('skill-show')).toBeVisible();
   await expect(page.getByTestId('skill-show')).toHaveCount(0, { timeout: 4000 });
+  // after its show the next good stone is up; the mastered one says so when it is picked
+  await expect(page.getByTestId('skill-steady')).toHaveAttribute('aria-pressed', 'false');
+  await page.getByTestId('skill-steady').click();
   await expect(page.locator('.sg-numbers')).toContainText('Mastered: +20%');
+  expect(wrong).toEqual([]);
+});
+
+test('with many points the button says it can be held, and after a mastery the next good stone is up', async ({ page }) => {
+  const wrong = await start(page, { skills: { steady: 5, scholar: 5, keen: 4 } });
+  await open(page);
+  await expect(page.getByTestId('skill-keen')).toHaveAttribute('aria-pressed', 'true');
+  const learn = page.getByTestId('skill-learn');
+  await expect(learn.locator('small')).toBeHidden(); // one rank left: nothing to hold for
+  await learn.click();
+  await expect(page.getByTestId('skill-show')).toBeVisible();
+  await expect(page.getByTestId('skill-show')).toHaveCount(0, { timeout: 4000 });
+  await expect(page.getByTestId('skill-keen')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.sg-stone[aria-pressed="true"]')).toHaveCount(1);
+  await expect(learn).toBeVisible();
+  await expect(learn.locator('small')).toHaveText('Hold to learn more');
+  await expect(learn.locator('small')).toBeVisible();
+  expect(await learn.evaluate((b) => b.scrollHeight <= b.clientHeight + 1)).toBe(true);
   expect(wrong).toEqual([]);
 });
