@@ -39,8 +39,15 @@ test('a good stone is chosen, one press learns it, and only the first rank has a
   await expect(page.locator('.sg-numbers')).toHaveText('+0%+4%');
   expect(await page.locator('.skills-body').evaluate((n) => n.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length)).toBeLessThanOrEqual(3);
 
+  // the tag that praises it hangs over the card's edge, clear of the title and of the stone
+  const flag = page.locator('.sg-flag');
+  await expect(flag).toHaveText('Good first pick');
+  const under = (await flag.boundingBox())!;
+  for (const part of ['.sg-card .sg-title', '.sg-card .sg-art']) expect((await page.locator(part).boundingBox())!.y).toBeGreaterThanOrEqual(under.y + under.height);
+
   await page.getByTestId('skill-learn').click();
   await expect(page.getByTestId('skill-points')).toHaveText('4 points');
+  await expect(flag).toHaveText('Good next pick');
   await expect(page.getByTestId('skill-show')).toBeVisible();
   // a touch ends it at once
   await page.getByTestId('skill-show').dispatchEvent('pointerdown');
