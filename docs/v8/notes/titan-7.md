@@ -1,0 +1,12 @@
+# titan-7 (Crowned Vault, `royal`) to titan-screen and the lead
+- The honest gem works through `vent`: every pose carries that part to the crown point on the side of the blow, `ventOn` lights it (`both`, hold: the middle one). No side needed in the call.
+- Wanted in `src/titan/poses.ts`, last call of `play`: the gem 0.45 s before the blow instead of 0.3 for tier 7: `v.move.left < (v.tier === 7 ? 0.45 : 0.3)`. Tried in a copy, all stages: lit 0.43 to 0.45 s before each real blow, never on a feint.
+- Dial, wanted in `play`, act `opening` with `v.opening === 'dial'`: `if (rig.where('dial', spot)) rig.prop('dial', spot.x, spot.y, v.dial, 1, 1);` (`spot` one object made once). The prop covers the resting dial exactly; notch up is `v.dial` 0.
+- Break: click with the prop (turn 40, 80, 120), then `rig.cell('dial', 'none')`, `rig.cell('door', 'doorOpen')`. Crystal and coins are in `body` behind it; `heart` is the big one for the beam.
+- Props: `key` (he hands it over), `coin` (let them fall from the slot, units (0, -15) from the feet), `heart`, `dial`. The glint is a part on the crown now and moves by itself. Cell `gemOn` = `ventOn`.
+- `royal_glow` is the two alarm lamps, amber: draw with 'lighter' in phase 2, its alpha may breathe 0.7 to 1 in 2 s. Phase 3: dark veil over back and mid.
+- A body may draw 32 pictures a frame (tests/rig.test.ts): this one draws 31 at most. Right arm and right cape are the left pictures with sx = -1; the right hand is `fistL` with sx = -1, the left hand is the open one.
+- `size` is [100, 117]: poses stay within 49 units each side, so a shove (up to 5.3 units, 0.26 s) keeps his elbow about on the screen. Falling plates (rig.ts, FALL) fly 55 to 60 units out and leave a phone screen at the side: true for every body.
+- rig.ts, pose `dizzy`: the sway of body and head starts at full strength on the first frame, a small jump of the crown after `stagger`. Growing it with `k` would cure it. Not tried.
+- Arms are written by the directions of their two bones (`arm` in royal.ts). The pauldrons (`plate3`, `plate4`) are drawn at 0.86 and tilt with the upper arm, so marble always shows between fringe and elbow; a new pose must go through `arm` to keep that.
+- The rig throws an arm back 25 degrees on a hit: leave it that much room inside the 49 units. A shove takes him to about 52 units for a quarter of a second.
