@@ -1,724 +1,554 @@
 /**
- * The painted stages behind the reward sequences: the geode chest (it drops, knocks, swings its
- * lid and throws its hoard), the daily present (the lid flies off) and the level honour (a trophy
- * under falling gold). One full-screen canvas each, made of a few large pictures cut once.
+ * The stage of everything that is handed over: a round walnut table with a brass rim in a dark felt room, one lamp from
+ * the upper left. A chest, a parcel or a rank badge stands on it, and what was in it lands beside it as objects.
+ *
+ * It is made of pictures in the page, moved by transform and opacity alone, so the browser keeps it smooth while the
+ * game loads what comes next. Lengths are in `u` (rewards.css): 1 u is 1 px on a stage of 372 px, and the table is 340 u.
+ * Every picture has a stand-in, because packs may be late or missing.
  */
-import { puffSprite, shaftSprite } from '../render/fxSprites';
-import { sprite } from '../render/sprites';
-import { clamp01, easeOut, easeOutBack, sparkle } from './art';
+import { hasSprite, spriteUrl } from '../render/sprites';
+import { formatNum } from '../shared/theme';
+import { BOOST_MULT, rewardCoins } from '../game/balance';
+import type { Reward, RewardKind } from '../shared/types';
+import { spriteImg } from './art';
+import { animate, el, reducedMotion } from './dom';
 import {
-  baked, drift, type Grand, GRAND_PAPER, GRAND_SHARDS, halo, hash, haze, impact, lay, levelStamp, type Light, lightHalo, lightNow, overhead,
-  PLATE_H, PLATE_W, plinth, shade, shards, softLayer,
-} from './prizeStage';
+  boostIcon, buddyIcon, chestIcon, cloverIcon, coinIcon, flameIcon, gemIcon, giftIcon, hammerIcon, hammersIcon, keyIcon, shardIcon, workshopIcon,
+} from './icons';
+import { worthOf } from './prizeStage';
+import { rewardTile } from './text';
 
-type Ctx = CanvasRenderingContext2D;
+const INK = '#2a130c';
 
-/** Where the thing on show stands, in the canvas's own pixels. */
-export interface Zone {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+// ====================================================================== the table
 
-const TAU = Math.PI * 2;
-/** A fan of wedges fading outwards, alternating the colours given. */
-function sunburst(key: string, colors: readonly string[], n: number, fill = 0.5): HTMLCanvasElement {
-  return baked(`sun-${key}`, 384, 384, (c) => {
-    for (let i = 0; i < n; i++) {
-      const col = colors[i % colors.length]!;
-      const g = c.createRadialGradient(192, 192, 8, 192, 192, 190);
-      g.addColorStop(0, `rgba(${col},0.9)`);
-      g.addColorStop(0.45, `rgba(${col},0.5)`);
-      g.addColorStop(1, `rgba(${col},0)`);
-      c.fillStyle = g;
-      const a = (i / n) * TAU;
-      const half = (Math.PI / n) * fill;
-      c.beginPath();
-      c.moveTo(192, 192);
-      c.arc(192, 192, 190, a - half, a + half);
-      c.closePath();
-      c.fill();
-    }
-  });
-}
-
-const wedge = (hex: string): string => {
-  const n = parseInt(hex.slice(1, 7), 16);
-  return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
+/** The table as a drawing: the round top, its brass rim, the walnut side and the foot. */
+const drawnTable = (): string => {
+  const wood = spriteUrl('kit/wood');
+  return `<svg viewBox="0 0 680 420" aria-hidden="true"><defs>
+    <linearGradient id="rs-side" x1="0" x2="1"><stop offset="0" stop-color="#3a1b0c"/><stop offset=".26" stop-color="#a5622f"/><stop offset=".5" stop-color="#7a431d"/><stop offset="1" stop-color="#2c1309"/></linearGradient>
+    <linearGradient id="rs-rim" x1="0" x2="1"><stop offset="0" stop-color="#7a4308"/><stop offset=".25" stop-color="#fff0b4"/><stop offset=".42" stop-color="#ffc53f"/><stop offset=".72" stop-color="#b06a12"/><stop offset="1" stop-color="#5f3306"/></linearGradient>
+    <radialGradient id="rs-top" cx=".36" cy=".3" r=".85"><stop offset="0" stop-color="#ffd9a0" stop-opacity=".62"/><stop offset=".42" stop-color="#c07a3a" stop-opacity=".12"/><stop offset="1" stop-color="#220d05" stop-opacity=".78"/></radialGradient>
+    <pattern id="rs-wood" width="384" height="96" patternUnits="userSpaceOnUse"><rect width="384" height="96" fill="#8a4c22"/>${wood ? `<image href="${wood}" width="384" height="96" preserveAspectRatio="none"/>` : ''}</pattern></defs>
+    <path d="M214 230h252l-26 118c44 10 70 24 70 40 0 42-340 42-340 0 0-16 26-30 70-40z" fill="url(#rs-side)" stroke="${INK}" stroke-width="4"/>
+    <path d="M168 386c10 38 334 38 344 0" fill="none" stroke="url(#rs-rim)" stroke-width="9"/>
+    <path d="M6 138v62c0 176 668 176 668 0v-62z" fill="url(#rs-side)" stroke="${INK}" stroke-width="4"/>
+    <path d="M10 186c0 176 660 176 660 0" fill="none" stroke="url(#rs-rim)" stroke-width="10"/>
+    <ellipse cx="340" cy="138" rx="336" ry="134" fill="url(#rs-rim)" stroke="${INK}" stroke-width="4"/>
+    <ellipse cx="340" cy="138" rx="312" ry="122" fill="url(#rs-wood)" stroke="#4a2409" stroke-width="3"/>
+    <ellipse cx="340" cy="138" rx="312" ry="122" fill="url(#rs-top)"/>
+    <ellipse cx="340" cy="138" rx="262" ry="100" fill="none" stroke="#ffd98a" stroke-opacity=".5" stroke-width="3"/></svg>`;
 };
-const PRISM = ['255,61,154', '255,176,32', '255,240,122', '25,240,180', '31,220,255', '180,77,255'];
-const SHARD_HUES = ['#FF5CA8', '#FFC23D', '#2FE6C8', '#5CB8FF', '#B78CFF'];
-/** The wheel of light in the colour of the prize; the rarest prizes get every colour. */
-const toneWheel = (hue: string, grand: Grand): HTMLCanvasElement =>
-  grand >= 3 ? sunburst('prism', PRISM, 18, 0.52) : sunburst(`tone-${hue}`, [wedge(hue), '255,246,216'], 16, 0.46);
 
-function spin(ctx: Ctx, img: CanvasImageSource, x: number, y: number, size: number, angle: number): void {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-  ctx.drawImage(img, -size / 2, -size / 2, size, size);
-  ctx.restore();
+export interface RewardStage {
+  el: HTMLElement;
+  /** The thing itself: a chest, a parcel, a badge. It stands on the middle of the table. */
+  show: HTMLElement;
+  /** Where the prizes land. */
+  prizes: HTMLElement;
+  /** Light stands up out of the thing. */
+  light(): void;
+  /** The thing goes to the back of the table, so the prizes have the front. */
+  makeRoom(): void;
 }
 
-/** A shaft of light standing on (x, y) and leaning by `angle`. */
-function shaft(ctx: Ctx, color: string, x: number, y: number, angle: number, long: number, wide: number, a: number): void {
-  if (a <= 0.01 || long < 2) return;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-  ctx.globalAlpha *= Math.min(1, a);
-  ctx.drawImage(shaftSprite(color), -wide / 2, -long, wide, long);
-  ctx.restore();
-}
-
-/** Dust thrown along the floor by a landing `t` seconds ago. */
-function dust(ctx: Ctx, x: number, floor: number, size: number, t: number, force: number): void {
-  if (t < 0 || t > 0.5) return;
-  const k = t / 0.5;
-  const puff = puffSprite('#E9D3A6');
-  const was = ctx.globalAlpha;
-  ctx.globalAlpha = was * (1 - k) * 0.85 * Math.min(1, force);
-  for (let i = 0; i < 8; i++) {
-    const side = i % 2 ? 1 : -1;
-    const reach = size * (0.3 + (0.18 + hash(i) * 0.2) * easeOut(k) * force);
-    const s = size * (0.14 + hash(i + 3) * 0.1) * (0.6 + k) * force;
-    ctx.drawImage(puff, x + side * reach - s / 2, floor - s * 0.6 - (i >> 1) * 0.02 * size * k, s, s * 0.75);
+export function rewardStage(kind: 'chest' | 'gift' | 'honour'): RewardStage {
+  const node = el('div', `rs is-${kind}`);
+  const room = el('div', 'rs-box');
+  const table = el('span', 'rs-table');
+  table.append(spriteImg('chest/stage_table', 'rs-table-art', drawnTable()));
+  const show = el('div', 'rs-show');
+  const back = el('div', 'rs-back');
+  const cone = el('i', 'rs-cone');
+  if (hasSprite('chest/light_cone')) {
+    cone.classList.add('is-art');
+    cone.append(spriteImg('chest/light_cone', 'rs-cone-art'));
   }
-  ctx.globalAlpha = was;
-}
-
-/** A ring of light racing out across the floor. */
-function floorRing(ctx: Ctx, x: number, floor: number, size: number, t: number): void {
-  if (t < 0 || t > 0.55) return;
-  const k = t / 0.55;
-  const r = size * (0.3 + 0.9 * easeOut(k));
-  ctx.save();
-  ctx.globalAlpha *= 1 - k;
-  ctx.beginPath();
-  ctx.ellipse(x, floor, r, r * 0.22, 0, 0, TAU);
-  ctx.strokeStyle = '#FFC23D';
-  ctx.lineWidth = size * 0.06 * (1 - k) + 2;
-  ctx.stroke();
-  ctx.strokeStyle = '#FFF6D0';
-  ctx.lineWidth = size * 0.02 * (1 - k) + 1;
-  ctx.stroke();
-  ctx.restore();
-}
-
-/** The coin and gem cut small once: sixty of them a frame are drawn from these. */
-function small(name: string): HTMLCanvasElement | null {
-  const img = sprite(name);
-  return img ? baked(`small-${name}`, 64, 64, (c) => c.drawImage(img, 0, 0, 64, 64)) : null;
-}
-
-/** One thrown coin or gem: up, down, one dying bounce on the floor, then at rest. */
-function thrown(
-  ctx: Ctx, i: number, t: number, x: number, y: number, floor: number, unit: number, spread: number,
-  /** Where it may come to rest: this far to either side of `mid`, `deep` below the floor at most. */
-  bed?: { mid: number; reach: number; deep: number },
-): void {
-  if (t <= 0) return;
-  const gravity = unit * 4.2;
-  let vx = (hash(i * 3.1) - 0.5) * spread;
-  const vy = unit * (1.5 + hash(i * 7.7) * 1.5);
-  const rest = bed ? floor + (hash(i * 5.3) * 1.45 - 0.45) * bed.deep : floor + (hash(i * 5.3) - 0.35) * unit * 0.16;
-  const hit = (vy + Math.sqrt(vy * vy + 2 * gravity * Math.max(0, rest - y))) / gravity;
-  if (bed) {
-    // it may fly wide, but it comes down on the stand: far throws are drawn in, the farther the more
-    const glide = hit + (0.6 * vy * 0.22) / gravity;
-    const d = (x + vx * glide - bed.mid) / bed.reach;
-    vx = (bed.mid + (bed.reach * d) / Math.cbrt(1 + Math.abs(d) ** 3) - x) / glide;
-  }
-  let px = x + vx * Math.min(t, hit);
-  let py = y - vy * t + (gravity / 2) * t * t;
-  let moving = t;
-  if (t >= hit) {
-    const again = vy * 0.22;
-    const s = t - hit;
-    const air = (2 * again) / gravity;
-    px += vx * 0.3 * Math.min(s, air);
-    py = s < air ? rest - again * s + (gravity / 2) * s * s : rest;
-    moving = hit + Math.min(s, air);
-  }
-  const gem = i % 4 === 0;
-  const img = small(gem ? 'icon/gem' : 'icon/coin');
-  const size = unit * (gem ? 0.12 : 0.096) * (0.75 + hash(i * 2.3) * 0.55);
-  const flip = t >= hit ? 1 : 0.25 + 0.75 * Math.abs(Math.cos(moving * 11 + i));
-  if (img) ctx.drawImage(img, px - (size * flip) / 2, py - size / 2, size * flip, size);
-  if (i % 9 === 0) sparkle(ctx, px, py - size * 0.3, size * 0.5 * Math.abs(Math.sin(t * 6 + i)), '#FFFFFF');
-}
-
-// ---------- the geode chest ----------
-
-/** Seconds: it falls, lands, knocks three times, holds its lid ajar and then gives. */
-export const CHEST_DROP = 0.34;
-export const CHEST_KNOCKS = [0.66, 0.96, 1.2] as const;
-export const CHEST_AJAR = 1.4;
-export const CHEST_OPEN = 2.0;
-
-export interface ChestShot {
-  /** Seconds since the sequence began. */
-  age: number;
-  /** Seconds since the lid went, or -1. */
-  since: number;
-  calm: boolean;
-  grand: Grand;
-  light: Light;
-}
-
-// where the footing sits inside the chest sprites
-const FOOT = 0.94;
-const MIDDLE = 0.504;
-/** The lid of the open chest leans out to the left: lid and body together have their middle here. */
-const MIDDLE_OPEN = 0.484;
-/** The open chest: its reach to the left of that middle, and its height over the floor. */
-const OPEN_HALF = 0.46;
-const OPEN_HIGH = 0.925;
-/** The hoard rests this far down the stand, coins and all. */
-const PILE = 0.075;
-const PILE_FOOT = 0.155;
-/** Clear air at the edges of the picture. */
-const AIR = 12;
-
-export function paintChestScene(ctx: Ctx, w: number, h: number, zone: Zone, shot: ChestShot): void {
-  const { age, since, calm, grand, light } = shot;
-  const open = since >= 0;
-  // as large as the open chest can stand in its room, hoard and all, so nothing has to shrink when the lid goes
-  const size = Math.max(90, Math.min((zone.w / 2 - AIR) / OPEN_HALF, (zone.w * 0.88) / 0.872, (zone.h - 8) / (OPEN_HIGH + PILE_FOOT), 470));
-  const cx = zone.x + zone.w / 2;
-  // centred in its room, footing near the bottom of it
-  const floor = Math.min(zone.y + zone.h / 2 + size * 0.43, zone.y + zone.h - 8 - size * PILE_FOOT);
-  const mouth = floor - size * 0.5;
-  const charge = open ? 1 : clamp01(age / CHEST_OPEN);
-
-  // the camera creeps in while it strains, kicks as it opens, then draws back
-  let zoom = 1;
-  let jx = 0;
-  let jy = 0;
-  if (!calm) {
-    zoom = open ? 1 + (0.2 + grand * 0.035) * Math.exp(-since * 5) - 0.02 : 1 + 0.16 * charge ** 2;
-    const jolt = (t: number, force: number): void => {
-      if (t < 0 || t > 0.35) return;
-      const k = force * Math.exp(-t * 12) * size;
-      jx += Math.sin(t * 90) * k * 0.5;
-      jy += Math.cos(t * 70) * k;
-    };
-    jolt(age - CHEST_DROP, 0.05);
-    CHEST_KNOCKS.forEach((at, i) => jolt(age - at, 0.014 + i * 0.008));
-    if (open) jolt(since, 0.06 + grand * 0.018);
-  }
-  const camera = (c: Ctx): void => {
-    c.translate(cx + jx, mouth + jy);
-    c.scale(zoom, zoom);
-    c.translate(-cx, -mouth);
+  back.append(el('i', 'rs-shadow'), show, cone);
+  const prizes = el('div', 'rs-prizes');
+  room.append(table, back, prizes);
+  node.append(el('i', 'rs-lamp'), room);
+  return {
+    el: node,
+    show,
+    prizes,
+    light: () => node.classList.add('is-lit'),
+    makeRoom: () => node.classList.add('is-giving'),
   };
-
-  // the vault: night, a lamp from above, and once open a wheel of gold
-  const back = softLayer(w, h);
-  back.fillStyle = '#0A1C20';
-  back.fillRect(0, 0, w, h);
-  halo(back, '#1F7F78', cx, mouth, w * 0.95, h * 0.5, 0.65);
-  halo(back, '#FFB52E', cx, mouth, size * (0.75 + 0.35 * charge), size * (0.7 + 0.3 * charge), 0.18 + 0.55 * charge);
-  if (open) {
-    const rise = easeOut(since / 0.35);
-    back.save();
-    back.globalCompositeOperation = 'lighter';
-    // (the gold gives way as the light takes the colour of the prizes)
-    back.globalAlpha = 0.6 - 0.38 * clamp01((since - 0.5) / 0.7);
-    spin(back, sunburst('gold', ['255,196,60', '255,232,150'], 18), cx, mouth, Math.hypot(w, h) * 1.25 * rise,
-      calm ? 0 : since * 0.35);
-    back.restore();
-  }
-  if (open) {
-    // the light goes over to the colour of the prize that has just landed
-    const k = lightNow(light, age) * clamp01((since - 0.3) / 0.4);
-    back.save();
-    back.globalCompositeOperation = 'lighter';
-    back.globalAlpha = 0.42 * k;
-    const far = Math.hypot(w, h) * (1 + grand * 0.12);
-    spin(back, toneWheel(light.to, grand), cx, mouth, far, calm ? 0 : -since * 0.26);
-    back.restore();
-    lightHalo(back, light, age, cx, mouth, size * 1.25, size * 1.05, 0.55);
-  }
-  overhead(back, cx, floor, size * 0.6, light, age, open ? 0.34 : 0.95, calm);
-  haze(back, cx, floor + size * 0.2, size * 0.6, '#7FD8CC', age, 0.2, calm);
-
-  // light forcing its way out behind the lid
-  if (!calm) {
-    back.save();
-    camera(back);
-    back.globalCompositeOperation = 'lighter';
-    if (!open && age > CHEST_KNOCKS[0]) {
-      const k = clamp01((age - CHEST_KNOCKS[0]) / (CHEST_OPEN - CHEST_KNOCKS[0]));
-      const n = 3 + Math.floor(k * 8);
-      for (let i = 0; i < n; i++) {
-        const a = (((i * 0.618) % 1) - 0.5) * 3.1 + Math.sin(age * 7 + i * 4) * 0.08;
-        const long = size * (0.3 + 0.55 * k) * (0.65 + 0.35 * Math.abs(Math.sin(age * 11 + i * 2.1)));
-        shaft(back, '#FFC53C', cx, floor - size * 0.34, a, long, long * 0.2, 0.25 + 0.65 * k);
-      }
-    }
-    if (open) {
-      // the column that stands out of the open chest
-      const k = easeOutBack(clamp01(since / 0.28));
-      const fade = 1 - 0.55 * clamp01((since - 0.5) / 0.9);
-      shaft(back, '#FFD24A', cx, mouth + size * 0.1, 0, h * 0.95 * k, size * (1.05 - 0.45 * clamp01(since / 0.8)), 0.95 * fade);
-      for (let i = 0; i < 6; i++) {
-        const a = (i - 2.5) * 0.34 + Math.sin(since * 1.7 + i) * 0.06;
-        shaft(back, i % 2 ? '#FF9FD8' : '#8CF5E0', cx, mouth, a, size * (0.95 + hash(i) * 0.4) * k, size * 0.2, 0.55 * fade);
-      }
-    }
-    back.restore();
-  }
-  lay(ctx, w, h);
-
-  ctx.save();
-  camera(ctx);
-  plinth(ctx, light.from, cx, floor - size * 0.015, size * 0.47);
-  floorRing(ctx, cx, floor, size, calm ? -1 : age - CHEST_DROP);
-
-  // the chest itself: a drop, three knocks, ajar, then the lid swinging through its frames
-  let frame = 'closed';
-  let lift = 0;
-  let sx = 1;
-  let sy = 1;
-  let tilt = 0;
-  if (open) {
-    frame = calm ? 'open' : since < 0.05 ? 'swing' : since < 0.1 ? 'high' : since < 0.26 ? 'over' : 'open';
-    if (!calm) {
-      lift = -Math.sin(clamp01(since / 0.36) * Math.PI) * 0.1;
-      const s = Math.exp(-since * 7) * Math.cos(since * 24) * 0.2;
-      sx = 1 - s;
-      sy = 1 + s;
-    }
-  } else if (!calm) {
-    const settle = (t: number, force: number): number => (t < 0 || t > 0.3 ? 0 : force * Math.exp(-11 * t) * Math.cos(24 * t));
-    let squash = settle(age - CHEST_DROP, 0.24);
-    if (age < CHEST_DROP) {
-      const k = age / CHEST_DROP;
-      lift = -(1 - k * k) * 1.25;
-      sx = 0.9;
-      sy = 1.14;
-    }
-    CHEST_KNOCKS.forEach((at, i) => {
-      const p = (age - at) / 0.24;
-      if (p > 0 && p < 1) {
-        frame = p < 0.7 ? 'peek' : 'closed';
-        lift -= Math.sin(p * Math.PI) * (0.04 + i * 0.03);
-        tilt += Math.sin(p * TAU) * (0.05 + i * 0.03) * (i % 2 ? -1 : 1);
-      }
-      squash += settle(age - at - 0.24, 0.08 + i * 0.04);
-    });
-    if (age >= CHEST_AJAR) {
-      frame = 'ajar';
-      // a last breath in before it goes
-      squash += 0.16 * clamp01((age - (CHEST_OPEN - 0.22)) / 0.22);
-    }
-    sx *= 1 + squash;
-    sy *= 1 - squash;
-  } else if (age >= CHEST_AJAR) frame = 'ajar';
-
-  const jitter = !open && !calm && age > CHEST_DROP ? charge ** 3 : 0;
-  ctx.save();
-  ctx.translate(cx + Math.sin(age * 73) * jitter * size * 0.018, floor + lift * size);
-  ctx.rotate(tilt);
-  ctx.scale(sx, sy);
-  const img = sprite(`chest/${frame}`) ?? sprite(open ? 'chest/open' : 'chest/closed');
-  if (img) ctx.drawImage(img, -size * (open ? MIDDLE + (MIDDLE_OPEN - MIDDLE) * easeOut(since / 0.26) : MIDDLE), -size * FOOT, size, size);
-  ctx.restore();
-
-  if (!calm) {
-    dust(ctx, cx, floor, size, age - CHEST_DROP, 1.3);
-    CHEST_KNOCKS.forEach((at, i) => dust(ctx, cx, floor, size, age - at - 0.24, 0.55 + i * 0.2));
-    if (open) {
-      floorRing(ctx, cx, floor, size, since);
-      floorRing(ctx, cx, floor, size, since - 0.16);
-      // the hoard: two throws of coin and gem that pile up round the stand
-      const spread = Math.min(w * 1.1, size * 2.6, zone.w * 1.3);
-      const bed = { mid: cx, reach: Math.min(size * 0.5, w / 2 - 8 - size * 0.08), deep: size * PILE };
-      const hoard = 34 + grand * 13;
-      for (let i = 0; i < hoard; i++) {
-        const wave = i < hoard * 0.6 ? 0.04 : 0.3;
-        thrown(ctx, i, since - wave - (i % 8) * 0.018, cx + (hash(i) - 0.5) * size * 0.3, mouth, floor, size, spread, bed);
-      }
-    }
-  }
-  if (!open) {
-    // the seam and the lock blaze
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    halo(ctx, '#FFF1A8', cx, floor - size * 0.34, size * (0.2 + 0.32 * charge), size * 0.07, charge * charge);
-    halo(ctx, '#FFD24A', cx - size * 0.06, floor - size * 0.24, size * 0.14, size * 0.14, charge ** 3);
-    ctx.restore();
-  }
-  if (open && !calm) {
-    impact(ctx, cx, mouth, size * (0.7 + grand * 0.16), since);
-    shards(ctx, cx, mouth, since - 0.02, GRAND_SHARDS[grand], size * 0.62, SHARD_HUES);
-  }
-  for (let i = 0; i < 12; i++) {
-    const p = ((calm ? 0.3 : age * 0.55) + i * 0.173) % 1;
-    const a = i * 2.39;
-    sparkle(ctx, cx + Math.cos(a) * size * 0.56, mouth + Math.sin(a) * size * 0.42,
-      Math.sin(p * Math.PI) * size * (open ? 0.04 : 0.022), '#FFF8DC');
-  }
-  ctx.restore();
-  if (calm) return;
-  if (open) confetti(ctx, cx, mouth, since - 0.05, GRAND_PAPER[grand], Math.max(w, h) * (0.3 + grand * 0.05), -Math.PI / 2, 2.9);
-  drift(ctx, w, floor, cx, size * 0.6, open ? light.to : '#FFD24A', age, 18 + grand * 5);
 }
 
-// ---------- the daily present ----------
+// ====================================================================== the chest
 
-export interface GiftShot {
-  age: number;
-  /** Seconds since it was claimed, or -1. */
-  since: number;
-  /** Whether there is something to claim: a present already taken stands open and still. */
-  ready: boolean;
-  calm: boolean;
-  grand: Grand;
-  light: Light;
+export type ChestGrade = 'walnut' | 'silver' | 'gold';
+/**
+ * The look of a chest says what is in it, so it can be learned: gold holds a key, silver a boost or more gems than usual.
+ * Before it is opened only the key is known; the bands of the others turn as the last padlock breaks.
+ */
+export const chestGrade = (key: boolean): ChestGrade => (key ? 'gold' : 'walnut');
+export const gradeOf = (got: readonly Reward[]): ChestGrade =>
+  got.some((r) => r.kind === 'keys') ? 'gold' : got.some((r) => r.kind === 'boost') || got.filter((r) => r.kind === 'gems').length > 1 ? 'silver' : 'walnut';
+
+/**
+ * A chest is layers that lie exactly on each other (docs/v8/notes/chest-gifts.md), drawn in this order. Shut it is body
+ * and lid; the lid goes over `half` to `open`, and the hoard shows as soon as it has left.
+ */
+const LAYERS = ['open', 'body', 'hoard', 'half', 'lid'] as const;
+type Layer = (typeof LAYERS)[number];
+const SHUT: readonly Layer[] = ['body', 'lid'];
+const HALF: readonly Layer[] = ['body', 'hoard', 'half'];
+const WIDE: readonly Layer[] = ['open', 'body', 'hoard'];
+const layerName = (grade: ChestGrade, layer: Layer): string => (layer === 'hoard' ? 'chest/hoard' : `chest/${grade}_${layer}`);
+
+/** A chest of this grade as a small still, shut or half open, for a dish or a card. */
+export function chestPicture(grade: ChestGrade, ready: boolean): HTMLElement {
+  const node = el('span', 'rs-still');
+  const parts = (ready ? HALF : SHUT).map((l) => layerName(grade, l));
+  // the walnut one is in the page from the first frame on
+  if (grade === 'walnut' || !parts.every(hasSprite)) node.append(spriteImg(ready ? 'chest/ajar' : 'chest/closed', 'rs-still-whole', chestIcon()));
+  else for (const name of parts) node.append(spriteImg(name, 'rs-still-part'));
+  return node;
 }
 
-/** The lid stays on for this long after the claim while the box winds itself up. */
-export const GIFT_WIND = 0.34;
+/** The staples the padlocks hang on, and the keyhole, as parts of the picture. */
+const LOCKS = [[0.4104, 0.6834], [0.5572, 0.6637], [0.7039, 0.644]] as const;
+const KEYHOLE = [0.5553, 0.8034] as const;
+/** The same on `chest/closed`, which stands in until the layers have arrived. Its padlocks are painted on. */
+const KEYHOLE_OLD = [0.563, 0.826] as const;
 
-const BALLOONS = ['#FF5C7A', '#FFC52E', '#2FE6C8', '#5CB8FF', '#FF8A3D'] as const;
+/** A brass padlock. Its sprung picture takes over when it breaks. */
+const padlock = (): HTMLElement => {
+  const lock = el('span', 'rs-lock');
+  lock.append(spriteImg('chest/lock', 'rs-lock-art'), spriteImg('chest/lockopen', 'rs-lock-art is-sprung'));
+  return lock;
+};
 
-function balloon(c: string): HTMLCanvasElement {
-  return baked(`balloon-${c}`, 80, 150, (g) => {
-    g.strokeStyle = 'rgba(255,244,220,0.8)';
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(40, 92);
-    g.bezierCurveTo(56, 108, 24, 124, 40, 148);
-    g.stroke();
-    const fill = g.createRadialGradient(28, 28, 4, 40, 46, 46);
-    fill.addColorStop(0, '#FFFFFF');
-    fill.addColorStop(0.28, c);
-    fill.addColorStop(1, c);
-    g.fillStyle = fill;
-    g.beginPath();
-    g.ellipse(40, 46, 33, 41, 0, 0, TAU);
-    g.fill();
-    g.fillStyle = 'rgba(60,10,0,0.25)';
-    g.beginPath();
-    g.ellipse(46, 54, 26, 32, 0, 0, TAU);
-    g.fill();
-    g.fillStyle = 'rgba(255,255,255,0.75)';
-    g.beginPath();
-    g.ellipse(27, 29, 7, 12, 0.6, 0, TAU);
-    g.fill();
-    g.fillStyle = c;
-    g.beginPath();
-    g.moveTo(40, 85);
-    g.lineTo(33, 95);
-    g.lineTo(47, 95);
-    g.closePath();
-    g.fill();
+export interface ChestActor {
+  el: HTMLElement;
+  /** It lands on the table. */
+  drop(ms?: number): void;
+  /** The next padlock springs, swings and falls. False when none is left. */
+  breakLock(ms?: number): boolean;
+  /** Its bands turn to another metal: what is inside is known now. */
+  turn(grade: ChestGrade): void;
+  /** The lid flies up. */
+  open(ms?: number): void;
+  /** Nothing to open yet: it only rattles. */
+  rattle(): void;
+}
+
+const JOLT: Keyframe[] = [
+  { transform: 'none' }, { transform: 'translate(-3px, 1px) rotate(-1.4deg)' }, { transform: 'translate(3px, 0) rotate(1.2deg)' },
+  { transform: 'translate(-1px, 0) rotate(-0.5deg)' }, { transform: 'none' },
+];
+
+function frame(name: string, layer: Layer | '' = ''): HTMLElement {
+  const f = el('span', `rs-frame${layer ? ` is-${layer}` : ''}`);
+  const img = spriteImg(name, 'rs-frame-art');
+  f.append(img);
+  // decoded before the lid goes, or it would be missing for a moment the first time
+  if (img instanceof HTMLImageElement && typeof img.decode === 'function') void img.decode().catch(() => undefined);
+  return f;
+}
+
+/** `key`: light falls through the keyhole, because this one holds a key. */
+export function chestActor(o: { grade: ChestGrade; key: boolean }): ChestActor {
+  const node = el('div', 'rs-chest');
+  node.dataset.grade = o.grade;
+  // its layers may still be on their way: then the two pictures that came with the page do
+  const whole = !LAYERS.every((l) => spriteUrl(layerName(o.grade, l))) || !spriteUrl('chest/lock');
+  node.classList.toggle('is-whole', whole);
+  const layers = (grade: ChestGrade): Array<{ on: Array<readonly Layer[]>; el: HTMLElement }> =>
+    LAYERS.map((l) => ({ on: [SHUT, HALF, WIDE].filter((state) => state.includes(l)), el: frame(layerName(grade, l), l) }));
+  let frames = whole
+    ? (['closed', 'ajar'] as const).map((n) => ({ on: (n === 'closed' ? [SHUT] : [HALF, WIDE]) as Array<readonly Layer[]>, el: frame(`chest/${n}`) }))
+    : layers(o.grade);
+  node.append(...frames.map((f) => f.el));
+  const show = (state: readonly Layer[]): void => frames.forEach((f) => f.el.classList.toggle('is-on', f.on.includes(state)));
+  show(SHUT);
+  const locks = (whole ? [] : LOCKS).map(([x, y]) => {
+    const lock = padlock();
+    lock.style.left = `${x * 100}%`;
+    lock.style.top = `${y * 100}%`;
+    node.append(lock);
+    return lock;
   });
-}
-
-const PAPERS = ['#FF4F9E', '#FFC52E', '#FFF27A', '#19F0B4', '#1FDCFF', '#FFF4DC'];
-
-/** Paper shot out of a point, then drifting down. */
-function confetti(ctx: Ctx, x: number, y: number, t: number, n: number, reach: number, angle: number, fan: number): void {
-  if (t <= 0 || t > 2.2) return;
-  const was = ctx.fillStyle;
-  for (let i = 0; i < n; i++) {
-    const a = angle + (hash(i * 4.7) - 0.5) * fan;
-    const v = reach * (0.5 + hash(i * 9.1));
-    const drag = (1 - Math.exp(-3 * t)) / 3;
-    const px = x + Math.cos(a) * v * drag * 3 + Math.sin(t * 7 + i) * 4;
-    const py = y + Math.sin(a) * v * drag * 3 + t * t * reach * 0.28;
-    const s = 5 + hash(i * 2.2) * 6;
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(t * (hash(i * 6) - 0.5) * 14);
-    ctx.fillStyle = PAPERS[i % PAPERS.length]!;
-    ctx.fillRect(-s / 2, -s * 0.3, s, s * 0.6 * Math.abs(Math.cos(t * 8 + i)) + 1.5);
-    ctx.restore();
+  if (o.key) {
+    const [x, y] = whole ? KEYHOLE_OLD : KEYHOLE;
+    const glow = el('span', 'rs-keyhole');
+    glow.append(spriteImg('chest/keylight', 'rs-keylight', '<i></i>'));
+    glow.style.left = `${x * 100}%`;
+    glow.style.top = `${y * 100}%`;
+    node.append(glow);
   }
-  ctx.fillStyle = was;
-}
-
-export function paintGiftScene(ctx: Ctx, w: number, h: number, zone: Zone, shot: GiftShot): void {
-  const { age, since, ready, calm, grand, light } = shot;
-  const size = Math.max(80, Math.min(zone.w * 0.92, zone.h * 1.16, 420));
-  const cx = zone.x + zone.w / 2;
-  const floor = zone.y + zone.h / 2 + size * 0.4;
-  const middle = floor - size * 0.32;
-  const burst = since - GIFT_WIND;
-  const open = since >= 0 && burst >= 0;
-
-  // a festival: candy stripes turning behind, balloons drifting up
-  const back = softLayer(w, h);
-  back.fillStyle = '#7A1C25';
-  back.fillRect(0, 0, w, h);
-  back.save();
-  back.globalAlpha = 0.55;
-  spin(back, sunburst('candy', ['255,120,70', '255,184,60'], 20, 0.62), cx, middle, Math.hypot(w, h) * 2,
-    calm ? 0 : age * 0.12 + (open ? easeOut(burst / 0.8) * 1.2 : 0));
-  back.restore();
-  halo(back, '#FFE3A8', cx, middle, size * 0.95, size * 0.85, open ? 0.95 : 0.6);
-  overhead(back, cx, floor, size * 0.62, light, age, open ? 1 : 0.85, calm);
-  if (open) lightHalo(back, light, age, cx, middle, size * 1.2, size, 0.55);
-  if (open && !calm) {
-    back.save();
-    back.globalCompositeOperation = 'lighter';
-    const k = easeOutBack(clamp01(burst / 0.3));
-    const fade = 1 - 0.6 * clamp01((burst - 0.4) / 0.8);
-    shaft(back, '#FFD24A', cx, floor - size * 0.34, 0, size * 1.6 * k, size * 0.8, fade);
-    for (let i = 0; i < 4; i++) {
-      shaft(back, i % 2 ? '#FF9FD8' : '#8CF5E0', cx, floor - size * 0.34, (i - 1.5) * 0.55, size * 1.05 * k, size * 0.22, 0.7 * fade);
-    }
-    back.restore();
-  }
-  lay(ctx, w, h);
-  for (let i = 0; i < 7; i++) {
-    const p = ((calm ? 0.45 : age * (0.035 + hash(i) * 0.03)) + hash(i * 3)) % 1;
-    const bw = Math.min(w, h) * (0.09 + hash(i * 5) * 0.05);
-    const side = i % 2 ? 1 : -1;
-    const bx = cx + side * (w * (0.3 + hash(i * 7) * 0.2)) + (calm ? 0 : Math.sin(age + i) * 6);
-    ctx.drawImage(balloon(BALLOONS[i % BALLOONS.length]!), bx - bw / 2, h * (1.05 - p * 1.25), bw, bw * 1.875);
-  }
-
-  plinth(ctx, '#FF8A3D', cx, floor - size * 0.02, size * 0.42);
-
-  const box = sprite('gift/box');
-  const lid = sprite('gift/lid');
-  const foot = 0.975;
-  let lift = 0;
-  let sx = 1;
-  let sy = 1;
-  let tilt = 0;
-  let lidUp = 0;
-  if (!calm) {
-    if (since >= 0 && !open) {
-      // winding up: squashes down, shaking harder
-      const k = since / GIFT_WIND;
-      sx = 1 + 0.18 * k;
-      sy = 1 - 0.2 * k;
-      tilt = Math.sin(since * 80) * 0.05 * k;
-    } else if (open) {
-      const s = Math.exp(-burst * 8) * Math.cos(burst * 22) * 0.24;
-      sx = 1 - s;
-      sy = 1 + s;
-      lift = -Math.sin(clamp01(burst / 0.3) * Math.PI) * 0.09;
-    } else if (ready) {
-      // hopping for attention: two hops, a rest, then a rattle
-      const beat = age % 2.6;
-      const hop = beat < 0.9 ? Math.abs(Math.sin((beat / 0.9) * TAU)) : 0;
-      lift = -hop * 0.1;
-      sx = 1 + (hop ? -0.03 : 0.015);
-      sy = 1 - (hop ? -0.04 : 0.02);
-      if (beat > 1.5 && beat < 2.05) {
-        tilt = Math.sin(age * 42) * 0.055;
-        lidUp = Math.abs(Math.sin(age * 21)) * 0.035;
+  let broken = 0;
+  return {
+    el: node,
+    drop(ms = 260) {
+      animate(node, [
+        { transform: 'translateY(-70%) scale(0.94, 1.05)', opacity: 0, easing: 'cubic-bezier(.5,0,.9,.6)' },
+        { transform: 'translateY(-22%) scale(0.96, 1.04)', opacity: 1, offset: 0.4, easing: 'cubic-bezier(.5,0,.9,.6)' },
+        { transform: 'scale(1.05, 0.93)', offset: 0.7 },
+        { transform: 'translateY(-4px) scale(0.99, 1.02)', offset: 0.86 },
+        { transform: 'none' },
+      ], { duration: ms * 1.4 });
+      dust(node);
+    },
+    breakLock(ms = 560) {
+      if (broken > 2) return false;
+      animate(node, JOLT, { duration: 200 });
+      const lock = locks[broken];
+      if (!lock) {
+        broken++;
+        return true;
       }
-    }
-  }
-  // (a present already taken stands with its lid beside it)
-  const taken = !ready && since < 0;
-  ctx.save();
-  ctx.translate(cx, floor + lift * size);
-  ctx.rotate(tilt);
-  ctx.scale(sx, sy);
-  if (box) ctx.drawImage(box, -size / 2, -size * foot, size, size);
-  if (lid && !taken && (!open || calm) && !(calm && since >= 0)) {
-    ctx.drawImage(lid, -size / 2, -size * foot - lidUp * size, size, size);
-  }
-  ctx.restore();
-  if (lid && open && !calm && burst < 1.1) {
-    // the lid sails off over the top, turning
-    ctx.save();
-    ctx.translate(cx + burst * size * 0.75, floor - size * 0.52 - burst * size * 2.1 + burst * burst * size * 1.5);
-    ctx.rotate(burst * 7);
-    ctx.globalAlpha = 1 - clamp01((burst - 0.75) / 0.35);
-    ctx.drawImage(lid, -size / 2, -size * 0.46, size, size);
-    ctx.restore();
-  }
-  if (lid && taken) {
-    ctx.save();
-    ctx.translate(cx + size * 0.34, floor - size * 0.1);
-    ctx.rotate(0.5);
-    ctx.drawImage(lid, -size * 0.3, -size * 0.3, size * 0.6, size * 0.6);
-    ctx.restore();
-  }
-  if (open && !calm) {
-    floorRing(ctx, cx, floor, size, burst);
-    impact(ctx, cx, floor - size * 0.4, size * (0.75 + grand * 0.15), burst);
-    confetti(ctx, cx, floor - size * 0.45, burst, 34 + GRAND_PAPER[grand], Math.max(w, h) * 0.45, -Math.PI / 2, 2.6);
-    shards(ctx, cx, floor - size * 0.4, burst, GRAND_SHARDS[grand], size * 0.6, SHARD_HUES);
-  }
-  for (let i = 0; i < 9; i++) {
-    const p = ((calm ? 0.3 : age * 0.6) + i * 0.27) % 1;
-    const a = i * 2.39;
-    sparkle(ctx, cx + Math.cos(a) * size * 0.55, middle + Math.sin(a) * size * 0.42, Math.sin(p * Math.PI) * size * 0.035, '#FFFDF0');
-  }
-  if (!calm) drift(ctx, w, floor, cx, size * 0.6, open ? light.to : '#FFD24A', age, 16);
+      const side = broken === 0 ? -1 : broken === 2 ? 1 : 0.35;
+      broken++;
+      lock.classList.add('is-broken');
+      const fall = animate(lock, [
+        { transform: 'none', opacity: 1, easing: 'ease-out' },
+        { transform: `translateY(-10%) rotate(${side * -14}deg) scale(1.16)`, opacity: 1, offset: 0.14, easing: 'ease-in' },
+        { transform: `translate(${side * 22}%, 20%) rotate(${side * 34}deg)`, opacity: 1, offset: 0.34, easing: 'cubic-bezier(.5,0,1,.7)' },
+        { transform: `translate(${side * 60}%, 138%) rotate(${side * 96}deg)`, opacity: 1, offset: 0.62, easing: 'ease-out' },
+        { transform: `translate(${side * 84}%, 112%) rotate(${side * 118}deg)`, opacity: 1, offset: 0.76, easing: 'ease-in' },
+        { transform: `translate(${side * 100}%, 140%) rotate(${side * 126}deg)`, opacity: 1, offset: 0.88 },
+        { transform: `translate(${side * 104}%, 140%) rotate(${side * 126}deg)`, opacity: 0 },
+      ], { duration: ms, fill: 'forwards' });
+      if (!fall) lock.style.opacity = '0';
+      return true;
+    },
+    turn(grade) {
+      if (whole || grade === node.dataset.grade || !LAYERS.every((l) => spriteUrl(layerName(grade, l)))) return;
+      const old = frames;
+      frames = layers(grade);
+      old.at(-1)!.el.after(...frames.map((f) => f.el));
+      node.dataset.grade = grade;
+      show(SHUT);
+      // the new metal comes up over the old one, which leaves when it is covered
+      const gone = (): void => old.forEach((f) => f.el.remove());
+      let last: Animation | null = null;
+      for (const f of frames) if (f.on.includes(SHUT)) last = animate(f.el, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+      for (const f of old) if (f.on.includes(SHUT)) f.el.classList.add('is-on');
+      if (last) last.onfinish = gone;
+      else gone();
+    },
+    open(ms = 200) {
+      while (broken < 3) this.breakLock(200);
+      node.classList.add('is-open');
+      if (reducedMotion()) {
+        show(WIDE);
+        return;
+      }
+      // the lid jumps, is half way, and falls open against its stop
+      const move = (layer: Layer, keys: Keyframe[], duration: number): void => {
+        const f = frames.find((x) => x.el.classList.contains(`is-${layer}`));
+        if (f) animate(f.el, keys, { duration, easing: 'ease-out' });
+      };
+      const first = ms * 0.3;
+      move('lid', [{ transform: 'none' }, { transform: 'translateY(-1.5%) rotate(-4deg)' }], first);
+      window.setTimeout(() => {
+        show(HALF);
+        move('half', [{ transform: 'scaleY(0.9)' }, { transform: 'scaleY(1.05)' }], ms * 0.35);
+      }, first);
+      window.setTimeout(() => {
+        show(WIDE);
+        move('open', [{ transform: 'scaleY(0.9)' }, { transform: 'scaleY(1.05)', offset: 0.4 }, { transform: 'none' }], 240);
+      }, first + ms * 0.35);
+      animate(node, [
+        { transform: 'scale(1.05, 0.92)' }, { transform: 'translateY(-4%) scale(0.96, 1.05)', offset: 0.28 },
+        { transform: 'scale(1.03, 0.97)', offset: 0.62 }, { transform: 'none' },
+      ], { duration: 420, easing: 'ease-out' });
+    },
+    rattle() {
+      animate(node, JOLT, { duration: 260 });
+    },
+  };
 }
 
-// ---------- the level honour ----------
-
-/** When the new number comes down on the badge (seconds). */
-export const STAMP_AT = 0.56;
-
-export interface HonourShot {
-  age: number;
-  calm: boolean;
-  /** The level reached; null when several were claimed at once, and a trophy stands for them. */
-  level: number | null;
-  /** The rank badge the number is struck on. */
-  badge: string;
-  hue: string;
-  grand: Grand;
-  light: Light;
-}
-
-/** A gold wreath, cut once with all its leaves; it is unrolled by a clip that opens from the foot. */
-const wreath = (): HTMLCanvasElement => baked('wreath', 320, 320, (c) => {
+/** Two low puffs along the table where something heavy came down. */
+function dust(from: HTMLElement): void {
+  const host = from.closest('.rs-back');
+  if (!host || reducedMotion()) return;
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 10; i++) {
-      const a = Math.PI / 2 + side * (0.3 + i * 0.245);
-      for (const out of [-0.6, 0.5]) {
-        c.save();
-        c.translate(160 + Math.cos(a) * 132, 160 + Math.sin(a) * 126);
-        c.rotate(a + side * (Math.PI / 2) + out * side);
-        const g = c.createLinearGradient(0, -9, 0, 9);
-        g.addColorStop(0, out < 0 ? '#FFF6C4' : '#F2BC45');
-        g.addColorStop(1, out < 0 ? '#EFA92A' : '#8E5208');
-        c.fillStyle = g;
-        c.strokeStyle = 'rgba(58,26,2,0.75)';
-        c.lineWidth = 2;
-        c.beginPath();
-        c.ellipse(14, 0, 19 * (1 - i * 0.03), 7.5, 0, 0, TAU);
-        c.fill();
-        c.stroke();
-        c.restore();
+    const puff = el('i', 'rs-dust');
+    host.append(puff);
+    const go = animate(puff, [
+      { transform: `translate(${side * 30}%, 0) scale(0.5)`, opacity: 0 },
+      { transform: `translate(${side * 55}%, -4%) scale(0.9)`, opacity: 0.7, offset: 0.25 },
+      { transform: `translate(${side * 95}%, -14%) scale(1.25)`, opacity: 0 },
+    ], { duration: 620, delay: 170, fill: 'both', easing: 'ease-out' });
+    if (go) go.onfinish = () => puff.remove();
+    else puff.remove();
+  }
+}
+
+// ====================================================================== the seven parcels
+
+export type ParcelPart = 'closed' | 'open' | 'lid';
+
+/** One of the week's parcels, shut or open, or the lid on its own. */
+export function parcelPicture(day: number, part: ParcelPart): HTMLElement {
+  const name = `gift/${day}_${part}`;
+  const node = el('span', `rs-parcel is-${part}${day === 4 ? ' is-teal' : ''}`);
+  if (hasSprite(name)) node.append(spriteImg(name, 'rs-parcel-art', part === 'lid' ? '' : giftIcon()));
+  else {
+    // no picture of it: the icon stands for them all
+    if (part !== 'lid') node.append(el('span', 'rs-parcel-art', giftIcon()));
+  }
+  return node;
+}
+
+export interface ParcelActor {
+  el: HTMLElement;
+  drop(): void;
+  /** The string snaps and the lid flies off. Returns when it is open (ms). */
+  open(): number;
+  rattle(): void;
+}
+
+/** How each lid goes: its hinge in the picture, and its way. The tube's cap leaves along the tube, the safe's door swings. */
+const LIDS: ReadonlyArray<{ at: string; way: Keyframe[] }> = [
+  { at: '48.9% 42.3%', way: [{ transform: 'translateY(-34%) scale(1.04, 0.96)', opacity: 1 }, { transform: 'translateY(-52%) scale(1.08, 0.9)', opacity: 0 }] },
+  { at: '41.1% 39.3%', way: [{ transform: 'translate(-3%, -26%) rotate(-24deg)', opacity: 1 }, { transform: 'translate(-14%, -34%) rotate(-52deg)', opacity: 0 }] },
+  { at: '50% 42.1%', way: [{ transform: 'translateY(-42%)', opacity: 1 }, { transform: 'translate(46%, -26%) rotate(42deg)', opacity: 0 }] },
+  { at: '50% 42.2%', way: [{ transform: 'translateY(-40%)', opacity: 1 }, { transform: 'translateY(-58%)', opacity: 0 }] },
+  { at: '74.7% 67.4%', way: [{ transform: 'translate(14%, 9%) rotate(30deg)', opacity: 1 }, { transform: 'translate(34%, 15%) rotate(120deg)', opacity: 0 }] },
+  { at: '50% 26.9%', way: [{ transform: 'translateY(-26%) rotate(12deg)', opacity: 1 }, { transform: 'translate(20%, -34%) rotate(56deg)', opacity: 0 }] },
+  { at: '32.5% 61.9%', way: [{ transform: 'scaleX(0.4) skewY(-6deg)', opacity: 1 }, { transform: 'scaleX(0.12) skewY(-10deg)', opacity: 0 }] },
+];
+const SNAP_MS = 200;
+export function parcelActor(day: number, open = false): ParcelActor {
+  const node = el('div', 'rs-gift');
+  const shut = parcelPicture(day, 'closed');
+  const wide = parcelPicture(day, 'open');
+  const lid = parcelPicture(day, 'lid');
+  shut.hidden = open;
+  wide.hidden = !open;
+  lid.hidden = true;
+  const { at, way } = LIDS[day - 1]!;
+  lid.style.transformOrigin = at;
+  // what is in the glass jar is seen before it is open
+  const gems = hasSprite(`gift/${day}_gems`) && !open ? el('span', 'rs-parcel') : null;
+  gems?.append(spriteImg(`gift/${day}_gems`, 'rs-parcel-art'));
+  if (gems) gems.hidden = true;
+  node.append(wide, ...(gems ? [gems] : []), shut, lid);
+  return {
+    el: node,
+    drop() {
+      animate(node, [
+        { transform: 'translateY(-46%)', opacity: 0, easing: 'cubic-bezier(.5,0,.9,.6)' }, { transform: 'scale(1.05, 0.93)', opacity: 1, offset: 0.62 },
+        { transform: 'translateY(-4px)', offset: 0.84 }, { transform: 'none' },
+      ], { duration: 340 });
+      dust(node);
+    },
+    open() {
+      const go = (): void => {
+        shut.hidden = true;
+        wide.hidden = false;
+        if (reducedMotion()) return;
+        lid.hidden = false;
+        if (gems) gems.hidden = false;
+        const fly = animate(lid, [{ transform: 'none', opacity: 1 }, { ...way[0]!, offset: 0.5 }, way[1]!], { duration: 520, fill: 'forwards', easing: 'ease-out' });
+        const melt = gems && animate(gems, [{ opacity: 1 }, { opacity: 0, transform: 'scale(1.04)' }], { duration: 250, delay: 300, fill: 'both' });
+        if (melt) melt.onfinish = () => gems.remove();
+        if (fly) fly.onfinish = () => (lid.hidden = true);
+        animate(node, [{ transform: 'scale(1.02, 0.96)' }, { transform: 'scale(0.98, 1.04)', offset: 0.35 }, { transform: 'none' }], { duration: 300 });
+      };
+      if (reducedMotion()) {
+        go();
+        return 0;
       }
+      animate(node, [{ transform: 'none' }, { transform: 'scale(1.07, 0.88) rotate(-1.5deg)', offset: 0.6 }, { transform: 'scale(1.02, 0.96)' }], { duration: SNAP_MS, easing: 'ease-in' });
+      window.setTimeout(go, SNAP_MS);
+      return SNAP_MS;
+    },
+    rattle() {
+      animate(node, JOLT, { duration: 260 });
+    },
+  };
+}
+
+// ====================================================================== the prizes
+
+/** What lies on the table for a prize. `egg` and `dust` have no reward of their own yet; other screens ask for them. */
+export type PrizeObject = RewardKind | 'egg' | 'dust';
+
+const EGG_SVG = `<svg viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="rs-egg" cx=".36" cy=".26" r=".85"><stop offset="0" stop-color="#fff"/><stop offset=".24" stop-color="#dff6ff"/><stop offset=".66" stop-color="#6cc3ee"/><stop offset="1" stop-color="#1f5f9c"/></radialGradient></defs>
+  <path d="M50 6c20 0 32 27 32 47 0 22-14 37-32 37S18 75 18 53C18 33 30 6 50 6z" fill="url(#rs-egg)" stroke="${INK}" stroke-width="4"/><g fill="#1f5f9c" opacity=".5"><circle cx="38" cy="62" r="5"/><circle cx="64" cy="34" r="4"/><circle cx="62" cy="68" r="3.500"/><circle cx="35" cy="40" r="3"/></g></svg>`;
+
+/** The rendered object (chest/prize_*), the icon that stands in for it, and how that one is heaped up: left, top and width in percent. */
+const OBJECTS: Record<PrizeObject, { art: string; icon: () => string; heap?: ReadonlyArray<readonly [number, number, number]> }> = {
+  coins: { art: 'coins', icon: coinIcon, heap: [[17, 22, 44], [40, 20, 44], [0, 53, 46], [54, 53, 46], [27, 50, 48]] },
+  gems: { art: 'gems', icon: gemIcon, heap: [[24, 6, 52], [0, 44, 54], [46, 42, 56]] },
+  keys: { art: 'key', icon: keyIcon },
+  boost: { art: 'lamp', icon: boostIcon },
+  fever: { art: 'bell', icon: flameIcon },
+  hammer: { art: 'case', icon: hammersIcon },
+  skin: { art: '', icon: hammersIcon },
+  power: { art: '', icon: hammerIcon },
+  fortune: { art: '', icon: cloverIcon },
+  buddy: { art: '', icon: buddyIcon },
+  chest: { art: '', icon: chestIcon },
+  workshop: { art: '', icon: workshopIcon },
+  egg: { art: 'egg', icon: () => EGG_SVG },
+  dust: { art: 'dust', icon: shardIcon },
+  forge: { art: '', icon: hammersIcon },
+};
+
+/** A prize as a thing that can stand on a table: a heap of coins, a key, an egg. */
+export function prizeObject(kind: PrizeObject): HTMLElement {
+  const { art, icon, heap } = OBJECTS[kind];
+  const node = el('span', `rs-obj is-${kind}`);
+  const name = `chest/prize_${art}`;
+  if (art && hasSprite(name)) {
+    // (its shadow is in the picture)
+    node.classList.add('is-art');
+    node.append(spriteImg(name, 'rs-obj-art', icon()));
+  } else if (kind === 'chest') node.append(spriteImg('chest/closed', 'rs-obj-art', icon()));
+  else if (heap) {
+    for (const [x, y, w] of heap) {
+      const one = el('span', 'rs-obj-one', icon());
+      one.style.cssText = `left:${x}%;top:${y}%;width:${w}%;height:${w}%`;
+      node.append(one);
     }
+  } else node.append(el('span', 'rs-obj-art', icon()));
+  return node;
+}
+
+/** A hammer lies there as itself. */
+function hammerObject(id: string): HTMLElement {
+  const node = el('span', 'rs-obj is-hammer');
+  node.append(spriteImg(`hammer/${id}`, 'rs-obj-art', hammersIcon()));
+  return node;
+}
+
+/** The figure and the word beside a prize. */
+export function prizeWords(r: Reward, tier: number): [string, string] {
+  const many = r.amount !== 1;
+  switch (r.kind) {
+    case 'coins': return [formatNum(rewardCoins(r.amount, tier)), 'coins'];
+    case 'gems': return [formatNum(r.amount), many ? 'gems' : 'gem'];
+    case 'keys': return [formatNum(r.amount), many ? 'keys' : 'key'];
+    case 'chest': return [formatNum(r.amount), many ? 'chests' : 'chest'];
+    case 'power': return [`+${r.amount}`, 'Power'];
+    case 'fortune': return [`+${r.amount}`, 'Fortune'];
+    case 'buddy': return many ? [`+${r.amount}`, 'Buddy'] : ['Egg', "Pip's"];
+    case 'boost': return [`${BOOST_MULT}x coins`, `${r.amount} rocks`];
+    case 'fever': return ['Gold', 'Fever'];
+    case 'hammer': return ['New', 'hammer'];
+    case 'skin': return ['New', 'skin'];
+    case 'workshop': return ['New', 'bench'];
+    case 'egg': return many ? [`${r.amount}`, 'eggs'] : ['Egg', r.epic ? 'epic' : 'for the nest'];
+    case 'forge': return ['+1', 'forge step'];
   }
-});
+}
 
-export function paintHonourScene(ctx: Ctx, w: number, h: number, zone: Zone, shot: HonourShot): void {
-  const { age, calm, level, badge, hue, grand, light } = shot;
-  const size = Math.max(84, Math.min(zone.w * 0.84, zone.h * 0.98, 350));
-  const cx = zone.x + zone.w / 2;
-  const floor = zone.y + zone.h / 2 + size * 0.27;
-  const cy = floor - size * 0.36;
-  const landed = age - 0.28;
-  const struck = age - STAMP_AT;
+/**
+ * Where prizes stand: across the front of the table, the best in the middle of an odd number; the fourth and fifth
+ * beside the chest. x from the middle, y from the middle of the table top, in u. More than five need the tray.
+ */
+const SPOTS: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
+  [], [[0, 44]], [[-52, 44], [52, 44]], [[-88, 42], [88, 42], [0, 42]], [[-114, 36], [-38, 36], [38, 36], [114, 36]],
+  [[-132, -14], [132, -14], [-62, 46], [62, 46], [0, 46]],
+];
+export const TABLE_HOLDS = SPOTS.length - 1;
 
-  let jx = 0;
-  let jy = 0;
-  if (!calm) {
-    for (const [t, force] of [[landed, 0.018], [struck, 0.045 + grand * 0.014]] as const) {
-      if (t < 0 || t > 0.35) continue;
-      const k = force * Math.exp(-t * 12) * size;
-      jx += Math.sin(t * 90) * k * 0.6;
-      jy += Math.cos(t * 70) * k;
+export interface Landing {
+  tiles: HTMLElement[];
+  /** When the last one lies still (ms from now). */
+  done: number;
+}
+
+export interface LandOptions {
+  tier: number;
+  /** Timer that plays the beats; a screen that can be hurried brings its own. */
+  later?: (ms: number, fn: () => void) => void;
+  /** Milliseconds until the first one leaps. */
+  start?: number;
+  gap?: number;
+  /** Put them down later with `land()` instead of now. */
+  hold?: boolean;
+  onLeap?: (i: number) => void;
+  onLand?: (tile: HTMLElement, i: number) => void;
+}
+
+const FLY_MS = 460;
+
+/** One prize as it stands on the table, still unseen if `hidden`. */
+function prizeTile(r: Reward, tier: number): HTMLElement {
+  const t = rewardTile(r, tier);
+  const [figure, word] = prizeWords(r, tier);
+  const tile = el('div', `rw-tile is-${r.kind} is-g${worthOf(r)}`);
+  tile.style.setProperty('--hue', t.hue);
+  tile.setAttribute('role', 'img');
+  tile.setAttribute('aria-label', t.label);
+  tile.append(el('i', 'rw-tile-flare'), el('i', 'rs-under'), r.kind === 'hammer' && r.hammer ? hammerObject(r.hammer) : prizeObject(r.kind), el('b', '', figure), el('small', '', word));
+  return tile;
+}
+
+/** A prize leaps out of the middle of the stage in an arc and lands where it stands. */
+export function leapOut(tile: HTMLElement): void {
+  tile.classList.remove('is-waiting');
+  const host = tile.closest('.rs-prizes');
+  if (!host) return;
+  const obj = tile.querySelector<HTMLElement>('.rs-obj')!;
+  const from = host.getBoundingClientRect();
+  const at = obj.getBoundingClientRect();
+  const dx = from.left + from.width / 2 - (at.left + at.width / 2);
+  // the mouth of a chest or a parcel is 190 u above the foot of the stage, which is 372 u wide
+  const dy = from.bottom - (from.width / 372) * 190 - (at.top + at.height / 2);
+  const turn = dx > 0 ? -1 : 1;
+  // the way of a throw: steady sideways, up and over in height
+  const top = Math.min(dy, 0) - at.height * 0.9;
+  const frames: Keyframe[] = [0, 0.2, 0.4, 0.6, 0.8, 1].map((k) => {
+    const y = (1 - k) * (1 - k) * dy + 2 * k * (1 - k) * (top * 1.25);
+    return { transform: `translate(${dx * (1 - k)}px, ${y}px) scale(${0.3 + 0.7 * Math.min(1, k * 1.7)}) rotate(${(1 - k) * 70 * turn}deg)`, opacity: k ? 1 : 0, offset: k * 0.74 };
+  });
+  frames.push({ transform: 'scale(1.14, 0.84)', offset: 0.82 }, { transform: 'translateY(-5px) scale(0.98, 1.03)', offset: 0.91 }, { transform: 'none' });
+  animate(obj, frames, { duration: FLY_MS });
+}
+
+/**
+ * Prizes as objects on the table (or on a tray, when there are too many for it). `host` is the `prizes` of a
+ * rewardStage, or any box that is positioned and has a size. The best one is put down last, under a beam of its colour.
+ */
+export function landPrizes(rewards: readonly Reward[], host: HTMLElement, o: LandOptions): Landing {
+  const later = o.later ?? ((ms: number, fn: () => void): void => void window.setTimeout(fn, ms));
+  const best = rewards.reduce((m, r) => Math.max(m, worthOf(r)), 0);
+  const sorted = rewards.map((r, i) => ({ r, i })).sort((a, b) => worthOf(a.r) - worthOf(b.r) || a.i - b.i);
+  const tray = rewards.length > TABLE_HOLDS;
+  host.closest('.rs')?.classList.toggle('is-tray', tray);
+  host.classList.toggle('is-tray', tray);
+  host.classList.toggle('is-close', rewards.length === 4 || rewards.length === 5);
+  const spots = SPOTS[rewards.length];
+  const tiles: HTMLElement[] = [];
+  const order: HTMLElement[] = [];
+  for (const { r, i } of sorted) {
+    const tile = prizeTile(r, o.tier);
+    const spot = spots?.[order.length];
+    if (spot) {
+      tile.style.setProperty('--x', String(spot[0]));
+      tile.style.setProperty('--y', String(spot[1]));
     }
+    tile.classList.add('is-waiting');
+    tiles[i] = tile;
+    order.push(tile);
   }
-
-  const back = softLayer(w, h);
-  back.fillStyle = '#06282E';
-  back.fillRect(0, 0, w, h);
-  halo(back, hue, cx, cy, w * 0.95, h * 0.52, 0.34);
-  const lit = calm ? 1 : struck >= 0 ? 1 : 0.4;
-  back.save();
-  back.globalAlpha = 0.3 + 0.12 * lit;
-  spin(back, sunburst('royal', ['255,214,100', '90,230,205'], 24, 0.45), cx, cy, Math.hypot(w, h) * 1.9 * easeOut(age / 0.5),
-    calm ? 0 : age * 0.12);
-  back.globalCompositeOperation = 'lighter';
-  back.globalAlpha = 0.38 * lightNow(light, age) * lit;
-  spin(back, toneWheel(light.to, grand), cx, cy, Math.hypot(w, h) * (0.95 + grand * 0.14), calm ? 0 : -age * 0.2);
-  back.restore();
-  lightHalo(back, light, age, cx, cy, size * 1.05, size * 1.05, 0.3 + 0.45 * lit);
-  overhead(back, cx, floor, size * 0.62, light, age, calm ? 0.5 : struck >= 0 ? 0.42 : 0.85, calm);
-  haze(back, cx, floor + size * 0.16, size * 0.6, '#9FE8DC', age, 0.2, calm);
-  lay(ctx, w, h);
-
-  ctx.save();
-  ctx.translate(jx, jy);
-  plinth(ctx, hue, cx, floor, size * 0.4);
-  floorRing(ctx, cx, floor, size * 0.8, calm ? -1 : landed);
-
-  // the wreath closes round the badge from the foot up
-  const grown = calm ? 1 : easeOut((age - 0.3) / 0.45);
-  if (grown > 0) {
-    const r = size * 0.47;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(cx - r, cy + r - r * 2 * grown, r * 2, r * 2 * grown);
-    ctx.clip();
-    ctx.drawImage(wreath(), cx - r, cy - r, r * 2, r * 2);
-    ctx.restore();
+  if (best > 0) order[order.length - 1]?.classList.add('is-best');
+  host.replaceChildren(...order);
+  const calm = reducedMotion();
+  const gap = calm ? 0 : (o.gap ?? Math.min(160, 1300 / Math.max(1, order.length)));
+  const start = o.start ?? 0;
+  if (!o.hold) {
+    order.forEach((tile, k) => {
+      later(start + k * gap, () => {
+        o.onLeap?.(k);
+        leapOut(tile);
+      });
+      later(start + k * gap + (calm ? 0 : FLY_MS * 0.74), () => {
+        tile.classList.add('is-landed');
+        o.onLand?.(tile, tiles.indexOf(tile));
+      });
+    });
   }
-
-  // the badge (or the trophy) drops onto the plinth; the blow of the number squashes it again
-  const k = calm ? 1 : clamp01(age / 0.28);
-  const wobble = (t: number, force: number): number => (calm || t < 0 ? 0 : Math.exp(-t * 8.5) * Math.cos(t * 25) * force);
-  const squash = wobble(landed, 0.2) + wobble(struck, 0.17);
-  const art = sprite(level === null ? 'icon/trophy' : badge) ?? sprite('icon/trophy');
-  const s = size * (level === null ? 0.66 : 0.74) * (calm ? 1 : 1 + (1 - k) * 0.8);
-  ctx.save();
-  ctx.translate(cx, floor - (1 - k * k) * size * 1.2);
-  ctx.scale(1 + squash, 1 - squash);
-  if (art) ctx.drawImage(art, -s / 2, -s * (level === null ? 0.94 : 0.97), s, s);
-  ctx.restore();
-
-  if (level !== null) {
-    const middle = floor - size * 0.35;
-    const wide = size * 0.62;
-    const tall = wide * (PLATE_H / PLATE_W);
-    const plate = (img: HTMLCanvasElement, scale: number, a: number, tilt: number): void => {
-      ctx.save();
-      ctx.globalAlpha *= a;
-      ctx.translate(cx, middle);
-      ctx.rotate(tilt);
-      ctx.scale(scale, scale);
-      ctx.drawImage(img, -wide / 2, -tall / 2, wide, tall);
-      ctx.restore();
-    };
-    if (struck < 0 && !calm && level > 1 && k >= 1) plate(levelStamp(level - 1), 0.72, 0.85, 0);
-    const fall = calm ? 1 : clamp01((struck + 0.2) / 0.2);
-    if (fall > 0) {
-      const beat = calm || struck < 0 ? 0 : Math.exp(-struck * 8) * Math.cos(struck * 24) * 0.22;
-      plate(levelStamp(level), (3.3 - 2.3 * fall * fall) * (1 + beat), clamp01(fall * 2.2), (1 - fall) * -0.3);
-    }
-  }
-
-  if (calm) {
-    ctx.restore();
-    shade(ctx, w, h);
-    return;
-  }
-  impact(ctx, cx, cy, size * (0.75 + grand * 0.14), struck);
-  floorRing(ctx, cx, floor, size, struck);
-  if (grand >= 2) floorRing(ctx, cx, floor, size * 1.15, struck - 0.14);
-  // stars slam in over it, more of them for a greater prize
-  const stars = grand >= 3 ? 5 : grand >= 1 ? 3 : 1;
-  for (let i = 0; i < stars; i++) {
-    const t = age - STAMP_AT - 0.2 - i * 0.1;
-    if (t <= 0) continue;
-    const at = i - (stars - 1) / 2;
-    const pop = easeOutBack(clamp01(t / 0.26));
-    const star = sprite('icon/star');
-    const r = size * (at === 0 ? 0.23 : 0.18) * (stars > 3 ? 0.88 : 1);
-    const x = cx + at * size * 0.215;
-    const y = Math.max(zone.y + r * 0.62, floor - size * (0.83 - Math.abs(at) * 0.075));
-    if (star) spin(ctx, star, x, y, r * (2 - pop), (1 - pop) * 2 + at * 0.2);
-    if (t < 0.4) sparkle(ctx, x, y, r * Math.sin((t / 0.4) * Math.PI) * 0.9, '#FFFFFF');
-  }
-  shards(ctx, cx, cy, struck, GRAND_SHARDS[grand], size * 0.6, SHARD_HUES);
-  ctx.restore();
-
-  // cannons from both foot corners
-  const reach = Math.max(w, h) * 0.5;
-  const half = 16 + (GRAND_PAPER[grand] >> 1);
-  confetti(ctx, -8, h * 0.86, struck, half, reach, -1.15, 0.8);
-  confetti(ctx, w + 8, h * 0.86, struck, half, reach, -Math.PI + 1.15, 0.8);
-  drift(ctx, w, floor, cx, size * 0.62, light.to, age, 20 + grand * 4);
-  shade(ctx, w, h);
+  return { tiles, done: start + Math.max(0, order.length - 1) * gap + (calm ? 200 : FLY_MS + 120) };
 }
