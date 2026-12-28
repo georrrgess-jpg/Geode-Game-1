@@ -3,7 +3,8 @@
  * cues.ts and instruments.ts, and shipped as a few files under audio/stems/. The browser only
  * decodes them. A pack that cannot be had is reported as failed, and its sounds are synthesised.
  */
-import { DEEP, MARK_AT, PACKS } from '../assets/sfx/packs';
+import { DEEP, MARK_AT, PACKS, SLICES } from '../assets/sfx/packs';
+import { PLACES } from '../assets/sfx/places';
 import { decodeAudio, fetchAudio } from './files';
 
 export interface Clip {
@@ -14,6 +15,19 @@ export interface Clip {
 }
 
 export type PackName = keyof typeof PACKS;
+export type PlaceName = keyof typeof PLACES;
+
+/** Several small files in one: fetched whole, kept as bytes, and decoded a slice at a time. */
+const wholes = new Map<string, Promise<ArrayBuffer>>();
+async function slice(file: string, [from, to]: readonly [number, number]): Promise<ArrayBuffer> {
+  let job = wholes.get(file);
+  if (!job) {
+    wholes.set(file, (job = fetchAudio(`stems/${file}.mp3`)));
+    job.catch(() => wholes.delete(file));
+  }
+  return (await job).slice(from, to);
+}
+
 
 /** The blows and finds keep their edge; the long tail of the rest is kept a third smaller in memory. */
 const RATE: Partial<Record<PackName, number>> = { first: 48000 };
@@ -23,12 +37,28 @@ const state = new Map<PackName, 'loading' | 'failed'>();
 const home = new Map<string, PackName>();
 for (const [pack, table] of Object.entries(PACKS)) for (const key of Object.keys(table)) home.set(key, pack as PackName);
 
+/** Have the Titans' file at hand; which one of them speaks is decoded when it wakes. */
+export const fetchThroats = (): Promise<void> => slice('pack-voices', [0, 0]).then(() => {}, () => {});
+
+const bytesFor = (name: PackName): Promise<ArrayBuffer> =>
+  name in SLICES ? slice('pack-voices', SLICES[name as keyof typeof SLICES]) : fetchAudio(`stems/pack-${name}.mp3`);
+
 /** Every pack opens with a short beep: where it lands tells how much silence the decoder added. */
 function shiftOf(buffer: AudioBuffer): number {
   const d = buffer.getChannelData(0);
   const limit = Math.min(d.length, Math.floor(buffer.sampleRate * 0.35));
   for (let i = 0; i < limit; i++) if (Math.abs(d[i]!) > 0.3) return i / buffer.sampleRate - MARK_AT;
   return 0;
+}
+
+/** The two loops of a place's air. Not kept here: a place is left for long. */
+export async function loadPlace(name: PlaceName, ctx: BaseAudioContext): Promise<Clip[]> {
+  let decoder = ctx;
+  if (typeof OfflineAudioContext === 'function') decoder = new OfflineAudioContext(1, 1, PLAIN_RATE);
+  const { bytes, loops } = PLACES[name];
+  const buffer = await decodeAudio(decoder, await slice('pack-places', bytes));
+  const shift = shiftOf(buffer);
+  return Object.values(loops).map(([start, dur]) => ({ buffer, start: Math.max(0, start + shift), dur }));
 }
 
 export async function loadPack(name: PackName, fallback: BaseAudioContext | null, urgent = false): Promise<boolean> {
@@ -44,7 +74,7 @@ export async function loadPack(name: PackName, fallback: BaseAudioContext | null
       }
     }
     if (!decoder) throw new Error('no decoder');
-    const buffer = await decodeAudio(decoder, await fetchAudio(`stems/pack-${name}.mp3`), urgent);
+    const buffer = await decodeAudio(decoder, await bytesFor(name), urgent);
     const shift = shiftOf(buffer);
     for (const [key, [start, dur]] of Object.entries(PACKS[name] as Record<string, readonly [number, number]>)) {
       clips.set(key, { buffer, start: Math.max(0, start + shift), dur });

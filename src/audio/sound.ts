@@ -24,19 +24,23 @@ import { TAKES } from '../assets/sfx/takes';
 import { RECUT_TIMEOUT } from '../game/balance';
 import { MOLE_CROSSING } from '../game/critter';
 import { JUMP_HOLD } from '../game/find';
+import { BUDDIES } from '../buddy/roster';
 import type { GameEvent, Rarity, RockTrait, SkillBranch, SoundSystem, UiSound } from '../shared/types';
 import { wornSkin } from '../vault/skinArt';
 import { skinModule } from '../vault/skins';
 import type { Voice as SkinVoice } from '../vault/skins/_kit';
 import type { SkinRarity } from '../vault/types';
+import { createAir } from './air';
 import { CUES, renderCue, setStem, STEM_NAMES, type BusName, type CueDef, type CueName } from './cues';
 import { createBag, createTakeLibrary, decodeAudio, decodeWhen, fetchAudio } from './files';
 import { isTick, stopVibration, vibrate } from './haptics';
 import { INSTRUMENTS, INSTRUMENT_NAMES, renderInstrument, zoneFor, type InstrumentName } from './instruments';
 import { Arranger, type Note, type Scene, growHall } from './music';
-import { clipOf, isDeep, loadPack, onItsWay, type Clip } from './packs';
+import { clipOf, fetchThroats, isDeep, loadPack, onItsWay, type Clip } from './packs';
+import { heeds, speaking, speaks } from './speaks';
 import { standIn } from './standins';
 import { RENDER_RATE } from './synth';
+import { CALLERS, GRUNTS, HURTS, TOOL_OF, TOOL_TAKES, TOOLS, VERBS } from './voices';
 
 export const MAX_VOICES = 16;
 export const MAX_MUSIC_VOICES = 44;
@@ -69,18 +73,17 @@ const UI_CUE: Record<UiSound, CueName> = {
   buddyPick: 'buddyPick', highFive: 'highFive', passClaim: 'passClaim', arrival: 'arrival', bossEnter: 'bossEnter',
   bossPhase: 'bossPhase', bossDown: 'bossDown', perkFull: 'perkFull', perkSpend: 'perkSpend', ruleHit: 'ruleHit',
   rulePiece: 'rulePiece', starLand: 'starLand', cardFlip: 'cardFlip', sealStep: 'sealStep',
-  // version 8: eggs and duels borrow the nearest sound until each has its own
   skinPrimordial: 'skinPrimordial', vaultRoll: 'vaultRoll', vaultHush: 'radiantHush', skinEquip: 'skinEquip', dustPour: 'dustPour',
-  eggLand: 'thud', eggCrack: 'mineHit', buddyHatch: 'celebrate', buddyCall: 'buddyPick', buddyEquip: 'highFive',
-  duelWindup: 'titanSpot', duelParry: 'titanGood', duelPerfect: 'titanPerfect', duelDodge: 'titanGlance', duelHold: 'perkFull',
-  duelStrike: 'titanGood', duelHurt: 'titanTrap', duelArmour: 'titanGlance', duelFinish: 'titanBreak', duelLaugh: 'titanHeld',
+  eggLand: 'eggLand', eggCrack: 'eggCrack', buddyHatch: 'buddyHatch', buddyCall: 'buddyCall', buddyEquip: 'buddyEquip',
+  duelWindup: 'duelWindup', duelParry: 'duelParry', duelPerfect: 'duelPerfect', duelDodge: 'duelDodge', duelHold: 'duelHold',
+  duelStrike: 'duelStrike', duelHurt: 'duelHurt', duelArmour: 'duelArmour', duelFinish: 'duelFinish', duelLaugh: 'titanHeld',
   hammerForged: 'buyHammer', learn: 'skillLearn', learnMaster: 'learnMaster', roadStep: 'roadStep', roadStamp: 'roadStamp',
   tabTick: 'tabTick', countUp: 'countUp', padlock: 'padlock', parcel: 'parcel', pageTurn: 'pageTurn', placeSeal: 'placeSeal',
 };
 /** Every name the page may ask for. */
 export const UI_NAMES = Object.keys(UI_CUE) as UiSound[];
 /** Sounds that go up their written scale while they keep coming: the pause that starts them over (seconds). */
-const CLIMB: Partial<Record<UiSound, number>> = { rulePiece: 1.2, sealStep: 2, starLand: 1.8, padlock: 2 };
+const CLIMB: Partial<Record<UiSound, number>> = { rulePiece: 1.2, sealStep: 2, starLand: 1.8, padlock: 2, eggCrack: 6 };
 /** What a skin is made of, in the order of `matter` in cues.ts, and the rarities whose skins are heard at every blow. */
 const VOICES: readonly SkinVoice[] = ['wood', 'glass', 'metal', 'stone', 'beast', 'star'];
 const EVERY_BLOW: ReadonlySet<SkinRarity> = new Set<SkinRarity>(['LEGENDARY', 'CELESTIAL', 'PRIMORDIAL']);
@@ -117,6 +120,8 @@ const UI_BUZZ: Partial<Record<UiSound, number | number[]>> = {
   radiantChime: [15, 60, 15, 60, 40], moleCatch: [12, 40, 24],
   highFive: [10, 45, 18], passClaim: 14, bossEnter: [40, 60, 90], bossPhase: [40, 40, 90],
   bossDown: [60, 40, 60, 40, 140], perkFull: [8, 40, 24], perkSpend: 26, ruleHit: 12, starLand: 18, sealStep: 12,
+  eggLand: 16, eggCrack: 12, buddyHatch: [20, 40, 40], duelParry: 14, duelPerfect: 26, duelStrike: 20, duelHurt: [30, 40, 20], duelArmour: 16,
+  duelFinish: [0, 200, 90, 40, 140],
 };
 const CRYSTAL_CUE: Record<Rarity, CueName> = {
   COMMON: 'crystalCommon', RARE: 'crystalRare', EPIC: 'crystalEpic', MYTHIC: 'crystalMythic',
@@ -182,6 +187,10 @@ const FIRST_OUT: ReadonlyArray<readonly CueName[]> = [
   ['buddyChip', 'buddyPick', 'goalTick'], ['coin', 'gem'], ['splitTail'], ['skinBlow'], ['whoosh', 'whooshLight', 'whooshHeavy', 'rockLayer'],
   ['ladder0', 'ladder1', 'ladder2', 'ladder3', 'ladder4', 'ladder5'],
 ];
+/** What each Titan has its own of: a pack for each of them, fetched when it wakes. */
+const THROATS: ReadonlySet<CueName> = new Set<CueName>(['titanIntro', 'titanPhase', 'titanHeld', 'titanGrunt', 'titanHurt', 'titanBreak', 'titanYield']);
+/** The Titan who is meant, from 0. */
+const onStage = (): number => Math.min(7, Math.max(0, Math.round(speaking.titan || 1) - 1));
 const isGrand = (cue: CueName): boolean => !!(CUES[cue] as CueDef).grand;
 const outRank = (cue: CueName): number => {
   const i = FIRST_OUT.findIndex((family) => family.includes(cue));
@@ -190,7 +199,19 @@ const outRank = (cue: CueName): number => {
 /** Sounds of the page that are blows of their own. */
 const BLOWS: ReadonlySet<UiSound> = new Set<UiSound>([
   'mineHit', 'mineBreak', 'titanPerfect', 'titanGood', 'titanGlance', 'titanTrap', 'duelStrike', 'duelParry', 'duelPerfect', 'duelFinish',
+  'duelHurt', 'duelArmour', 'duelDodge',
 ]);
+/** The two beats of a wind-up are a quarter of a second apart: the call that follows this soon is the second (seconds). */
+const SECOND_BEAT = 0.42;
+/** Before the blow that ends a Titan (seconds). */
+const HELD_BREATH = 0.2;
+/** So long after that blow the Titan is still coming down (seconds). */
+const FALLING = 4;
+/** From the shell flying apart to the buddy's first look at you, where it calls (seconds). */
+const FIRST_LOOK = 1.5;
+/** A buddy at work says something this often, and this much more quietly than when it is asked (seconds, dB). */
+const CHATTER = [40, 60] as const;
+const CHATTER_LEVEL = -12;
 /** Two floors closer together than this only boom: the later one plays without (seconds). */
 const FLOOR_GAP = 0.09;
 /** From the third time within this long (seconds) a cue steps back by TIRED dB each time, down to TIRED_MOST. */
@@ -222,7 +243,8 @@ const COOLDOWN: Partial<Record<CueName, number>> = {
   chestReady: 1, introRise: 2, introImpact: 0.6, logo: 0.8,
   vaultKey: 0.25, vaultDoor: 1.5, reelTick: 0.028, reelStop: 0.2, mineHit: 0.05, mineBreak: 0.05,
   mineFind: 0.12, mineStairs: 0.8, mineBoss: 1.5,
-  frenzyHit: 0.04, frenzyBreak: 0.09, radiantHush: 1, radiantChime: 1.5, moleCatch: 0.5, titanBreak: 2, titanHeld: 1.5,
+  frenzyHit: 0.04, frenzyBreak: 0.09, radiantHush: 1, radiantChime: 1.5, moleCatch: 0.5, titanBreak: 2, titanHeld: 1.5, titanIntro: 1.2, titanPhase: 1, titanYield: 2, titanGrunt: 1.2, titanHurt: 0.9,
+  duelWindup: 0.12, duelHold: 0.3, duelStrike: 0.06, duelParry: 0.06, duelPerfect: 0.06, duelFinish: 1.5, buddyCall: 0.3, buddyHatch: 1, eggLand: 0.4,
   titanSpot: 0.09, travel: 0.15,
   buddyPick: 0.12, highFive: 0.25, passClaim: 0.12, arrival: 1.5, bossEnter: 1.5, bossPhase: 1, bossDown: 2,
   perkFull: 0.6, perkSpend: 0.3, ruleHit: 0.05, rulePiece: 0.05, starLand: 0.08, cardFlip: 0.05, sealStep: 0.05,
@@ -246,6 +268,8 @@ const CUTS: Partial<Record<CueName, CueName[]>> = {
   arrival: ['travel'], perkSpend: ['perkFull'], bossDown: ['bossEnter', 'bossPhase'],
   // A reveal ends the door that led up to it (a skipped animation must not leave it grinding).
   moleCatch: ['moleRoll'],
+  // The note of a Hold ends with whatever came of it.
+  duelPerfect: ['duelHold'], duelParry: ['duelHold'], duelStrike: ['duelHold'], duelHurt: ['duelHold'], duelDodge: ['duelHold'], duelFinish: ['duelHold', 'titanGrunt'],
   // The stone that rolled up stops dead as its scene begins.
   skinCommon: ['vaultDoor', 'vaultRoll'], skinRare: ['vaultDoor', 'vaultRoll'], skinEpic: ['vaultDoor', 'vaultRoll'],
   skinLegendary: ['vaultDoor', 'vaultRoll'], skinCelestial: ['vaultDoor', 'vaultRoll'], skinPrimordial: ['vaultDoor', 'vaultRoll'],
@@ -271,6 +295,7 @@ interface Voice {
   /** Takes the floor away where another cue has one. */
   thin: BiquadFilterNode | null;
   gain: GainNode;
+  pan: StereoPannerNode | null;
   prio: number;
   startAt: number;
   endAt: number;
@@ -325,6 +350,10 @@ interface PlayOpts {
   loop?: number;
   /** More is to come: tuned takes end on the fifth or the ninth. */
   open?: boolean;
+  /** Moves across: from and to, -1 left to 1 right. */
+  pan?: readonly [number, number];
+  /** Beside a great cue, not behind it. */
+  beside?: boolean;
   /** Not part of the blow it falls into. */
   apart?: boolean;
 }
@@ -656,6 +685,19 @@ export function createSound(): SoundSystem {
   const tired = new Map<CueName, { at: number; run: number }>();
   let swish: CueName = 'whooshLight';
   const layerTake = createBag(3);
+  const gruntTake = createBag(GRUNTS);
+  const hurtTake = createBag(HURTS);
+  const pickTake = createBag(TOOL_TAKES);
+  /** The last beat of a wind-up. */
+  let beat = { at: -10, second: true };
+  /** The blow that ended a Titan, and an egg that is ready. */
+  let finishAt = -10;
+  let eggAt = -10;
+  /** Who comes along, as far as the game has said. */
+  let lead: string | null = null;
+  let chatterAt = 0;
+  const air = createAir();
+  let airReady = false;
   /** What the page asks for is no part of a blow, however soon after one it comes. */
   let fromPage = false;
   /** A pack failed: its cues are mixed here, as they are asked for or in quiet moments. */
@@ -870,8 +912,21 @@ export function createSound(): SoundSystem {
       for (const name of ['band', 'more', 'vault', 'world', 'titan'] as const) await get(name);
       if (!film) await get('intro');
       library.load('vault');
+      // Last of all, and only then: the throats, as bytes, so that a Titan speaks at once; and the air of the place.
+      await fetchThroats();
+      airReady = true;
+      breathe();
     })();
   }
+
+  /** The throat of the Titan on stage. Its cues say so themselves should it not come. */
+  function loadThroat(): void {
+    if (!graph) return;
+    const { ctx } = graph;
+    void loadPack(`titan${onStage() + 1}` as Parameters<typeof loadPack>[0], ctx, true).then((ok) => (ok ? replay() : mixHere(ctx)));
+  }
+
+  heeds.titan = loadThroat;
 
   /** A cue asked for while its file was still on the way is played if that was only just now. */
   function replay(): void {
@@ -928,7 +983,10 @@ export function createSound(): SoundSystem {
       // the page was opened from disk and they never will.
       if (name in TAKES && typeof location !== 'undefined' && location.protocol !== 'file:') return;
       if (ON_DEMAND.has(name)) return;
-      for (let v = 0; v < (def.steps ?? def.variants ?? 1); v++) {
+      const takes = def.steps ?? def.variants ?? 1;
+      for (let v = 0; v < takes; v++) {
+        // Of the Titans only the one on stage: the others are mixed should they ever be asked for.
+        if (THROATS.has(name) && Math.floor((v * 8) / takes) !== onStage()) continue;
         const key = `${name}:${v}`;
         if (onItsWay(key)) continue;
         queue.push(() => {
@@ -960,6 +1018,7 @@ export function createSound(): SoundSystem {
     v.src.disconnect();
     v.thin?.disconnect();
     v.gain.disconnect();
+    v.pan?.disconnect();
   }
 
   /** Fade a voice out in a few milliseconds; its nodes disconnect when it ends. */
@@ -1092,9 +1151,10 @@ export function createSound(): SoundSystem {
       const v = def.steps ? Math.min(def.steps - 1, Math.max(0, opts.step ?? 0))
         : def.tones ? inTune(cue, def.tones, at, !!opts.open, opts.rate ?? 1) : variants > 1 ? variantOf(cue, variants) : 0;
       // Where recorded takes exist, only the first is packed to cover for them.
-      clip = clipOf(`${cue}:${v}`) ?? clipOf(`${cue}:0`);
+      clip = clipOf(`${cue}:${v}`) ?? (def.steps ? null : clipOf(`${cue}:0`));
       if (!clip) {
-        const coming = onItsWay(`${cue}:0`);
+        // A throat is asked for late: where nothing else could be had there is nothing to wait for.
+        const coming = !(mixing && THROATS.has(cue)) && onItsWay(`${cue}:${def.steps || !(cue in TAKES) ? v : 0}`);
         if (coming || !stemsReady) {
           waiting = { cue, opts, asked: Date.now() };
           if (!coming) mixHere(ctx);
@@ -1104,8 +1164,17 @@ export function createSound(): SoundSystem {
         clip = { buffer: buf, start: 0, dur: buf.duration };
       }
     }
+    let rate = opts.rate ?? 1;
+    let vol = opts.vol ?? 1;
+    // Repeating sounds never come out twice at quite the same pitch or weight. Settled before the blow is
+    // asked for room: a slower take lasts longer, and would outstay its place as a sixth voice.
+    if (take || variants > 1) {
+      const spread = def.jitter ?? 0.03;
+      rate *= 1 - spread + Math.random() * spread * 2;
+      vol *= 0.84 + Math.random() * 0.16;
+    }
     const inBlow = now - blowAt < BLOW_LASTS && !fromPage && !opts.apart ? blow : 0;
-    const until = inBlow ? roomInBlow(cue, at, at + clip.dur / (opts.rate ?? 1)) : Infinity;
+    const until = inBlow ? roomInBlow(cue, at, at + clip.dur / rate) : Infinity;
     if (until - at < Math.min(WORTH_HEARING, clip.dur / 2)) return null;
     if (!claimSlot(cue, def.prio)) return null;
     if (SPECIFIC.has(cue)) {
@@ -1123,14 +1192,6 @@ export function createSound(): SoundSystem {
     lastStart.set(cue, at);
     const src = ctx.createBufferSource();
     src.buffer = clip.buffer;
-    let rate = opts.rate ?? 1;
-    let vol = opts.vol ?? 1;
-    // Repeating sounds never come out twice at quite the same pitch or weight.
-    if (take || variants > 1) {
-      const spread = def.jitter ?? 0.03;
-      rate *= 1 - spread + Math.random() * spread * 2;
-      vol *= 0.84 + Math.random() * 0.16;
-    }
     if (def.prio <= 3 && !def.steps && !TIRELESS.has(cue)) vol *= db(weariness(cue, at));
     src.playbackRate.value = rate;
     const gain = ctx.createGain();
@@ -1146,7 +1207,14 @@ export function createSound(): SoundSystem {
       } else floorAt = at;
     }
     if (!thin) src.connect(gain);
-    gain.connect(def.grand ? graph!.lead : buses[def.bus]);
+    let pan: StereoPannerNode | null = null;
+    if (opts.pan && typeof ctx.createStereoPanner === 'function') {
+      pan = ctx.createStereoPanner();
+      pan.pan.setValueAtTime(opts.pan[0], at);
+      pan.pan.linearRampToValueAtTime(opts.pan[1], at + clip.dur * 0.8);
+      gain.connect(pan);
+    }
+    (pan ?? gain).connect(def.grand || opts.beside ? graph!.lead : buses[def.bus]);
     const length = opts.loop ?? clip.dur / rate;
     if (opts.loop) {
       src.loop = true;
@@ -1158,7 +1226,7 @@ export function createSound(): SoundSystem {
       gain.gain.setValueAtTime(vol, at + length - 0.8);
       gain.gain.linearRampToValueAtTime(0, at + length);
     }
-    const voice: Voice = { cue, src, thin, gain, prio: def.prio, startAt: at, endAt: at + length, blow: inBlow };
+    const voice: Voice = { cue, src, thin, gain, pan, prio: def.prio, startAt: at, endAt: at + length, blow: inBlow };
     if (def.grand) {
       // One great voice at a time: the picture of the moment is the new one's.
       for (const v of voices) if (isGrand(v.cue) && v.startAt < at && v.endAt > at) v.gain.gain.setTargetAtTime(GRAND, at, 0.05);
@@ -1167,8 +1235,8 @@ export function createSound(): SoundSystem {
     src.onended = () => release(voice);
     src.start(at, clip.start);
     // Its neighbour in the pack must never be heard.
-    src.stop(voice.endAt + 0.01);
-    if (until < voice.endAt - 0.01) trim(voice, until);
+    src.stop(voice.endAt); // not a moment later than the voice rules count with
+    if (until < voice.endAt - 0.001) trim(voice, until);
     if (def.duck) duck(def.duck, Math.min(def.duckTo ?? 0.42, def.grand ? GRAND : 1), at - now);
     makeRoom(def, at - now, length);
     if (def.prio >= 5 && def.duck) fanfareUntil = Math.max(fanfareUntil, at + Math.min(1.6, def.dur));
@@ -1452,9 +1520,106 @@ export function createSound(): SoundSystem {
     syncTimer();
   }
 
+  /** The air of where we are. A Titan needs all of it, and the title has its own film. */
+  function breathe(): void {
+    if (!graph || !airReady) return;
+    const scene: Scene = titanFight ? 'titan' : outer;
+    const on = sfxLevel > 0 && !muted && (scene === 'game' || scene === 'dig');
+    air.go(graph.ctx, graph.duck, on ? (scene === 'dig' ? 10 : place) : 0, curve(sfxLevel));
+  }
+
+  const buddyNow = (): string => (speaking.buddy ?? lead ?? 'pip');
+
+  /** The names that mean someone: the scene says who (speaks.ts), and here they get their voice. */
+  function someone(kind: UiSound): boolean {
+    const now = graph!.ctx.currentTime;
+    const who = onStage();
+    switch (kind) {
+      case 'titanBreak': {
+        // Its body fell with the last blow, if there was one: what is left is the word, and the motif with it.
+        const fell = now - finishAt < FALLING;
+        if (!fell) play('titanBreak', { step: who });
+        play('titanYield', { step: who, delay: fell ? 0 : 1.6, beside: true });
+        // The music stays low under the prize.
+        duck(5.5, 0.22, fell ? 2 : 3.6);
+        return true;
+      }
+      case 'bossEnter':
+        // The heart of a beaten Titan sits down in its place: no roar for that.
+        if (now - finishAt >= FALLING) return false;
+        play('thud', { beside: true });
+        return true;
+      case 'titanIntro': case 'titanPhase': case 'titanHeld': case 'duelLaugh':
+        play(UI_CUE[kind], { step: who });
+        return true;
+      case 'duelWindup': {
+        const second = !beat.second && now - beat.at < SECOND_BEAT;
+        // A new string of blows: it draws breath.
+        if (now - beat.at > 1.6) play('titanGrunt', { step: who * GRUNTS + gruntTake(), vol: db(-6) });
+        beat = { at: now, second };
+        const verb = Math.max(0, VERBS.indexOf(speaking.verb));
+        const side = Math.sign(speaking.side) || 0;
+        play('duelWindup', {
+          step: verb * 2 + (second ? 1 : 0),
+          pan: speaking.verb === 'dodge' ? (second ? [side * 0.45, side] : [0, side * 0.45]) : undefined,
+        });
+        return true;
+      }
+      case 'duelDodge':
+        play('duelDodge', { pan: [0, Math.sign(speaking.side) * 0.9 || 0] });
+        return true;
+      case 'duelHold': {
+        const v = play('duelHold');
+        if (v) trim(v, now + Math.min(2.2, Math.max(0.3, speaking.hold)), 0.03);
+        return true;
+      }
+      case 'duelFinish':
+        stepBack(graph!.hold.gain, HELD_BREATH, 0, 0, 0.004, 0.002);
+        stepBack(graph!.duck.gain, HELD_BREATH + 0.1, 0, 0, 0.01, 0.4);
+        finishAt = now;
+        play('duelFinish', { delay: HELD_BREATH + 0.012 });
+        play('titanBreak', { step: who, delay: HELD_BREATH + 0.16, vol: db(-2), beside: true });
+        return true;
+      case 'buddyCall':
+        // Nobody knows yet who is in there: it only knocks.
+        if (now - eggAt < 0.3) {
+          play('eggCrack', { step: 2 });
+          return true;
+        }
+        // Asked for by the scene: then the one that was to follow the shell by itself is not needed.
+        for (const v of voices.filter((x) => x.cue === 'buddyCall' && x.startAt > now)) kill(v);
+        lastStart.delete('buddyCall');
+        play('buddyCall', { step: Math.max(0, CALLERS.indexOf(buddyNow())) });
+        return true;
+      case 'buddyHatch': {
+        const rank = BUDDIES.find((b) => b.id === buddyNow())?.rarity ?? 'COMMON';
+        play('buddyHatch', { step: ['COMMON', 'RARE', 'EPIC', 'LEGENDARY', 'CELESTIAL'].indexOf(rank) });
+        play('buddyCall', { step: Math.max(0, CALLERS.indexOf(buddyNow())), delay: FIRST_LOOK });
+        return true;
+      }
+      case 'buddyEquip':
+        play('buddyEquip');
+        play('buddyCall', { step: Math.max(0, CALLERS.indexOf(buddyNow())), delay: 0.42, vol: db(-3) });
+        return true;
+      case 'buddyPick':
+        // Work in the background: never over a rare moment.
+        if (now < fanfareUntil) return true;
+        play('buddyPick', { step: TOOLS.indexOf(TOOL_OF[lead ?? 'pip'] ?? 'metal') * TOOL_TAKES + pickTake(), rate: chipRate });
+        if (!lead) return true;
+        if (chatterAt === 0 || now > chatterAt) {
+          if (chatterAt > 0) play('buddyCall', { step: Math.max(0, CALLERS.indexOf(lead)), delay: 0.5, vol: db(CHATTER_LEVEL) });
+          chatterAt = now + CHATTER[0] + Math.random() * (CHATTER[1] - CHATTER[0]);
+        }
+        return true;
+      default:
+        return false;
+    }
+  }
+
   /** The Titan's own music covers whatever scene the page is in. */
   function applyScene(): void {
     const scene: Scene = titanFight ? 'titan' : outer;
+    breathe();
     if (scene === arranger.scene) return;
     if (scene === 'dig') library.load('mine');
     if (graph) {
@@ -1768,8 +1933,22 @@ export function createSound(): SoundSystem {
         jingle('unlockTier', 0.05);
         buzz([30, 50, 50]);
         break;
+      case 'titan-woke':
+        speaks({ titan: e.tier });
+        break;
+      case 'egg-ready':
+        eggAt = graph?.ctx.currentTime ?? -10;
+        break;
+      case 'buddy-hatched':
+        speaking.buddy = e.id;
+        break;
+      case 'buddy-brought':
+        if (e.slot === 0) lead = e.id;
+        speaking.buddy = e.id;
+        break;
       case 'select-tier':
         place = e.tier;
+        breathe();
         arranger.setPlace(e.tier);
         // An arrival that is already sounding has the air and the chord in it.
         if (!graph || graph.ctx.currentTime - (lastStart.get('arrival') ?? -10) > 2.5) play('travel', { step: e.tier - 1 });
@@ -1980,6 +2159,7 @@ export function createSound(): SoundSystem {
           } else if (musicOff) {
             stopMusic(0.3);
           }
+          breathe();
         }
         syncTimer();
       } catch {
@@ -1996,6 +2176,7 @@ export function createSound(): SoundSystem {
         setGain(graph?.sfxVol, curve(sfxLevel) * SFX_GAIN);
         if (silenced) stopMusic(0.1);
         if (sfxLevel === 0) stopAll(0.03);
+        breathe();
         syncTimer();
       } catch {
         // Levels are applied when the context exists.
@@ -2027,10 +2208,14 @@ export function createSound(): SoundSystem {
       try {
         if (kind === 'titanIntro') setTitan(true);
         else if (titanFight && (kind === 'titanBreak' || kind === 'titanHeld' || kind === 'close')) setTitan(false);
+        // The last part has a drum of its own; it ends with the last blow, or with a new start.
+        if (kind === 'titanPhase' && titanFight) arranger.setUrgent(true);
+        else if (kind === 'duelFinish' || kind === 'titanIntro') arranger.setUrgent(false);
         buzz(UI_BUZZ[kind]);
         // Takes for a part of the game are fetched when it is first heard from.
         if (kind.startsWith('mine')) library.load('mine');
         else if (kind.startsWith('vault')) library.load('vault');
+        else if (/^(titan|duel|bossEnter)/.test(kind)) loadThroat();
         if (!graph) return;
         if (ROLL_OVER.has(kind)) {
           climbs.delete('vaultRoll');
@@ -2067,6 +2252,10 @@ export function createSound(): SoundSystem {
           rewardAt = now;
           rate = Math.pow(2, REWARD_STEPS[Math.min(rewardRun, REWARD_STEPS.length - 1)]! / 12);
         }
+        // What hits it, it says so.
+        if (kind === 'titanPerfect' || kind === 'duelPerfect' || kind === 'duelStrike') {
+          play('titanHurt', { step: onStage() * HURTS + hurtTake(), delay: 0.09, vol: db(-3) });
+        }
         if (kind === 'titanPerfect') {
           play('titanPerfect', { step: titanRun++ });
           return;
@@ -2085,6 +2274,7 @@ export function createSound(): SoundSystem {
           jingle(UI_CUE[kind], 0.01, rate);
           return;
         }
+        if (someone(kind)) return;
         const rest = CLIMB[kind];
         if (rest !== undefined) {
           const c = climbs.get(kind);
@@ -2121,11 +2311,6 @@ export function createSound(): SoundSystem {
         }
         if (kind === 'skinEquip') {
           play('skinEquip', { step: Math.max(0, VOICES.indexOf(wornVoice()?.voice ?? 'wood')) });
-          return;
-        }
-        // Work in the background: never over a rare moment.
-        if (kind === 'buddyPick') {
-          if (now >= fanfareUntil) play('buddyPick', { rate: chipRate });
           return;
         }
         if (kind === 'arrival') {

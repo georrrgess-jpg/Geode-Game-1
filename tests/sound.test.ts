@@ -9,6 +9,10 @@ import { DEEP, PACKS } from '../src/assets/sfx/packs';
 import { CRYSTALS } from '../src/data/catalog';
 import type { GameEvent, UiSound } from '../src/shared/types';
 import { setWornSkin } from '../src/vault/skinArt';
+import { BUDDIES } from '../src/buddy/roster';
+import { speaks } from '../src/audio/speaks';
+import { CALLERS, TOOL_OF } from '../src/audio/voices';
+import { PLACES } from '../src/assets/sfx/places';
 
 const defs = CUES as Record<CueName, CueDef>;
 const names = Object.keys(CUES) as CueName[];
@@ -426,6 +430,51 @@ describe('the mix', () => {
     expect([1, 2, 3, 4, 5].map((r) => step('steady', r, null))).toEqual([0, 1, 2, 3, 4]);
     expect(step('combo', 3, null)).toBe(4);
     expect(['steady', 'keen', 'scholar'].map((id) => step(id, 5, 'learnMaster'))).toEqual([0, 1, 2]);
+  });
+
+  it('plays a wind-up as two rising beats, each verb in its own colour, and a feint as one', async () => {
+    const { sound, ctx, go } = await desk();
+    const { length } = renderCue('duelWindup', 0);
+    const beats = (): Array<number | undefined> => ctx.log.filter((x) => x.buffer.length === length).map((x) => x.buffer.data.reduce((n, y) => n + y * y, 0));
+    const energy = [0, 1, 2, 3, 4, 5, 6, 7].map((v) => renderCue('duelWindup', v).reduce((n, y) => n + y * y, 0));
+    const played = (): number[] => beats().map((e) => energy.findIndex((x) => Math.abs(x - e!) < 1e-6 * x));
+    for (const [verb, i] of [['parry', 0], ['dodge', 1], ['hold', 2], ['strike', 3]] as const) {
+      go(3);
+      ctx.log.length = 0;
+      speaks({ verb });
+      sound.ui('duelWindup'); // a feint: the second rise never comes
+      go(0.5);
+      sound.ui('duelWindup');
+      go(0.25);
+      sound.ui('duelWindup');
+      expect(played(), verb).toEqual([i * 2, i * 2, i * 2 + 1]);
+    }
+  });
+
+  it('holds its breath before the blow that ends a Titan, and saves the motif for the word', async () => {
+    const { sound, ctx, go } = await desk();
+    speaks({ titan: 6 });
+    sound.ui('duelFinish');
+    expect(Math.min(...ctx.log.map((x) => x.at)) - ctx.currentTime).toBeGreaterThanOrEqual(0.2);
+    go(1.1);
+    ctx.log.length = 0;
+    sound.ui('titanBreak');
+    expect(ctx.log).toHaveLength(1);
+    expect(ctx.log[0]!.at).toBeCloseTo(ctx.currentTime, 2);
+  });
+
+  it('gives every buddy its own call, tool and turn', () => {
+    expect(CALLERS).toEqual(BUDDIES.map((b) => b.id));
+    expect(defs.buddyCall.steps).toBe(BUDDIES.length);
+    for (const b of BUDDIES) expect(TOOL_OF[b.id], b.id).toBeDefined();
+  });
+
+  it('has air for all nine places and the dig, in two loops that never start over together', () => {
+    expect(Object.keys(PLACES)).toHaveLength(10);
+    for (const { bytes, loops } of Object.values(PLACES)) {
+      expect(bytes[1] - bytes[0]).toBeLessThanOrEqual(110_000);
+      expect(Math.abs(loops.a[1] - loops.b[1])).toBeGreaterThan(1);
+    }
   });
 
   it('speaks every name the game can ask for, with no file at all', async () => {

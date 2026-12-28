@@ -18,6 +18,7 @@
 import {
   answers, createBuf, driven, finish, loudness, lowpass, mixSample, noise, partials, tone, type Buf, type LayerOpts,
 } from './synth';
+import { VOICE_CUES } from './voices';
 
 /** Rock and hammer; what you get for it; clicks, ticks and pickups; everything with a throat. */
 export type BusName = 'blow' | 'reward' | 'small' | 'voice';
@@ -142,20 +143,28 @@ const D4 = 62, F4 = 65;
 /** The pentatonic stairs a frenzy climbs: twelve steps, then it holds. */
 const STAIRS = [C5, D5, E5, G5, A5, C6, D6, E6, G6, A6, C7, C7 + 2, C7 + 4];
 
-/** A throat of stone: rough low noise that opens and closes, over a sagging drone. */
+/** A throat of stone: a groan that opens and closes between 400 and 1,400 Hz, where a phone can say it too, over a sagging drone. */
 function roar(b: Buf, t: number, dur: number, amp: number, pitch = 58): void {
-  noise(b, t, amp, { type: 'bp', f: 170, to: 330, q: 1.3, a: dur * 0.3, tau: dur * 0.35, dur, am: [23, 0.55] });
-  noise(b, t + 0.05, amp * 0.55, { type: 'bp', f: 620, to: 380, q: 1.6, a: dur * 0.25, tau: dur * 0.3, dur: dur * 0.9, am: [31, 0.6] });
-  for (const [k, a] of [[1, 0.5], [2.02, 0.4], [3.01, 0.26], [4.03, 0.16]] as const) {
-    tone(b, t, pitch * k, amp * a, { to: pitch * k * 0.72, glide: dur, a: dur * 0.2, tau: dur * 0.4, dur, shape: 'tri', am: [23, 0.4] });
+  for (const [f, to, q, a, r] of [[470, 700, 3, 1.5, 23], [980, 1350, 3.5, 1.1, 31], [240, 330, 1.5, 0.5, 19]] as const) {
+    noise(b, t, amp * a, { type: 'bp', f, to, q, a: dur * 0.3, tau: dur * 0.35, dur, am: [r, 0.6] });
+  }
+  // The harmonics of its pitch that lie inside the open mouth are the ones it sings.
+  for (let k = 1; k <= 18; k++) {
+    const f = pitch * k;
+    const g = 0.1 + 0.55 / (1 + ((f - 520) / 150) ** 2) + 0.4 / (1 + ((f - 1080) / 200) ** 2);
+    tone(b, t, f * (1 + (k % 3) * 0.002), amp * g * 0.5, { to: f * 0.74, glide: dur, a: dur * 0.18, tau: dur * 0.42, dur, am: [23, 0.4] });
   }
 }
 
 /** The big drum of the Titan fights. */
 function drum(b: Buf, t: number, amp: number, semi = 0): void {
   s(b, 'timp', t, amp, semi);
-  s(b, 'thudB', t, amp * 0.9, -4 + semi / 2);
-  s(b, 'boom', t, amp * 0.4, 2 + semi / 2, { dur: 0.5 });
+  s(b, 'thudB', t, amp * 0.7, -4 + semi / 2);
+  s(b, 'boom', t, amp * 0.2, 2 + semi / 2, { dur: 0.5 });
+  // What a phone hears of a drum: the skin and the stick.
+  const k = Math.pow(2, semi / 24);
+  driven(b, t, 196 * k, amp * 0.6, 0.05);
+  stone(b, t, amp * 0.8, 0.8 * k, 1.5);
 }
 
 const hz = (midi: number): number => 440 * Math.pow(2, (midi - 69) / 12);
@@ -332,6 +341,7 @@ function whoosh(k: number, len: number, lufs: number): CueDef {
 }
 
 export const CUES = {
+  ...VOICE_CUES,
   // ----- Interface -----
   // Wood and brass. What only answers a finger stays small, under 6 kHz and at most 0.25 s.
   uiTap: {
@@ -1008,9 +1018,11 @@ export const CUES = {
   recutOffer: {
     dur: 1.0, lufs: -22, prio: 3, bus: 'reward',
     render: (b) => {
-      note(b, 'celesta', D6, 0, 0.65, { dur: 0.7 });
-      note(b, 'celesta', G6, 0.13, 0.7, { dur: 0.8 });
-      note(b, 'harp', G5, 0.13, 0.35);
+      // The jeweller's wheel touches the stone, and it answers.
+      noise(b, 0, 0.35, { type: 'bp', f: 2300, to: 3400, q: 2.6, a: 0.05, tau: 0.05, dur: 0.22, am: [46, 0.7] });
+      tap(b, 0.05, D5, 0.5, 0.14);
+      tap(b, 0.2, G5, 0.7, 0.26);
+      note(b, 'harp', G4, 0.2, 0.45);
     },
   },
   recutWin: {
@@ -1376,29 +1388,14 @@ export const CUES = {
   },
 
   // ----- Titans -----
-  // Still to come (sound-voices): each Titan its own voice and its own way to break. These are the
-  // voices of all eight, mostly under 350 Hz: check.py names their faults without failing (WAITING).
-  /** Something very large wakes up. */
-  titanIntro: {
-    dur: 3.6, lufs: -12, prio: 5, bus: 'voice', duck: 2.8, duckTo: 0.15,
-    render: (b) => {
-      drum(b, 0, 0.9, -5);
-      s(b, 'roll', 0.2, 0.4, -5, { a: 0.3 });
-      drum(b, 0.62, 1, -5);
-      roar(b, 0.62, 2.0, 0.8, 55);
-      s(b, 'horns', 0.66, 0.6, -10);
-      s(b, 'horns', 1.7, 0.45, -5);
-      s(b, 'debrisB', 0.75, 0.4, -5);
-      s(b, 'debrisA', 1.5, 0.25, -7);
-      note(b, 'bell', D4, 0.62, 0.3);
-    },
-  },
+  // Their throats, their fall and the beats of a duel are in voices.ts. These are the blows they share.
   /** A weak spot opens: a glint with a point to it. */
   titanSpot: {
     dur: 0.42, lufs: -28, prio: 2, bus: 'small', variants: 3, jitter: 0.004,
     render: (b, v) => {
       noise(b, 0, 0.1, { type: 'bp', f: 1800, to: 4200, q: 1.5, a: 0.05, tau: 0.02 });
-      note(b, 'celesta', [A5, D6, F6][v % 3]!, 0.045, 0.6, { dur: 0.34 });
+      tap(b, 0.045, [A5, D6, F6][v % 3]!, 0.5, 0.07);
+      tap(b, 0.12, [A5, D6, F6][v % 3]! + 7, 0.2, 0.05);
       s(b, 'knock', 0.045, 0.2, 8);
     },
   },
@@ -1429,80 +1426,25 @@ export const CUES = {
   titanGlance: {
     dur: 0.5, lufs: -25, prio: 3, bus: 'blow', variants: 3, lp: 3800,
     render: (b, v) => {
-      s(b, thudOf(v), 0, 0.9, -7);
-      s(b, 'knock', 0.004, 0.5, -11);
-      s(b, 'whoosh', 0.02, 0.2, -6);
-      s(b, 'debrisB', 0.06, 0.14, -4, { dur: 0.3 });
+      const k = TAKE_PITCH[v]!;
+      driven(b, 0, 188 * k, 0.4, 0.035);
+      stone(b, 0, 0.8, 0.85 * k, 1);
+      // Steel over stone, and away.
+      noise(b, 0.012, 0.7, { type: 'bp', f: 1100 * k, to: 2400 * k, q: 2.4, a: 0.03, tau: 0.05, dur: 0.26, am: [70, 0.6] });
+      grains(b, 0.05, 0.24, 8, 0.2, k);
     },
   },
   /** Wrong stone: a sour buzz, over quickly. */
   titanTrap: {
     dur: 0.75, lufs: -18, prio: 4, bus: 'blow', lp: 6100,
     render: (b) => {
-      s(b, 'thudB', 0, 0.7, -3);
+      driven(b, 0, 185, 0.4, 0.04);
       for (const f of [146.8, 155.6, 220, 233]) {
-        for (const [k, a] of [[1, 0.3], [2, 0.18], [3, 0.14], [5, 0.07]] as const) {
+        for (const [k, a] of [[1, 0.1], [2, 0.18], [3, 0.24], [5, 0.16]] as const) {
           tone(b, 0.01, f * k, a, { to: f * k * 0.9, glide: 0.5, a: 0.006, tau: 0.16, dur: 0.6, shape: 'tri', am: [38, 0.65] });
         }
       }
       noise(b, 0.01, 0.2, { type: 'bp', f: 700, q: 2, tau: 0.12, am: [38, 0.8] });
-    },
-  },
-  /** It loses its temper. */
-  titanPhase: {
-    dur: 2.8, lufs: -12.5, prio: 5, bus: 'voice', duck: 1.8, duckTo: 0.25,
-    render: (b) => {
-      s(b, 'break', 0, 0.8, -5);
-      s(b, 'boom', 0, 0.8, -2);
-      roar(b, 0.05, 2.1, 1, 64);
-      s(b, 'horns', 0.1, 0.55, -10, { a: 0.5 });
-      s(b, 'horns', 0.75, 0.6, -4, { a: 0.35 });
-      drum(b, 0.75, 0.8, -3);
-      s(b, 'debrisB', 0.2, 0.4, -3);
-    },
-  },
-  /** The body gives way: a long fall of stone, then everything it guarded sings. */
-  titanBreak: {
-    dur: 5.2, lufs: -10.5, prio: 5, bus: 'blow', duck: 4.2, duckTo: 0.08,
-    render: (b) => {
-      s(b, 'crackC', 0, 1, -5);
-      s(b, 'boom', 0, 1);
-      s(b, 'break', 0, 1, -4);
-      s(b, 'shatter', 0.02, 0.6, -3);
-      drum(b, 0.02, 0.8, -5);
-      s(b, 'blast', 0.05, 0.6, -5);
-      for (const [at, semi, a] of [[0.15, -4, 0.7], [0.45, -1, 0.55], [0.8, -6, 0.45], [1.2, 0, 0.3], [1.7, -3, 0.18]] as const) {
-        s(b, at % 0.3 < 0.16 ? 'debrisB' : 'debrisA', at, a, semi);
-      }
-      s(b, 'shatter', 0.5, 0.35, 2);
-      s(b, 'gliss', 0.75, 0.5);
-      s(b, 'horns', 0.95, 0.85, 2);
-      s(b, 'timp', 0.95, 0.7);
-      s(b, 'choir', 0.95, 0.65, 2, { a: 0.06 });
-      s(b, 'strings', 1.0, 0.5, 2);
-      s(b, 'choir', 2.4, 0.35, 2, { a: 0.3 });
-      note(b, 'bell', D5, 0.95, 0.45);
-      run(b, 'celesta', 1.05, [D6, FS6, A6, D6 + 12, FS6 + 12], 0.1, 0.45);
-      s(b, 'sparkle', 1.1, 0.45, 2);
-      s(b, 'sparkle', 2.1, 0.3, -3);
-      s(b, 'sparkle', 3.1, 0.16, 2);
-    },
-  },
-  /** It stands. Rocks chuckle in its chest, not unkindly. */
-  titanHeld: {
-    dur: 2.3, lufs: -17, prio: 5, bus: 'voice', duck: 1.8, duckTo: 0.35, lp: 4800,
-    render: (b) => {
-      [0.05, 0.25, 0.44, 0.64, 0.88, 1.2].forEach((at, i) => {
-        const a = [0.8, 1, 0.95, 0.8, 0.6, 0.45][i]!;
-        const f = [98, 104, 96, 88, 80, 68][i]!;
-        noise(b, at, a * 0.5, { type: 'bp', f: 340 - i * 22, q: 2, a: 0.02, tau: 0.05 });
-        for (const [k, g] of [[1, 0.6], [2, 0.45], [3, 0.3], [4, 0.14]] as const) {
-          tone(b, at, f * k, a * g, { to: f * k * 0.82, glide: 0.16, a: 0.018, tau: 0.06, shape: 'tri' });
-        }
-        s(b, 'debrisA', at + 0.01, a * 0.3, -7, { dur: 0.16 });
-        s(b, thudOf(i), at, a * 0.3, -6, { dur: 0.15 });
-      });
-      s(b, 'horns', 0.9, 0.22, -17);
     },
   },
   titanPrize: {
@@ -2043,10 +1985,11 @@ export const CUES = {
   spawnTwin: {
     dur: 1.0, lufs: -27, prio: 2, bus: 'small',
     render: (b) => {
-      note(b, 'celesta', C6, 0, 0.45, { a: 0.008, dur: 0.6 });
-      note(b, 'celesta', E6, 0, 0.4, { a: 0.008, dur: 0.6 });
-      note(b, 'celesta', C6, 0.15, 0.3, { a: 0.008, dur: 0.6 });
-      note(b, 'celesta', E6, 0.15, 0.25, { a: 0.008, dur: 0.6 });
+      // Two stones in one shell: a pebble's knock and its glass, twice, the second a third up.
+      for (const [t, m, a] of [[0, C5, 1], [0.13, E5, 0.85]] as const) {
+        stone(b, t, 0.7 * a, 1.5, 0.7);
+        tap(b, t + 0.012, m, 0.55 * a, 0.12);
+      }
     },
   },
   /** The first hit on an armoured rock: the plate splits off. */
@@ -2358,7 +2301,6 @@ export const CUES = {
   },
 
   // ----- Deep Dig -----
-  // Blows and finds are new; the stairs and the boss of the dig wait for sound-voices.
   mineHit: {
     dur: 0.34, lufs: -22, prio: 3, bus: 'blow', variants: 6, jitter: 0.03,
     render: (b, v) => {
@@ -2405,32 +2347,24 @@ export const CUES = {
       note(b, 'celesta', E6, 0.65, 0.35);
     },
   },
+  /** Something in this floor has heard you: two knocks from below, and a breath through stone. */
   mineBoss: {
-    dur: 2.4, lufs: -13, prio: 5, bus: 'voice', jitter: 0.004, duck: 2.2, duckTo: 0.3,
-    render: (b) => {
-      for (const at of [0, 0.42]) {
-        s(b, 'boom', at, 0.7, -2);
-        s(b, 'timp', at, 0.7, -4);
+    dur: 2.2, lufs: -14, prio: 5, bus: 'voice', variants: 2, jitter: 0.004, duck: 2, duckTo: 0.3,
+    render: (b, v) => {
+      for (const at of [0, 0.36]) {
+        driven(b, at, 176 + v * 12, 0.9, 0.06);
+        stone(b, at, 0.9, 0.62, 1.6);
+        grains(b, at + 0.03, 0.3, 12, 0.2, 0.7);
       }
-      s(b, 'horns', 0.42, 0.6, -12, { dur: 0.55 });
-      s(b, 'horns', 0.98, 0.5, -11);
-      noise(b, 0, 0.3, { type: 'lp', f: 180, q: 1, a: 0.3, tau: 0.45, am: [19, 0.6] });
-      s(b, 'debrisB', 0.5, 0.3, -5);
+      // In, and out.
+      roar(b, 0.62, 0.55, 0.8, v ? 84 : 74);
+      roar(b, 1.3, 0.8, 1, v ? 74 : 66);
+      for (const [m, a] of [[53, 0.4], [54, 0.3]] as const) bowed(b, 0.5, m + 12, a * 0.6, 1.5, 0.4);
     },
   },
 
   // ----- Buddies -----
-  // Still to come (sound-voices): one call for each buddy, chips by the tool, eggs and the hatching.
-  /** A buddy's pick on the rock: a pin-prick of steel and the chip it knocks loose. */
-  buddyPick: {
-    dur: 0.2, lufs: -33, prio: 1, bus: 'voice', variants: 3, jitter: 0.035,
-    render: (b, v) => {
-      s(b, 'anvil', 0, 0.3, [16, 19, 14][v % 3]!, { dur: 0.12 });
-      s(b, 'knock', 0, 0.75, [9, 12, 7][v % 3]!, { dur: 0.07 });
-      s(b, crackOf(v), 0.002, 0.4, 6, { dur: 0.06 });
-      s(b, 'knock', 0.085 + v * 0.014, 0.18, 17 - v * 2, { dur: 0.05 });
-    },
-  },
+  // Calls, chips by the tool, eggs and the hatching are in voices.ts.
   /** Two small hands meet: three ragged slaps inside a fiftieth of a second, then a happy chirp. */
   highFive: {
     dur: 0.85, lufs: -20, prio: 4, bus: 'voice', variants: 2, jitter: 0.008,
@@ -2545,7 +2479,6 @@ export const CUES = {
   },
 
   // ----- Bosses -----
-  // Still to come (sound-voices): these three share the Titans' old rumble.
   /** The boss gets up: two deep drums, the slab it lay on dragged aside, and a groan out of the rock. */
   bossEnter: {
     dur: 3.3, lufs: -12.5, prio: 5, bus: 'voice', duck: 2.6, duckTo: 0.18,
@@ -2571,18 +2504,19 @@ export const CUES = {
   },
   /** Hurt, and angrier: the shell splits, it roars higher, and the drums close in. */
   bossPhase: {
-    dur: 2.4, lufs: -13, prio: 5, bus: 'voice', duck: 1.6, duckTo: 0.28,
+    dur: 1.9, lufs: -13, prio: 5, bus: 'voice', duck: 1.4, duckTo: 0.28,
     render: (b) => {
       s(b, 'break', 0, 1, -2);
-      s(b, 'crackC', 0, 0.8, -1);
-      s(b, 'shatter', 0.01, 0.35, -5);
-      s(b, 'boom', 0, 0.4, 0);
-      roar(b, 0.06, 1.6, 1.6, 82);
-      [0.5, 0.72, 0.9, 1.04].forEach((at, i) => drum(b, at, 0.42 + i * 0.1, -4 + i * 2));
-      s(b, 'horns', 0.5, 0.75, -9, { dur: 0.56 });
-      s(b, 'horns', 1.04, 1, -7);
-      s(b, 'debrisB', 0.13, 0.6, -2);
-      s(b, 'debrisA', 1.08, 0.4, -1);
+      driven(b, 0, 185, 0.8, 0.06);
+      // It splits in three, each piece higher.
+      [0.16, 0.29, 0.39].forEach((at, i) => { stone(b, at, 1.2, 0.75 + i * 0.3, 1.5); grains(b, at, 0.6, 16, 0.12, 0.9); });
+      // Then it screams, and the scream breaks.
+      for (const [k, a] of [[1, 0.5], [2.02, 0.9], [3.05, 0.6], [4.1, 0.25]] as const) {
+        tone(b, 0.5, 420 * k, a, { to: 690 * k, glide: 0.3, a: 0.04, tau: 0.5, dur: 0.42, am: [41, 0.6] });
+        tone(b, 0.92, 700 * k, a, { to: 300 * k, glide: 0.75, a: 0.01, tau: 0.3, dur: 0.85, am: [29, 0.8] });
+      }
+      roar(b, 0.5, 1.2, 0.7, 92);
+      s(b, 'debrisB', 1.0, 0.5, -2);
     },
   },
   /** It comes apart and settles; then brass, bells and everything it was sitting on. */
