@@ -327,15 +327,15 @@ export function onImpact(s: Scene, e: Extract<GameEvent, { type: 'impact' }>): v
   // streak escalation: a burst of fire that climbs to the streak badge
   if (big && STREAK_STEPS.includes(e.streak)) {
     const hot = e.streak >= 10;
-    beckon(s, anchors(s).streak, hot ? '#FF5D4D' : EMBER, hot ? 11 : 7);
+    beckon(s, anchors(s).streak, hot ? '#FFB02E' : EMBER, hot ? 11 : 7);
     for (let i = 0; i < count(s, hot ? 20 : 12); i++) {
       vfx.emit('flame', gx + rand(-r * 1.4, r * 1.4), stage.benchY + rand(-4, 12), {
         vy: rand(-260, -90), drag: 1.2, size: rand(r * 0.08, r * 0.17), life: rand(0.5, 0.95), delay: later + rand(0, 0.15),
-        color: i % 2 ? '#FF4A1F' : '#FF9A1F',
+        color: i % 2 ? '#FF8A1F' : '#FFB02E',
       });
     }
     if (hot) {
-      confetti(s, gx, gy - r, 10, -Math.PI / 2, Math.PI, ['#FF5D4D', '#FFB020', '#FFE45C']);
+      confetti(s, gx, gy - r, 10, -Math.PI / 2, Math.PI, ['#FFF3B0', '#FFB020', '#FFE45C']);
     }
   }
 }
