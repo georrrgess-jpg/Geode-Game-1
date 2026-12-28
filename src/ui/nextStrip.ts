@@ -57,7 +57,7 @@ export function createNextStrip({ engine }: UiContext, open: (tier: number, from
       line.style.setProperty('--at', share.toFixed(3));
       fill.style.transform = `scaleX(${share.toFixed(3)})`;
       lane.style.transform = `translateX(${(share * 100).toFixed(1)}%)`;
-      node.setAttribute('aria-label', full ? `${name} can be opened. Travel.` : `Next place: ${name}, ${words}. Open the Journey.`);
+      node.setAttribute('aria-label', full ? `${name} can be opened. Travel.` : `Next place: ${words}. Open the Journey.`);
     },
   };
 }

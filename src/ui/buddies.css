@@ -154,7 +154,7 @@
 .bd-cell:is(.is-lead, .is-helper) .bd-tick { display: grid; }
 .bd-cell.is-helper .bd-tick { background: linear-gradient(180deg, var(--felt-hi), var(--felt)); width: 17px; height: 17px; left: -3px; top: -3px; }
 .bd-cell.is-helper .bd-tick .ico { width: 11px; height: 11px; }
-.bd-new { position: absolute; right: -4px; top: -6px; padding: 1px 5px 2px; border-radius: 8px; background: linear-gradient(180deg, #fff6c0, #ffc53f); box-shadow: 0 0 0 1.5px var(--line); color: var(--parchment-ink); font: 900 11px/1.1 var(--body); font-style: normal; }
+.bd-new { position: absolute; right: 4px; top: -6px; padding: 1px 5px 2px; border-radius: 8px; background: linear-gradient(180deg, #fff6c0, #ffc53f); box-shadow: 0 0 0 1.5px var(--line); color: var(--parchment-ink); font: 900 11px/1.1 var(--body); font-style: normal; }
 /* a tile of walnut, and behind the carving a pool of the light he will bring: the rarer, the stronger */
 #hud .bd-cell { --pool: 50%; }
 #hud .bd-cell:not(.is-owned, .is-nest) { background: radial-gradient(56% 56% at 50% 46%, color-mix(in srgb, var(--hue) var(--pool), #5c2f17), color-mix(in srgb, var(--hue) calc(var(--pool) * 0.45), #5c2f17) 58%, #5c2f17); }
