@@ -41,6 +41,7 @@ describe('the long aim', () => {
     const left = aims(finished());
     expect(left.map((a) => a.kind)).toEqual(['level']);
     expect(left[0]!.need % 5).toBe(0);
+    expect(aims({ ...finished(), masteryStars: 39 })[0]).toMatchObject({ text: 'Master level 100, chest', have: 99, need: 100 });
   });
   it('counts only what is still open, with sound numbers and one name each', () => {
     for (const s of [late(), finished(), defaultSave()]) {
@@ -85,13 +86,13 @@ describe('the long aim', () => {
   });
   it('keeps its aim until it is reached, tells that once, and goes on', () => {
     const s = late();
-    s.tierCracks[7] = 99;
+    s.tierCracks[7] = 299;
     s.selectedTier = 8;
     const keeper = createAimKeeper();
     expect(keeper.look(s).aim!.id).toBe('wake-8-2');
     s.buddies.owned.pip!.rocks = 399.5; // nearer now, but one thing at a time
     expect(keeper.look(s).aim!.id).toBe('wake-8-2');
-    s.tierCracks[7] = 100;
+    s.tierCracks[7] = 300;
     const { aim, reached } = keeper.look(s);
     expect(reached!.id).toBe('wake-8-2');
     expect(aim!.kind).not.toBe('titan');
@@ -99,7 +100,7 @@ describe('the long aim', () => {
   });
   it('lets go of a place the player has left', () => {
     const s = late();
-    s.tierCracks[7] = 99;
+    s.tierCracks[7] = 299;
     s.selectedTier = 8;
     const keeper = createAimKeeper();
     keeper.look(s);

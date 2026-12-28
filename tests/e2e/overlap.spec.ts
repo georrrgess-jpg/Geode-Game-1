@@ -10,7 +10,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { computeStage, stageRects } from '../../src/shared/layout';
-import { TITAN_WAKE } from '../../src/titan/data';
+import { wakeAt } from '../../src/titan/data';
 import { BUDDIES } from '../../src/buddy/roster';
 import { ALL_SIZES, boot, FULL, player, raise, REWARDS, SCREENS, SOME_SIZES, tap, walk } from './fit';
 
@@ -278,7 +278,7 @@ for (const [who, place] of [['early', 1], ['mid', 5], ['late', 8]] as const) {
       const save = player(who);
       // the Titan of this place wakes in the middle of it, and the player was away for a day
       const cracks = save.tierCracks.slice();
-      cracks[place - 1] = TITAN_WAKE[1] - 3;
+      cracks[place - 1] = wakeAt(place)[1] - 3;
       const titan = { ...save.titan, medals: save.titan.medals.map((m, i) => (i === place - 1 ? 1 : m)) };
       await boot(page, { width, height, save: { ...save, tierCracks: cracks, titan, lastSeen: Date.now() - 26 * 36e5 } });
       const found = new Set<string>();
