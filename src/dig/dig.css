@@ -666,10 +666,18 @@
 
 /* before the first dig: no tabs, no gear, one picture and one sentence */
 .dg-camp > .page-tabs[hidden], .dg-camp.is-fresh .dg-waywords { display: none; }
-.dg-camp.is-fresh > .dg-body { display: grid; place-items: center; }
-.dg-first { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 300px; text-align: center; }
-.dg-screen .dg-firstpic { width: clamp(76px, 15cqh, 120px); height: clamp(76px, 15cqh, 120px); object-fit: contain; filter: drop-shadow(0 6px 6px rgba(20, 8, 2, 0.5)); }
-.dg-first p { margin: 0; font: 400 20px/1.2 var(--display); text-wrap: balance; text-shadow: var(--outline-sm); }
+.dg-camp.is-fresh > .dg-body { display: grid; place-items: center; container-type: size; }
+/* the prize on its stand in the lamp's light; --d is the drill's picture, as large as the room allows */
+.dg-first { --d: min(190px, (100cqh - 72px) / 1.32); display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; text-align: center; }
+.dg-firststage { position: relative; width: calc(var(--d) * 1.75); height: calc(var(--d) * 1.32); }
+.dg-firststage::before { content: ''; position: absolute; inset: 0; background: radial-gradient(closest-side, rgba(255, 214, 128, 0.62), rgba(255, 168, 66, 0.26) 52%, transparent); animation: dg-firstglow 3.2s ease-in-out infinite alternate; }
+@keyframes dg-firstglow { from { opacity: 0.72; } }
+.dg-screen .dg-firststage > * { position: absolute; object-fit: contain; }
+.dg-screen .dg-firstbase { left: calc(var(--d) * 0.4); top: calc(var(--d) * 0.45); width: calc(var(--d) * 0.95); height: calc(var(--d) * 0.95); }
+.dg-screen .dg-firstpic { left: calc(var(--d) * 0.375); top: calc(var(--d) * -0.09); width: var(--d); height: var(--d); filter: drop-shadow(0 4px 3px rgba(40, 6, 10, 0.55)); }
+.dg-screen .dg-firstfind { left: 0; bottom: 0; width: calc(var(--d) * 0.46); height: calc(var(--d) * 0.46); }
+.dg-screen .dg-firstfind.is-right { left: auto; right: 0; }
+.dg-first p { max-width: 310px; margin: 0; padding: 9px 16px 10px; border-radius: var(--r-card); background: linear-gradient(#fffaf0, #f3dfb6); box-shadow: 0 3px 0 rgba(20, 8, 2, 0.55); font: 400 18px/1.2 var(--display); color: var(--parchment-ink); text-wrap: balance; }
 
 .dg-camp > .page-tabs { box-shadow: 0 1px 0 rgba(255, 224, 170, 0.14), 0 -1px 0 rgba(255, 224, 170, 0.14); }
 .dg-body { flex: 1 1 200px; min-height: 0; overflow-x: hidden; overflow-x: clip; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 10px 12px; scrollbar-width: thin; }
