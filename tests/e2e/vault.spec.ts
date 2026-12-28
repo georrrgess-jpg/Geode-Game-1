@@ -213,6 +213,21 @@ const open = async (page: Page, vault: Partial<SaveState['vault']> = {}, save: P
 /** Every rarity already met: Skip is there from the first moment. */
 const SEEN = ['vault-intro', ...['common', 'rare', 'epic', 'legendary', 'celestial', 'primordial'].map((r) => `v8-scene-${r}`)];
 
+test('every card of the skins stretches its picture, as Safari needs', async ({ page }) => {
+  // Safari lays out the inside of a button as a flex column even when the button is a block. With `align-items: center` a face of
+  // width 100% then shrinks to nothing and only the name is left. Chromium does not, so the rule itself is looked at.
+  await boot(page, { vault: vaultSave() });
+  await press(page.getByTestId('vault-btn'));
+  await press(page.getByTestId('vault-tab-skins'));
+  await press(page.getByTestId('vault-filter-own'));
+  await press(page.getByTestId('vault-filter-all'));
+  await expect(page.locator('.vk-list .vk-card').nth(60)).toBeAttached();
+  const squeezed = await page.locator('.vk-list .vk-card').evaluateAll((cards) =>
+    cards.filter((c) => getComputedStyle(c).display === 'block' && !/^(normal|stretch)$/.test(getComputedStyle(c).alignItems))
+      .map((c) => (c as HTMLElement).dataset.testid));
+  expect(squeezed).toEqual([]);
+});
+
 test('ten keys are offered only to somebody who has ten', async ({ page }) => {
   await open(page, { keys: 9 });
   await expect(page.getByTestId('vault-open-1')).toBeVisible();

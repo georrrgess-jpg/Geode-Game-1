@@ -332,7 +332,8 @@
 .vk-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px 16px; padding: 11px 0 14px; }
 /* the wings of a picture reach over the edge of the page: they are not to make the list any wider */
 .vk-grid { --side: 12px; overflow-x: clip; margin-inline: calc(-1 * var(--side)); padding-inline: var(--side); }
-#hud .vk-card { --name: 20px; position: relative; display: block; padding: 0 0 var(--name); border-radius: 12px; }
+/* stretch: Safari lays out the inside of a button as a flex box even when it is a block, and .vc centres it: the picture had no width */
+#hud .vk-card { --name: 20px; position: relative; display: block; align-items: stretch; padding: 0 0 var(--name); border-radius: 12px; }
 /* the name on one line; it may use half of the gap on both sides */
 .vk-name { position: absolute; left: -7px; right: -7px; bottom: 0; overflow: hidden; color: #ffe7bd; font: 800 12px/15px var(--body); letter-spacing: -0.02em; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 .vk-card.is-locked .vk-name { color: color-mix(in srgb, var(--rar) 45%, #e9cfa8); }
