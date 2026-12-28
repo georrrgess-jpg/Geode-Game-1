@@ -5,6 +5,7 @@
     python art/clouds.py bank              # a wide bank, 960x260, repeats sideways
     python art/clouds.py strip1 strip2     # the thin cloud over a seam on the map, with soft ends, 860x150
     python art/clouds.py 1 2 9             # map/fly_<n>, the place as the flight comes in on it, without its ink line
+    python art/clouds.py cliff             # the flank of the mountain on the map, 150x600, repeats downwards
     options: --quick, --out DIR
 
 Lit like the bench: a warm lamp from the upper left, cool light from the sky on the shaded side.
@@ -105,10 +106,17 @@ PUFFS = dict(
     three=((-1.4, -0.4, 0.56, 0.1), (-0.6, -0.4, 0.6, -0.1), (-0.15, 0.08, 0.68, 0.2), (0.7, -0.35, 0.62, 0), (1.45, -0.55, 0.45, 0)))
 
 
+def lift(img, k):
+    """More light on all of it: small on the page, a shaded side would only look grey."""
+    bright = Image.blend(img.convert('RGB'), Image.new('RGB', img.size, '#FFF8EC'), k).convert('RGBA')
+    bright.putalpha(img.getchannel('A'))
+    return bright
+
+
 def puff(name, quick, out, seed):
     air(480)
     heap(PUFFS[name], seed)
-    L.save(soften(L.take(480, 240, 28, quick), 5, 0.16), f'land/cloud_{name}', 15, out)
+    L.save(lift(soften(L.take(480, 240, 28, quick), 5, 0.16), 0.26), f'land/cloud_{name}', 15, out)
 
 
 def one(quick, out):
@@ -136,9 +144,7 @@ def wall(quick, out):
     heap(front, 5, 0.04, 10)
     img = soften(L.take(460, 900, 24, quick), 5)
     # it fills the screen for a moment: its shaded side is lifted, so that the screen does not go grey
-    bright = Image.blend(img.convert('RGB'), Image.new('RGB', img.size, '#FFF3E4'), 0.36).convert('RGBA')
-    bright.putalpha(img.getchannel('A'))
-    L.save(bright, 'land/cloud_wall', 34, out)
+    L.save(lift(img, 0.36), 'land/cloud_wall', 34, out)
 
 
 def row(n, width, z, r, seed, back=0.0):
@@ -165,6 +171,7 @@ def strip(quick, out, name, seed):
     heap(blobs, seed, 0.026, 8)
     img = soften(L.take(860, 150, 28, quick), 4, 0.24)
     a = np.asarray(img.getchannel('A')) * L.smooth(0, 0.16, 0.5 - np.abs(np.linspace(-0.5, 0.5, img.width)))[None]
+    img = lift(img, 0.26)
     img.putalpha(Image.fromarray(a.astype(np.uint8)))
     L.save(img, f'land/cloud_{name}', 15, out)
 
@@ -175,6 +182,54 @@ def strip1(quick, out):
 
 def strip2(quick, out):
     strip(quick, out, 'strip2', 11)
+
+
+def cliff(quick, out):
+    """The flank of the mountain on the map, its left side: 72x300 on the page, repeats downwards, melts into the
+    land on its right. Its colours are pale and grey: the page lays the colour of each land over it (map.css)."""
+    air(150, 6.0)
+    for o in bpy.context.scene.collection.objects:
+        if o.type == 'LIGHT' and o.data.energy > 2:
+            o.data.energy = 5.6
+    tall = 6.0
+    stone = [L.mat(f'stone{i}', c, 2.4, 0.62, 0.22) for i, c in enumerate((['#6E5A50', '#8E786A', '#B39C88'], ['#5F5350', '#83746E', '#A79689'], ['#7A6354', '#A08672', '#C4AB92']))]
+    moss = L.mat('moss', ['#C9D2B4', '#E8EED6', '#FFFFF0'], 5, 0.85, 0.3)
+    earth = L.mat('earth', ['#5A4538', '#6E5848'], 3, 0.8, 0.3)
+    rs = random.Random(7)
+
+    def again(fn, z):
+        for dz in (-tall, 0, tall):
+            if abs(z + dz) < tall / 2 + 1.3:
+                fn(z + dz)
+
+    n = 15
+    for i in range(n):  # behind: one wall of broad stones, so that no hole is left between the round ones
+        z = tall / 2 - tall * i / n
+        k = i
+        again(lambda q, k=k: L.rock(earth, (0.15 + 0.1 * math.sin(k * 2.1), 0.7, q), 0.55, 100 + k, (0.95, 0.5, 0.8), 0.2, 3), z)
+    # (height, how far right, size, has it moss): big and small ones by turns, none under another in a row
+    pile = ((2.72, -0.05, 0.52, 1), (2.2, -0.36, 0.3, 0), (1.86, 0.02, 0.44, 0), (1.5, -0.34, 0.36, 1), (0.94, -0.06, 0.56, 1), (0.42, -0.42, 0.26, 0),
+            (0.16, 0.06, 0.4, 0), (-0.26, -0.28, 0.44, 1), (-0.72, 0.08, 0.36, 0), (-1.02, -0.36, 0.33, 0), (-1.5, -0.02, 0.54, 1), (-2.02, -0.4, 0.28, 1),
+            (-2.3, -0.08, 0.4, 0), (-2.66, -0.42, 0.24, 0))
+    for i, (z, x, r, green) in enumerate(pile):
+        x += 0.1
+        again(lambda q: L.rock(stone[i % 3], (x, 0.12 * (i % 3), q), r, 31 + i, (1.1, 0.8, 0.86), 0.24, 4), z)
+        if green:  # a cushion over its upper side
+            again(lambda q: L.rock(moss, (x - 0.02, 0.12 * (i % 3) - 0.08, q + r * 0.5), r * 0.8, 71 + i, (1.12, 0.92, 0.5), 0.3, 4), z)
+            again(lambda q: L.rock(moss, (x + r * 0.42, 0.12 * (i % 3) - r * 0.5, q + r * 0.3), r * 0.36, 91 + i, (0.9, 0.7, 1.0), 0.3, 3), z)
+        again(lambda q: L.rock(stone[(i + 1) % 3], (0.52 + 0.1 * math.sin(i * 1.7), 0.3, q - 0.15), r * 0.8, 57 + i, (1.1, 0.7, 0.85), 0.22, 3), z)
+    img = L.take(150, 600, 28, quick)
+    f_ = img.width / 150
+    tile = Image.new('RGBA', (img.width, img.height * 3))  # the line round it has to go on over the joint
+    for j in range(3):
+        tile.paste(img, (0, j * img.height))
+    img = L.outlined(tile, 2.6 * f_).crop((0, img.height, img.width, img.height * 2))
+    a = np.asarray(img.getchannel('A')) * L.smooth(0, 0.42, 0.97 - np.linspace(0, 1, img.width))[None]
+    # two files: the page multiplies the opaque one with the colour of the land and cuts it out with the other
+    L.save(img.convert('RGB'), 'land/cloud_cliff', 20, out)
+    cut = Image.new('RGBA', img.size, (0, 0, 0, 0))
+    cut.putalpha(Image.fromarray(a.astype(np.uint8)))
+    L.save(cut, 'land/cloud_rim', 8, out)
 
 
 def isle(n, quick, out):
