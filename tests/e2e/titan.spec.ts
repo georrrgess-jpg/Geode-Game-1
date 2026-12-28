@@ -29,8 +29,8 @@ function today(): string {
 
 async function openCard(page: Page, tier = FURNACE, titan: Partial<SaveState['titan']> = {}): Promise<void> {
   const save = {
-    // (today's gift is taken: its card must not open between two taps)
-    ...defaultSave(), dailyLast: today(), unlockedTier: 8, selectedTier: tier, tutorial: TUTORIAL_DONE, coins: 1e9, totalCracks: 3000, rockCount: 3000,
+    // (the gift is taken and the Vault is known: no card opens between two taps)
+    ...defaultSave(), dailyLast: today(), tips: ['vault-intro'], unlockedTier: 8, selectedTier: tier, tutorial: TUTORIAL_DONE, coins: 1e9, totalCracks: 3000, rockCount: 3000,
     tierCracks: Array<number>(8).fill(400), titan: { ...defaultSave().titan, ...titan },
   };
   await page.addInitScript(([key, s]) => {
