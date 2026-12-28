@@ -622,11 +622,13 @@ export function drawRevealPlate(ctx: Ctx, stage: Stage, r: Reveal, t: number, ca
   const { x: gx, y: gy, r: R } = stage.geode;
   const right = x + w / 2 + width / 2;
   const high = gy - R * 0.62;
-  if (r.isNew || r.newRadiant || r.best) {
+  // (a pair's stamps hang on its crystals, and go when they do)
+  const gone = !!r.twin && flown(r, t);
+  if (!gone && (r.isNew || r.newRadiant || r.best)) {
     const at = r.twin ? gx - R * 0.55 : right - (r.isNew || r.newRadiant ? 30 : 39);
     drawWord(ctx, r.isNew || r.newRadiant ? 'new' : 'best', dpr, at, r.twin ? high : cy + tall / 2 - 8, age - 0.16, 9, calm, Infinity, -0.05);
   }
-  if (r.newTwin) drawWord(ctx, 'new', dpr, gx + R * 0.65, high, age - 0.24, 9, calm, Infinity, 0.05);
+  if (r.newTwin && !gone) drawWord(ctx, 'new', dpr, gx + R * 0.65, high, age - 0.24, 9, calm, Infinity, 0.05);
   ctx.restore();
 }
 

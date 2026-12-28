@@ -206,12 +206,14 @@ function prism(at: FindMoment): void {
   ctx.globalCompositeOperation = 'lighter';
   const long = R * 3.3;
   const w = long * 0.92;
-  for (let i = 0; i < 3; i++) {
+  // (beside the two halves of a Mega two of them do: the room is paid for once more there)
+  const fans = at.reveal.mega ? 2 : 3;
+  for (let i = 0; i < fans; i++) {
     const sway = calm ? 0 : Math.sin(u * 0.75 + i * 2.1) * 0.1;
     ctx.save();
     ctx.translate(x, y - R * 0.3);
-    ctx.rotate((i - 1) * 1.08 * (0.4 + 0.6 * come) + sway);
-    ctx.globalAlpha = base * come * (i === 1 ? 0.62 : 0.78);
+    ctx.rotate((i - (fans - 1) / 2) * 1.08 * (0.4 + 0.6 * come) + sway);
+    ctx.globalAlpha = base * come * (fans === 3 && i === 1 ? 0.62 : 0.78);
     ctx.drawImage(fanSprite(), -w / 2, -long * (0.5 + 0.5 * come), w, long * (0.5 + 0.5 * come));
     ctx.restore();
   }
@@ -341,7 +343,8 @@ const radiantFind: FindPainter = {
       }
       ctx.globalAlpha = base;
     }
-    if (u >= 0) petalRow(at, BEHIND, 0.86, 0);
+    // (the halves of a Mega would hide them)
+    if (u >= 0 && !r.mega) petalRow(at, BEHIND, 0.86, 0);
   },
   front(at) {
     if (at.since < 0) return;
