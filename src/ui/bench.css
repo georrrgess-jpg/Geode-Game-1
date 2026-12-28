@@ -249,7 +249,10 @@
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.4), transparent 50%), linear-gradient(90deg, #b35a10, #e88a1a);
   transition: transform 0.4s;
 }
-.ns-track b { position: absolute; inset: 0; display: grid; place-items: center; font: 400 13px/1 var(--display); text-shadow: var(--outline-sm); white-space: nowrap; }
+/* the hammer stands at --at of the lane (26px shorter than the track); the words fill the side with more room:
+   from its head to the picture, and past the middle from the start to its handle */
+.ns-track b { position: absolute; inset: 0 15px 0 calc((100% - 26px) * var(--at, 0) + 23px); display: grid; place-items: center; font: 400 13px/1 var(--display); text-shadow: var(--outline-sm); white-space: nowrap; }
+.next-strip.is-past .ns-track b { left: 2px; right: calc(100% - (100% - 26px) * var(--at, 1) + 4px); }
 .ns-lane { position: absolute; inset: 0 40px 0 0; transition: transform 0.4s; pointer-events: none; }
 .ns-walker { position: absolute; left: -3px; top: -3px; width: 25px; height: 25px; filter: drop-shadow(0 1px 1px rgba(20, 6, 0, 0.7)); }
 .ns-walker > * { width: 100%; height: 100%; }
@@ -275,6 +278,9 @@
   @keyframes streak-fall { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
   .nest.is-ready .bd-egg-shell { animation: none; }
   .ns-lane, .ns-fill { transition: none; }
+}
+@container shell (max-width: 350px) {
+  .ns-track b { font-size: 11.5px; } /* the longest place name still fits beside the hammer half way */
 }
 @container shell (max-height: 540px) and (min-width: 500px) {
   /* no height for it: the Journey key leads there */

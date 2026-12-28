@@ -46,6 +46,9 @@ export function createNextStrip({ engine }: UiContext, open: (fromKeyboard: bool
       said = key;
       setClass(node, 'is-full', full);
       setText(words, full ? `Travel to ${name}` : `${name} ${percent}%`);
+      // the words keep to the longer side of the hammer (bench.css), so it never walks over them
+      setClass(node, 'is-past', share >= 0.49);
+      words.style.setProperty('--at', share.toFixed(3));
       fill.style.transform = `scaleX(${share.toFixed(3)})`;
       lane.style.transform = `translateX(${(share * 100).toFixed(1)}%)`;
       node.setAttribute('aria-label', full ? `${name} can be opened. Travel.` : `Next place: ${name}, ${percent}% saved. Open the Journey.`);
