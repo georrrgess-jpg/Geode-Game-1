@@ -944,6 +944,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       // past the end of the road every Mastery Star is a master level, as the Journey counts them
       const level = s.artisanLevel + s.masteryStars;
       setText(artisanLevel, String(level));
+      artisan.dataset.digits = String(String(level).length);
       artisanRing.style.setProperty('--p', Math.min(1, s.artisanXp / xpForLevel(s.artisanLevel)).toFixed(3));
       const rank = rankFor(s.artisanLevel);
       const badge = rankArt(s.artisanLevel);
