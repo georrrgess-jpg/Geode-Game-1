@@ -65,7 +65,7 @@ export function player(who: Player): SaveState {
     };
   }
   return {
-    ...base, ...common, wardrobe: LOOKS_WON, coins: 9.87e14, gems: 98_765, lifetimeCoins: 4e16, hammerLevel: 128, luckLevel: 62, chiselLevel: 28, unlockedTier: 9, selectedTier: 8,
+    ...base, ...common, wardrobe: { ...LOOKS_WON, worn: { atlas: 'worldturtle', prismfox: 'voidfox' } }, coins: 9.87e14, gems: 98_765, lifetimeCoins: 4e16, hammerLevel: 128, luckLevel: 62, chiselLevel: 28, unlockedTier: 9, selectedTier: 8,
     artisanLevel: 58, artisanXp: 900, claimedLevels: upTo(52).slice(1), totalCracks: 19_500, rockCount: 19_500,
     tierCracks: [2900, 2900, 2100, 2200, 2300, 2300, 2400, 2100, 300], ownedHammers: ALL_HAMMERS.map((h) => h.id), equippedHammer: 'cosmic', chestsReady: 3,
     discovered: crystals(9, 4_321), radiant: Object.fromEntries(CRYSTALS.filter((_, i) => i % 5 === 0).map((c) => [c.id, 1])), skills: { ...SKILL_MAX, trainer: 1 },
