@@ -172,7 +172,7 @@ export const buddiesSheet: SheetFactory = (ctx) => {
           const low = h - over < 200;
           // his feet clear of his name, also where it takes two lines
           below = Math.max(low ? 46 : 54, plate.offsetHeight + (low ? 14 : 16));
-          size = fitFigure(chosen, w - 26, h - below - 2, 360, masteryProgress(save().owned[chosen]?.rocks ?? 0).step >= TRICK_FROM, looked()?.id ?? null);
+          size = fitFigure(chosen, w - 26, h - over + Math.min(over, 40) - below - 2, 360, masteryProgress(save().owned[chosen]?.rocks ?? 0).step >= TRICK_FROM, looked()?.id ?? null);
         }
         const y = h - below;
         // (it never moves, so it is a picture of its own; without it he stands on his cushion)
@@ -405,7 +405,7 @@ export const buddiesSheet: SheetFactory = (ctx) => {
           const feat = skin?.feat && SKIN_FEATS[skin.feat];
           const way = !skin ? 'Not met' : feat ? `${feat.need} ${feat.unit}` : 'Capsule';
           c.sub.innerHTML = has ? '' : lockIcon();
-          c.sub.append(worn ? 'Worn' : has ? getBuddy(who).name.split(' ').find((x) => !/^the$/i.test(x)) ?? '' : way);
+          c.sub.append(worn ? 'Worn' : has ? getBuddy(who).name.split(' ').find((x) => !/^the$/i.test(x))?.replace(/[^\p{L}'-]/gu, '') ?? '' : way);
           setClass(node, 'is-owned', has);
           setClass(node, 'is-locked', !has);
           setClass(node, 'is-worn', worn);

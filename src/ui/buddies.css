@@ -86,7 +86,7 @@
 .bd-room img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 86%; }
 .bd-room .bd-pedestal { inset: auto; object-fit: cover; object-position: 50% 0; }
 /* he may stand out of his stage at the top: into the empty middle of the title's plank */
-.bd-stage > .bd-canvas { top: -40px; height: calc(100% + 40px); }
+.bd-stage > .bd-canvas { top: -60px; height: calc(100% + 60px); }
 .is-missing .bd-pedestal { visibility: hidden; }
 .bd-room::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20, 6, 8, 0.72), rgba(20, 6, 8, 0.15) 34%, transparent 60%, rgba(16, 6, 4, 0.82)); }
 .bd-rays { display: none; overflow: hidden; -webkit-mask: radial-gradient(closest-side at 50% 52%, #000 30%, transparent 96%); mask: radial-gradient(closest-side at 50% 52%, #000 30%, transparent 96%); }
@@ -103,7 +103,7 @@
 #hud .bd-shape .bd-pic.is-egg { height: 66% !important; }
 .is-missing .bd-canvas { display: none; }
 /* (plain wrapping: in a column this narrow Safari's pretty wrapping puts one word on a line) */
-.bd-blurb { position: absolute; left: 11px; top: 11px; width: 80px; font-size: 11px; font-weight: 800; line-height: 1.22; color: #ffe7bd; text-shadow: 0 1px 2px var(--line), 0 0 5px var(--line); pointer-events: none; }
+.bd-blurb { position: absolute; left: 7px; top: 7px; width: 88px; padding: 4px 6px 5px; border-radius: 9px; background: rgba(24, 9, 6, 0.66); font-size: 11px; font-weight: 800; line-height: 1.22; color: #ffe7bd; text-shadow: 0 1px 2px var(--line), 0 0 5px var(--line); pointer-events: none; }
 #hud .bd-blurb { text-wrap: wrap; }
 .bd-blurb:empty { display: none; }
 .bd-name { position: absolute; left: 50%; bottom: 8px; display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 150px); translate: -50% 0; pointer-events: none; }
@@ -150,8 +150,10 @@
 
 /* every look there is: the collector cards of the hammers (armory.css), each figure larger than its frame */
 .bd-rack { min-height: 0; margin: 0 -14px; overflow-x: clip; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; overflow-anchor: none; scrollbar-width: none; background: linear-gradient(180deg, rgba(14, 4, 1, 0.5), transparent 16px), rgba(24, 9, 2, 0.4); outline: none; }
+/* two whole rows stand in sight: his stage gives the room for them (a card is 1.3 times as high as it is wide) */
+[data-part='looks'] > .bd-lower { min-height: calc(36px + 38px + 2.6 * (100cqw - 90px) / 3); }
 .bd-rack::-webkit-scrollbar { display: none; }
-.bd-looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 17px; padding: 14px 18px 16px; overflow-x: clip; }
+.bd-looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 17px; padding: 14px 28px 12px; overflow-x: clip; }
 .bd-look .ar-pic { left: 50%; top: auto; bottom: 14.5%; width: 114%; height: auto; aspect-ratio: 1; margin-left: -57%; pointer-events: none; }
 .bd-look:is(.r-legendary, .r-celestial, .r-primordial) .ar-pic { width: 122%; margin-left: -61%; }
 #hud .bd-look .ar-pic .bd-pic { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
@@ -274,7 +276,10 @@
   #hud .bd-tabs .kit-tab::before { inset: -5px 0; }
   .bd-tabs .kit-tab .ico { display: none; }
   .bd-rack { margin-inline: -12px; }
-  .bd-looks { gap: 14px 15px; padding-inline: 16px; }
+  .is-dressing > .bd-name { max-width: calc(100% - 116px); bottom: 4px; gap: 1px; }
+  .is-dressing > .bd-name b { font-size: var(--t16); white-space: nowrap; }
+  [data-part='looks'] > .bd-lower { min-height: calc(31px + 32px + 2.6 * (100cqw - 76px) / 3); }
+  .bd-looks { gap: 10px 14px; padding: 13px 24px 9px; }
   .bd-next.is-looks { height: 28px; margin: -3px 0 3px; }
   #hud .bd-act { width: 50px; height: 50px; }
   .bd-act .ico { width: 21px; height: 21px; }
@@ -295,8 +300,9 @@
 @container shell (max-height: 540px) and (min-width: 500px) {
   .sheet-buddies .sheet-body { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto minmax(0, 1fr); column-gap: 18px; padding: 8px 16px 0; }
   .bd-stage { grid-area: 1 / 1 / 3 / 2; margin-bottom: 8px; }
+  .bd-stage > .bd-canvas { top: -40px; height: calc(100% + 40px); }
   #hud .bd-tabs { margin-top: 0; }
-  .bd-lower { grid-template-rows: auto minmax(0, 1fr); }
+  .bd-lower, [data-part='looks'] > .bd-lower { grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
   .sheet-buddies .sheet-body > :not(.bd-stage) { grid-column: 2; }
   .bd-grid { grid-template-columns: repeat(9, minmax(0, 1fr)); }
   .bd-board { align-self: center; }
