@@ -201,9 +201,14 @@ const module: BuddyModule = {
         cheer: { ...module.poses.cheer, ...mine, aura: [0, 0, 0], armR: [0, 0, 0], icicle: [0, 0, UP] },
       });
 
+      /** A snow star with its middle at x, y. */
+      const flake = (h: Hatch, x: number, y: number, turn: number, size: number, alpha: number): void => {
+        h.pic('buddy/aurorakit_star', x - STAR[0], y - STAR[1], turn, size, size, alpha, STAR[0], STAR[1]);
+      };
+
       return play(s, {
         seconds: 6.4,
-        moments: [2.45, 3.85, 6.1],
+        moments: [2.45, 4.5, 6.1],
         glow: '#3CF0B4',
         colours: ['#EFFFF4', '#3CF0B4', '#58C8FF', '#FF8CD8'],
         cues: [
@@ -401,7 +406,7 @@ const module: BuddyModule = {
             if (spray > 0) {
               for (let i = 0; i < 9; i++) {
                 const q = (t * 3.1 + i / 9) % 1;
-                h.pic('buddy/aurorakit_star', x + (px(Math.max(0, u - 0.1)) - px(u)) * q * 2 + (noise(i) - 0.5) * 44 * big, y - 4 - 24 * q * big - 8 * noise(i + 4), t * 6 + i, 0.32 * (1 - q) * big + 0.05, undefined, spray * (1 - q));
+                flake(h, x + (px(Math.max(0, u - 0.1)) - px(u)) * q * 2 + (noise(i) - 0.5) * 44 * big, y - 4 - 24 * q * big - 8 * noise(i + 4), t * 6 + i, 0.32 * (1 - q) * big + 0.05, spray * (1 - q));
               }
             }
             const call = t < WAND ? 0 : 1 - span(t, WAND, WAND + 0.7);
@@ -413,7 +418,7 @@ const module: BuddyModule = {
             const tall = low - top;
             for (let i = 0; i < 16; i++) {
               const y = top + ((noise(i + 60) * tall + t * (16 + 14 * noise(i))) % tall);
-              h.pic('buddy/aurorakit_star', -half + noise(i + 90) * half * 2 + 6 * Math.sin(t + i), y, t * (i % 2 ? 0.7 : -0.7) + i, 0.16 + 0.26 * noise(i + 30), undefined, snow * 0.85);
+              flake(h, -half + noise(i + 90) * half * 2 + 6 * Math.sin(t + i), y, t * (i % 2 ? 0.7 : -0.7) + i, 0.16 + 0.26 * noise(i + 30), snow * 0.85);
             }
           }
         },

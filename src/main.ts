@@ -287,7 +287,7 @@ function boot(hotData: unknown, backend?: Parameters<typeof createStorage>[0]): 
   // Only what is drawn on a canvas there: pages show their pictures by address, and all the skins would unpack 125 MB.
   const BEHIND: Record<string, string[]> = {
     'nav-map': ['map/'], 'tier-chip': ['map/'], 'dig-btn': ['dig/'], 'shop-btn': ['hammer/'],
-    'vault-btn': ['vault/roll_geode', 'vault/roll_seam', 'vault/roll_rest', 'scene/stands'],
+    'vault-btn': ['vault/roll_geode', 'vault/roll_rest', 'vault/roll_restseam', 'scene/stands'],
     'chest-btn': ['chest/stage', 'chest/lock'], // (all of its three grades would unpack 30 MB)
   };
   /** When a finger last touched anything but the rock: a menu may be built in the frames after it. */

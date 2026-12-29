@@ -23,7 +23,7 @@ import type { DigController } from '../dig/types';
 import { PASS_OPEN_LEVEL, passRewards } from '../pass/data';
 import { createPass } from '../pass/model';
 import type { PassController } from '../pass/types';
-import { CAPSULE_GEMS, capsuleOffer, capsuleView, fillCapsule, takeSkin, winSkins, type WardrobeController } from '../vault/capsule';
+import { CAPSULE_GEMS, capsuleOffer, capsuleView, fillCapsule, skinFeat, takeSkin, winSkins, type Deeds, type WardrobeController } from '../vault/capsule';
 import { createVault } from '../vault/model';
 import { skinById, SKINS } from '../vault/catalog';
 import { setStarFloor } from '../vault/stars';
@@ -920,6 +920,7 @@ export function createEngine(deps: EngineDeps): Engine {
       save();
       return true;
     }),
+    deed: (feat) => skinFeat(feat, deeds()),
     look: (id) => {
       const at = state.wardrobe.fresh.indexOf(id);
       if (at < 0) return;
@@ -928,11 +929,16 @@ export function createEngine(deps: EngineDeps): Engine {
     },
   };
 
+  function deeds(): Deeds {
+    return {
+      medals: state.titan.medals,
+      places: Math.max(state.unlockedTier, ...state.tierCracks.map((n, i) => (n > 0 ? i + 1 : 0))),
+      crystals: Object.values(state.discovered).filter((n) => n > 0).length,
+    };
+  }
   /** A deed that wins a Primordial look hands it over at once. */
   function winLooks(): void {
-    const places = Math.max(state.unlockedTier, ...state.tierCracks.map((n, i) => (n > 0 ? i + 1 : 0)));
-    const crystals = Object.values(state.discovered).filter((n) => n > 0).length;
-    for (const { id, buddy } of winSkins(state.wardrobe, { medals: state.titan.medals, places, crystals })) emit({ type: 'look-won', id, buddy });
+    for (const { id, buddy } of winSkins(state.wardrobe, deeds())) emit({ type: 'look-won', id, buddy });
   }
 
   // ---------------------------------------------------------------- the Titans
