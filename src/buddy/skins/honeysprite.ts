@@ -243,7 +243,7 @@ const queen: BuddyModule = {
           ctx.globalAlpha = was * dark;
           ctx.fillStyle = hive;
           ctx.fillRect(-half, top, half * 2, low - top);
-          const lit = 0.3 * span(t, FALL, 1.3) + 0.5 * span(t, OPEN - 0.1, OPEN + 0.3) - 0.35 * easeInOut(span(t, 3, WIDE + 0.4));
+          const lit = 0.3 * span(t, FALL, 1.3) + 0.5 * span(t, OPEN - 0.1, OPEN + 0.3) - 0.8 * easeInOut(span(t, 3, WIDE + 0.5));
           if (lit > 0) {
             ctx.globalAlpha = was * lit;
             ctx.fillStyle = warm;
@@ -253,9 +253,11 @@ const queen: BuddyModule = {
           ctx.lineWidth = 1.5;
           for (let i = 0; i < ROUNDS; i++) {
             const wave = hold(span(t, FALL + i * 0.07, FALL + 0.42 + i * 0.07), 0.3) + hold(span(t, OPEN + i * 0.05, OPEN + 0.42 + i * 0.05), 0.3) + 0.6 * hold(span(t, CALL + i * 0.055, CALL + 0.4 + i * 0.055), 0.3);
-            ctx.globalAlpha = was * dark * (0.05 + 0.4 * wave);
-            ctx.fillStyle = i % 2 ? '#E8782A' : '#FFA83A';
-            ctx.fill(comb[i]!);
+            if (wave > 0) {
+              ctx.globalAlpha = was * dark * 0.45 * wave;
+              ctx.fillStyle = i % 2 ? '#E8782A' : '#FFA83A';
+              ctx.fill(comb[i]!);
+            }
             ctx.globalAlpha = was * dark * Math.min(1, 0.26 + 0.035 * i + 0.5 * wave);
             ctx.strokeStyle = wave > 0.2 ? '#FFD88A' : '#C46A3A';
             ctx.stroke(comb[i]!);

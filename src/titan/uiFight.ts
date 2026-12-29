@@ -14,6 +14,7 @@ import {
 } from './uiArena';
 import { bakeStar, breakOpen, burstOff, type Score, scoreOf } from './uiFinale';
 import { BAND_H, CORE_BIG, createSigns, ringReach, SEAL_HUES, softLight, type Signs } from './uiSigns';
+import { createWounds } from './uiWounds';
 
 export { lookOf };
 
@@ -50,6 +51,16 @@ const HEFT: Record<Weight, { stop: number; shake: number; chips: number; flare: 
   armour: { stop: 0.14, shake: 14, chips: 26, flare: 1.7 },
   finish: { stop: 0.3, shake: 14, chips: 30, flare: 2.4 },
 };
+/** How hard it throws him back, and how many rays of light burst from the place. */
+const THROW: Record<Weight, { push: number; rays: number; long: number }> = {
+  good: { push: 0.42, rays: 0, long: 0 },
+  perfect: { push: 0.78, rays: 7, long: 0.34 },
+  strike: { push: 0.3, rays: 0, long: 0 },
+  last: { push: 0.85, rays: 9, long: 0.42 },
+  armour: { push: 1.25, rays: 12, long: 0.62 },
+  finish: { push: 0.6, rays: 14, long: 0.8 },
+};
+const RAYS = 0.36;
 
 /** Where things are on the screen, in CSS pixels. */
 export interface Frame {
@@ -183,6 +194,7 @@ export function createScene(calm: () => boolean): Scene {
   let dust: HTMLCanvasElement | null = null;
   let shards: HTMLCanvasElement[] = [];
   let crystals: HTMLCanvasElement[] = [];
+  let pile: HTMLCanvasElement[] = []; // of them, what lies round him at the end
   let heartPic: HTMLCanvasElement | null = null;
   let ray: HTMLCanvasElement | null = null;
   let star: HTMLCanvasElement | null = null;
@@ -235,6 +247,11 @@ export function createScene(calm: () => boolean): Scene {
   const puffs = Array.from({ length: 14 }, () => ({ x: 0, y: 0, vx: 0, t: 9, s: 0 }));
   const hits = Array.from({ length: 6 }, () => ({ x: 0, y: 0, t: 9, n: 0, big: false }));
   const motes = Array.from({ length: MOTES }, (_, i) => ({ x: ((i * 61) % 97) / 97, y: ((i * 37) % 89) / 89, k: 0.65 + ((i * 29) % 17) / 21 }));
+  /** Thrown back by a blow: his whole figure tips and gives, and swings home. */
+  const knock = { tilt: 0, v: 0, give: 0 };
+  /** The rays of a great blow, and the room behind him that goes dark for it. */
+  const blast = { t: 9, x: 0, y: 0, n: 0, long: 0, dim: 0, turn: 0 };
+  const wounds = createWounds();
   /** He breaks open: how far it has come, where the crystal left him, and how his whole figure is thrown about. */
   const fin = {
     on: false, clean: false, t: 0, n: 0, open: false, top: false, sat: false, over: false, score: scoreOf(false, false) as Score,
@@ -246,6 +263,7 @@ export function createScene(calm: () => boolean): Scene {
   /** What he pays, on its way past the player: it grows as it comes. */
   const prizes = Array.from({ length: 16 }, () => ({ x: 0, y: 0, vx: 0, vy: 0, a: 0, va: 0, t: 9, wait: 0, pic: 0 }));
   let rush = 0; // how far the light of a beam has run
+  let realNow = 0; // seconds of this frame by the clock
   let nChip = 0;
   let nGem = 0;
   let nShock = 0;
@@ -315,6 +333,19 @@ export function createScene(calm: () => boolean): Scene {
     const f = flares[nFlare++ % flares.length]!;
     f.x = x; f.y = y; f.r = 74 * heft.flare; f.t = 0;
     punch = Math.max(punch, heft.flare * 0.022);
+    const u = unit() * cam.k;
+    const { push, rays, long } = THROW[swing.weight];
+    const side = Math.abs(x - frame.x) > 6 ? Math.sign(x - frame.x) : swing.dir;
+    wounds.add(rig, (x - frame.x - cam.x) / u, (y - frame.feet - cam.y) / u, Math.min(1, heft.shake / 14));
+    if (swing.weight === 'armour' || swing.weight === 'finish') wounds.blaze();
+    if (!calm()) {
+      knock.v -= side * push;
+      knock.give = Math.max(knock.give, push * 0.085);
+      if (rays) {
+        blast.t = 0; blast.x = x; blast.y = y; blast.n = rays; blast.long = long * frame.figure; blast.turn = Math.random() * TAU;
+        blast.dim = swing.weight === 'armour' || swing.weight === 'finish' ? 0.55 : 0;
+      }
+    }
     if (swing.damage > 0 && (swing.weight === 'strike' || swing.weight === 'last' || swing.weight === 'armour')) {
       const n = hits[nHit++ % hits.length]!;
       n.x = x; n.y = y - 26; n.n = Math.round(swing.damage); n.t = 0; n.big = swing.weight !== 'strike';
@@ -330,6 +361,42 @@ export function createScene(calm: () => boolean): Scene {
     const f = flares[nFlare++ % flares.length]!;
     f.x = x; f.y = y; f.r = r; f.t = 0;
   }
+  /** Swings back after a blow; it stands still with the world. */
+  function recoil(dt: number): void {
+    knock.v += (-150 * knock.tilt - 11 * knock.v) * dt;
+    knock.tilt += knock.v * dt;
+    knock.give *= Math.exp(-dt * 13);
+  }
+  /** Behind him, for a great blow alone. */
+  function drawDim(): void {
+    if (!blast.dim || blast.t >= RAYS) return;
+    c.globalCompositeOperation = 'destination-over';
+    c.globalAlpha = blast.dim * Math.min(1, (1 - blast.t / RAYS) * 1.6);
+    c.fillStyle = '#1a0c07';
+    c.fillRect(0, 0, frame.w, frame.h);
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'source-over';
+  }
+  function drawBlast(real: number): void {
+    if (blast.t >= RAYS || !ray) return;
+    // they stand with the stillness of the blow, already half way out
+    if (stop <= 0 || blast.t < 0.06) blast.t += real;
+    const k = Math.min(1, blast.t / RAYS);
+    const e = 1 - (1 - k) ** 3;
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = Math.min(1, (1 - k) * 1.5);
+    for (let i = 0; i < blast.n; i++) {
+      const long = blast.long * (i % 2 ? 0.62 : 1) * (0.45 + 0.7 * e);
+      const wide = long * 0.2 * (1 - k * 0.7);
+      c.save();
+      c.translate(blast.x, blast.y);
+      c.rotate(blast.turn + (i / blast.n) * TAU + (i % 3) * 0.13);
+      c.drawImage(ray, long * 0.16 * e, -wide / 2, long, wide);
+      c.restore();
+    }
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'source-over';
+  }
   // ------------------------------------------------------------ he breaks open
   const hasBody = (): boolean => !!bodyFor(tier) && !!sprite(rig.body.sheet);
   function openNow(): void {
@@ -337,11 +404,13 @@ export function createScene(calm: () => boolean): Scene {
     fin.x = spot.x; fin.y = spot.y;
     fin.open = true;
     breakOpen(rig, tier, fin.clean);
+    wounds.pour(fin.x, fin.y, false);
   }
   /** Straight to the end of it. */
   function settle(): void {
     if (!fin.open) openNow();
     fin.top = fin.sat = fin.over = true;
+    wounds.pour(fin.x, fin.y, true);
     fin.n = 9;
     fin.t = Math.max(fin.t, fin.score.over);
     fin.tilt = fin.push = fin.lift = fin.squash = fin.turn = 0;
@@ -358,7 +427,9 @@ export function createScene(calm: () => boolean): Scene {
       const side = fin.n % 2 ? 1 : -1;
       burstOff(rig, tier, fin.n, spot);
       toScreen(spot.x, spot.y, seat);
-      chip(seat.x, seat.y, 9, 400);
+      wounds.add(rig, spot.x, spot.y, 0.9);
+      wounds.blaze();
+      chip(seat.x, seat.y, 12, 440);
       light(seat.x, seat.y, 105);
       shock(seat.x, seat.y, 62);
       shake(7);
@@ -839,8 +910,9 @@ export function createScene(calm: () => boolean): Scene {
     drawHalo();
     c.save();
     c.translate(frame.x + cam.x, frame.feet + cam.y - fin.lift * unit() * cam.k);
-    c.scale(cam.k * near * (1 + fin.squash), cam.k * near * (1 - fin.squash));
-    c.rotate(fin.tilt);
+    const give = fin.squash + knock.give;
+    c.scale(cam.k * near * (1 + give), cam.k * near * (1 - give));
+    c.rotate(fin.tilt + knock.tilt);
     if (fin.turn) {
       const mid = -44 * unit();
       c.translate(0, mid);
@@ -849,6 +921,7 @@ export function createScene(calm: () => boolean): Scene {
       c.translate(0, -mid);
     }
     rig.draw(c, 0, 0, frame.figure, t);
+    wounds.draw(c, rig, unit(), realNow, calm(), glow, hot);
     c.restore();
 
     // only he is on this canvas so far: a tint laid over what is there is a tint of him
@@ -1190,8 +1263,10 @@ export function createScene(calm: () => boolean): Scene {
         dust = bakeDust(place.floor[0]);
         shards = look.chips.map(shard);
         crystals = [look.hue, look.light, '#fff4dc'].map((ink) => bakeCrystal(ink));
+        pile = crystals.slice(0, 2);
         heartPic = bakeCrystal(look.light, 256);
         ray = bakeRay(look.light);
+        wounds.prepare(look.breath, tier);
       }
       star ??= bakeStar();
       scene.clear();
@@ -1272,6 +1347,7 @@ export function createScene(calm: () => boolean): Scene {
     ending(on) { ended = on; },
     clear() {
       t = 0; stop = 0; quake = quakeFor = 0; near = 1; lit = dark = veil = shadeNow = 0; opened = ended = false; endK = 0; punch = 0; lean = leanTo = centre = 0;
+      wounds.clear(); knock.tilt = knock.v = knock.give = 0; blast.t = 9;
       zoom = 1; grip = 0; arm.up = false; loose.needle = null; beamNow = 0; floorHit = 0; swing.on = false; touched = false;
       fin.on = fin.open = fin.top = fin.sat = fin.over = false; fin.t = fin.n = 0; fin.beat = null; actor.finale = null;
       fin.tilt = fin.push = fin.lift = fin.squash = fin.turn = 0; fin.small = 1; rig.sit(0);
@@ -1283,8 +1359,10 @@ export function createScene(calm: () => boolean): Scene {
     },
     draw(dt, real, v) {
       clock += real;
+      realNow = real;
       stop = Math.max(0, stop - real);
       finale(dt);
+      recoil(dt);
       camera(real, v);
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.globalAlpha = 1;
@@ -1299,6 +1377,11 @@ export function createScene(calm: () => boolean): Scene {
         scene.stomp(1.1, m.move.side === 'left' ? -1 : m.move.side === 'right' ? 1 : 0);
       }
       drawTitan(v, dt);
+      c.save();
+      c.translate(frame.x + cam.x, frame.feet + cam.y);
+      wounds.drawHeap(c, unit() * cam.k, dt, pile);
+      c.restore();
+      drawDim();
       flying(dt, false);
       weather(dt, v?.phase === 2 && !fin.on);
       if (v) {
@@ -1308,6 +1391,7 @@ export function createScene(calm: () => boolean): Scene {
         if (fin.sat) drawStars(Math.min(1, (fin.t - fin.score.sit) * 5 + 0.2));
         drawSigns(v);
       }
+      drawBlast(real);
       drawSwing(real);
       flying(stop > 0 ? 0 : real, true);
       drawPrizes(dt);
