@@ -37,12 +37,12 @@
 .hs-fact { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
 .hs-fact .ico { flex: none; width: 24px; height: 24px; }
 .hs-fact b { font-size: var(--t16); font-weight: 800; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; }
-/* the own hammer: what it earns on the left, its five forms beside it */
-.hs.is-own .hs-facts { flex-direction: row; align-items: stretch; gap: 10px; }
-.hs.is-own .hs-line:first-child { flex: 0 1 25%; height: auto; }
-.hs.is-own .hs-line .hs-fact { flex-direction: column; gap: 2px; text-align: center; }
-.hs.is-own .hs-line .hs-fact b { font-size: var(--t13); }
-.hs.is-own .hs-line + .hs-line { display: none; }
+/* the own hammer: its five forms in a row; what it earns stands on the plate */
+.hs-earn { display: flex; flex: none; align-items: center; gap: 7px; margin: 0 8px 0 auto; color: #4a2208; }
+.hs-earn[hidden] { display: none; }
+.hs-earn .ico { flex: none; width: 28px; height: 28px; }
+.hs-earn b { font-size: var(--t16); font-weight: 900; line-height: 1.1; white-space: nowrap; }
+.hs.is-own .hs-line { display: none; }
 #hud .hs.is-own .hs-notches { display: flex; flex: 1; align-items: stretch; gap: 5px; width: auto; height: 53px; padding: 0; }
 .hs-form { position: relative; flex: 1 1 0; min-width: 0; height: 100%; overflow: hidden; overflow: clip; border-radius: var(--r-chip); background: radial-gradient(circle at 50% 45%, #7fc9a4, #2f7a58 70%, #1d5a40); box-shadow: inset 0 0 0 1.5px rgba(20, 8, 2, 0.6); }
 .hs-form .hs-peg { position: absolute; left: 14%; right: 14%; top: 4px; bottom: 0; }

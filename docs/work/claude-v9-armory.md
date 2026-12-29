@@ -10,6 +10,6 @@
 - Done: Hammers and Skins on one page (`sheetShop.ts` joins `armoryRack.ts` and `src/vault/skinsPage.ts` under `armoryStage.ts`); collector cards (`armoryCard.ts`); craft and replay (`armoryShow.ts`)
 - Pictures: `python art/armory9.py` makes frames and scenes of the cards, `python art/armory9.py hall front` the stage; `node tools/v9/skin-stills.cjs`, then `node tools/v8/skin-bounds.cjs`, the skins on the cards (again after a skin has changed)
 - Left for the owner of `src/vault/vault.css`: the old styles `.vk-*`, `.vp-skins` and `.vs-tabs` are no longer used
-- Tests on the merged build: types, 1234 unit tests, skins 19, hammers 34, layout gate and missing pictures pass; the vault tests pass (one failed under load and passed alone)
-- Failing, and not from this work: `paint-budget`, openings `jellybell` (3.2 of 3) and `timeglass` (5.1 of 4.6), the same with the old skin pictures; `overlap`, pages `levels` (`jl-pal`), `buddy` (`bd-pedestal`) and the vault's ten (`vo-leaf`)
+- Tests on the newest merged build: types, 1234 unit tests, skins 19, hammers 34, layout gate 24, overlap 27, scroll 2 all pass. On the merge before it: missing pictures, and the vault tests (one failed under load and passed alone)
+- Failing: `paint-budget`, opening `timeglass`, worst frame 5.4 of 4.6. It was over (5.1) with the old skin pictures too, so they are not the cause. `jellybell` passes since the last merge
 - Not tested: a real iPhone. The whole browser suite was not run in one go: `geode`, `journey`, `dig`, `buddies` and others outside this area were left out

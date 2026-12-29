@@ -410,7 +410,7 @@ const solarfox: BuddySkin = {
   id: 'solarfox',
   buddy: 'prismfox',
   name: 'Solar Fox',
-  blurb: 'She wears the night on her face and the morning on her tail',
+  blurb: 'She wears the night on her face and the morning on her tail.',
   rarity: 'CELESTIAL',
   module,
   strike(ctx, x, y, age, r) {
