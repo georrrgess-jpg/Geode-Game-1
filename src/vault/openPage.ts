@@ -2,7 +2,7 @@
 import { getCrystal, getTier } from '../data/catalog';
 import { button as kitButton, meter } from '../ui/kit';
 import { loadPack, spriteUrl } from '../render/sprites';
-import { button, el, type UiContext } from '../ui/dom';
+import { animate, button, el, reducedMotion, setClass, type UiContext } from '../ui/dom';
 import { skinById, SKINS } from './catalog';
 import { BOLTS, DOOR, DOOR_PACK, type DoorPartName } from './doorParts';
 import { createCapsuleBadge } from './capsuleBadge';
@@ -91,7 +91,7 @@ export function createOpenPage(
     pic.dataset.art = file;
     return pic;
   };
-  room.append(layer('room9_back', 'vd-backwall'), el('i', 'vd-shade'), buildDoor(), layer('room9_front', 'vd-frontwall'), ...Array.from({ length: 7 }, () => el('i', 'vd-dust')), el('i', 'vd-dusk'));
+  room.append(layer('room9_back', 'vd-backwall'), el('i', 'vd-shade'), el('i', 'vd-archwall'), buildDoor(), layer('room9_front', 'vd-frontwall'), ...Array.from({ length: 7 }, () => el('i', 'vd-dust')), el('i', 'vd-dusk'));
   const stage = el('div', 'vd-stage');
   /** Left of the door: the seat of the buddy capsule. */
   const seat = el('div', 'vd-seat', '', 'vault-seat');
@@ -110,9 +110,22 @@ export function createOpenPage(
 
   const desk = el('div', 'vd-desk');
   // their packs are on the way: each picture takes its place when it is there
-  for (const pack of [DOOR_PACK, 'vault-room9', 'vault-desk9']) {
+  // and all of one pack at once: unpacked first, then shown together over a room and a door painted in their tones (vault.css)
+  const show = async (pics: HTMLImageElement[], cls: string): Promise<void> => {
+    const here = pics.filter((pic) => art(pic.dataset.art!));
+    if (!here.length) return;
+    for (const pic of here) if (!pic.getAttribute('src')) pic.src = art(pic.dataset.art!);
+    await Promise.allSettled(here.map((pic) => pic.decode()));
+    // (from now on never one by one: a page that opens again shows them in its first frame)
+    for (const pic of here) pic.decoding = 'sync';
+    setClass(room, cls, true);
+    // (the wall fades in; the door is there whole, or its layers would show through each other)
+    if (cls === 'is-built' && node.offsetParent && !reducedMotion()) for (const pic of here) animate(pic, [{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
+  };
+  for (const pack of ['vault-room9', 'vault-desk9', DOOR_PACK]) {
     void loadPack(pack).then(() => {
-      for (const pic of room.querySelectorAll('img')) if (!pic.getAttribute('src')) pic.src = art(pic.dataset.art!);
+      if (pack === 'vault-room9') void show([...room.querySelectorAll<HTMLImageElement>(':scope > img')], 'is-built');
+      if (pack === DOOR_PACK) void show([...room.querySelectorAll<HTMLImageElement>('.vd > img')], 'is-hung');
       for (const name of ['panel', 'tray', 'medal']) if (art(`desk9_${name}`)) node.style.setProperty(`--${name}`, `url(${art(`desk9_${name}`)})`);
     });
   }

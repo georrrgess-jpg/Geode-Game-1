@@ -85,7 +85,7 @@
     radial-gradient(circle at 40% 34%, #8b9ba0, #55656b 38%, #2b373c 66%);
 }
 /* the front of the leaf, should its pictures be missing */
-.vo-edge:nth-child(7) { background: radial-gradient(circle, #ffd361 0 9%, #5b2f10 10% 30%, #c98a2c 31% 34%, #1c5a48 35% 78%, #c98a2c 79%); }
+.vo-edge:nth-child(7) { background: radial-gradient(closest-side, #0b0a10 6%, #b9812c 7% 12%, #6a3a18 13% 20%, #b9812c 24% 27%, #1d2430 28% 36%, #3b4758 37% 51%, #8a5a20 53% 58%, #05593f 59%, #04432f 82%, #7a4c1a 85%); }
 .vo-lock { transform: translateZ(calc(17 * var(--u))); }
 .vo-shade { position: absolute; inset: -1%; border-radius: 50%; background: #0b0402; opacity: 0; transform: translateZ(calc(18 * var(--u))); }
 /* the light that waits behind the leaf, and what it throws on the wall */
