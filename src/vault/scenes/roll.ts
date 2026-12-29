@@ -45,8 +45,8 @@ const LAST_STEP = BOLT + BOLT_GAP * 7 + 0.04;
 /** How far the round door stands open in the end, in degrees. */
 const WIDE = 112;
 /** Width of the door, and its middle from the middle of the resting geode, in design px. */
-const D = 236;
-const DOOR_Y = -98;
+export const D = 236;
+export const DOOR_Y = -98;
 const HOLE = (D * DOOR.jamb.hole) / 2 - 2;
 /** The height of the eye: everything in the hall runs towards it. */
 const HORIZON = -49;
@@ -83,6 +83,8 @@ export interface Door {
   picture(rarity: SkinRarity): HTMLImageElement | null;
   /** The parts have come. */
   dress(): void;
+  /** Where the door of the page stands, px from its place here, and how large against it: the show sets out from there. */
+  from(dx: number, dy: number, size: number): void;
 }
 
 /** The wall with the round door, and the halls behind it: elements, so the leaf can swing in depth. */
@@ -148,9 +150,14 @@ export function hangDoor(set: HTMLElement): Door {
     }
   };
   dress();
+  let start = { dx: 0, dy: 0, size: NEAR };
   const turn = (node: HTMLElement, deg: number, z = 0): void => void (node.style.transform = `translate(-50%, -50%) translateZ(calc(${z} * var(--u))) rotate(${deg}deg)`);
   const self: Door = {
     dress,
+    from(dx, dy, size) {
+      start = { dx, dy, size };
+      self.at(0);
+    },
     at(t) {
       // the key: up in an arc, a held moment before the lock, then in
       const fly = easeOut(seg(t, 0, KEY_IN - 0.1));
@@ -181,8 +188,10 @@ export function hangDoor(set: HTMLElement): Door {
       well.style.opacity = String(1 - (shown ? 0.92 : 0.2) * seg(k, 0.2, 0.62));
       const jolt = 1.6 * knock(t, KEY_IN, 0.16) + 2 * knock(t, TURN + 0.05, 0.18) + 1.2 * knock(t, BOLT + BOLT_GAP * 7, 0.12) + 5 * knock(t, SWUNG, 0.3);
       const lean = 0.15 * smooth(seg(t, KEY_IN, SWING - 0.1)) - 0.12 * smooth(seg(t, SWING, SWING + 0.42));
-      front.style.transform = `translateY(${jolt}px) scale(${NEAR + lean})`;
-      arch.style.transform = `translateY(${jolt * 0.5}px) scale(${NEAR + lean * 1.7})`;
+      const off = 1 - smooth(seg(t, 0, 0.5));
+      const size = (own: number): number => own + (start.size - own) * off;
+      front.style.transform = `translate(${start.dx * off}px, ${start.dy * off + jolt}px) scale(${size(NEAR + lean)})`;
+      arch.style.transform = `translate(${start.dx * off}px, ${start.dy * off + jolt * 0.5}px) scale(${size(NEAR + lean * 1.7)})`;
       if (shown) shown.style.transform = `scale(${DEEP})`;
     },
     tint: (color) => set.style.setProperty('--c', color),
