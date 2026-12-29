@@ -17,7 +17,7 @@ import hammers_lib as L
 import rig
 import skins_lib as K
 from buddies2 import Face, brass, enamel, hide, leaf, limb, mitt, soft, start, steel
-from buddies3 import arrow, coil, fur, soft_white, tuft, turned
+from buddies3 import arrow, coil, fur, geode_stone, green, soft_white, tuft, turned
 from hammers_lib import (U, ball, box, carve, crystal, cyl, extrude, glow, lathe, rivet, set_gem, smooth_lathe,  # noqa: F401
                          torus, tube, worked)
 from PIL import Image, ImageChops, ImageFilter
@@ -1013,8 +1013,233 @@ def phantomquill_extra(only):
             shot_('phantomquill', n, spark, px=4, line=0, joint=(0, -60))
 
 
-CAST = {'dragonsmith': dragonsmith, 'moonballerina': moonballerina, 'phantomquill': phantomquill}
-EXTRAS = {'dragonsmith': dragonsmith_extra, 'moonballerina': moonballerina_extra, 'phantomquill': phantomquill_extra}
+# ---------------------------------------------------------------- the mushroom king: mossy, whose house is a toadstool with a crown on it
+CAP = (-17, 4, 60)
+
+
+def toadstool(r, red, white, stem_, glow_=None, h=1.0):
+    """A small one, standing on the origin."""
+    smooth_lathe([(r * 0.42, 0), (r * 0.36, r * 0.5), (r * 0.3, r * 1.1 * h)], stem_)
+    z = r * 1.05 * h
+    smooth_lathe([(r * 0.3, z), (r * 0.94, z - r * 0.1), (r, z + r * 0.08), (r * 0.9, z + r * 0.4), (r * 0.6, z + r * 0.74), (r * 0.1, z + r * 0.88)], red)
+    for a, t, q in ((-20, 40, 0.2), (28, 62, 0.17), (-62, 66, 0.15), (60, 30, 0.13), (5, 8, 0.15), (-160, 50, 0.2)):
+        A, T = math.radians(a - 90), math.radians(t)
+        ball(1, white, at=(r * 0.95 * math.sin(T) * math.cos(A), r * 0.95 * math.sin(T) * math.sin(A), z + r * 0.05 + r * 0.82 * math.cos(T)), scale=(r * q, r * q, r * 0.07), rot=(0, t, a - 90), detail=3)
+
+
+def mushroomking():
+    f = start(8)
+    fc = Face()
+    fc.blush = rig.material('blush', '#FF8E86', rough=0.6, emit='#FF6A5C', emit_strength=0.14)
+    skin = worked('#B8895E', '#F6DDB6', '#FFF0D6', '#FFFFFF', rough=0.34, coat=0.55, relief='pebble', strength=0.12, wear=0.3, dirt=0.45, soot='#4A2814')
+    pale = worked('#D8B088', '#FFF6E4', '#FFFFFF', '#FFFFFF', rough=0.36, coat=0.5, wear=0.2, dirt=0.35, soot='#6A4428')
+    red = worked('#8E0A14', '#E8262A', '#FF5A48', '#FFB49A', rough=0.14, coat=1.0, relief='fine', strength=0.05, wear=0.35, dirt=0.4, soot='#4A0410')
+    spot = worked('#D8C0A4', '#FFF8EC', '#FFFFFF', '#FFFFFF', rough=0.6, coat=0.2, relief='pebble', strength=0.3, wear=0.2, dirt=0.3)
+    stem_ = worked('#B89468', '#F4E2C2', '#FFF4DE', '#FFFFFF', rough=0.5, coat=0.25, relief='brushed', strength=0.35, wear=0.4, dirt=0.6, soot='#4A3018')
+    velvet = worked('#12380E', '#2F7A24', '#4FA436', '#A8E070', rough=0.85, coat=0, relief='fine', strength=0.5, wear=0.55, dirt=0.55, soot='#061A06')
+    lining = worked('#5C0A1C', '#B01C34', '#D84452', '#FF9A98', rough=0.5, relief='fine', strength=0.2, wear=0.3, dirt=0.5)
+    gold = worked('#7A4410', '#F6BC50', '#FFDE8A', '#FFF8DC', metal=1, rough=0.14, coat=0.4, wear=0.8, dirt=0.55)
+    fur = worked('#B8B0A4', '#FFFDF6', '#FFFFFF', '#FFFFFF', rough=0.8, relief='fine', strength=0.4, wear=0.1, dirt=0.5, soot='#5A4A3C')
+    fleck = rig.material('fleck', '#2A1A1E', rough=0.6)
+    greens = [green(i) for i in range(3)]
+    warm, spore = glow('#FFC24A', 1.5), glow('#8CFFD8', 1.5)
+    iris = rig.gem('iris', '#2FA84C', glow=0.7)
+    ruby, em = rig.gem('ruby', '#FF3048', glow=0.7), rig.gem('em', '#3CE08A', glow=0.8)
+    cx, cy, cz = CAP
+
+    with f.part('tail', (-40, 8, 12)):
+        path = [(-24, 9, 9), (-46, 9, 8), (-60, 5, 13), (-67, -3, 24), (-62, -10, 32), (-54, -9, 31)]
+        K.loft(path, [9, 8, 6, 4.6, 3.6, 2.4], [7, 6, 5, 4.4, 3.4, 2.4], skin, n=44, sides=20)
+    with f.part('sceptre', (-62, -4, 30)):
+        def sc():
+            tube([(0, 0, -20), (0, 0, 32)], 1.7, gold, radii=[0.9, 1.1])
+            ball(3, gold, at=(0, 0, -21), detail=4)
+            for z in (-6, 6, 27):
+                torus(2.6, 1.0, gold, at=(0, 0, z))
+            for a in range(0, 360, 90):
+                q = math.radians(a + 40)
+                tube([(1.5 * math.cos(q), 1.5 * math.sin(q), 30), (6.4 * math.cos(q), 6.4 * math.sin(q), 35), (6.6 * math.cos(q), 6.6 * math.sin(q), 41)], 1.0, gold, radii=[1.2, 1, 0.4])
+            lit = K.fresnel('#18B49C', '#F2FFF8', emit=0.9, rough=0.1, metal_=0.1, blend=0.45, mid='#5CF4CC')
+            turned(lambda: toadstool(9.4, lit, glow('#F4FFF4', 1.2), pale, h=0.9), at=(0, 0, 33))
+        turned(sc, at=(-61, -11, 31), rot=(0, -9, 0))
+    # velvet of moss: it hangs from under the tower to the ground, and its hem is the king's fur
+    def cl(u, v):
+        a = math.tau * v
+        fold = math.sin(v * math.tau * 11) * 1.9 * u ** 1.4 + math.sin(v * math.tau * 5 + 1) * 1.2 * u
+        rx, ry = 27.5 + 17.5 * u ** 0.8 + fold, 26 + 6 * u ** 0.8 + fold
+        return (-12 + rx * math.cos(a), 3 + ry * math.sin(a), 33 - 26 * u ** 1.25 + 0.8 * math.sin(v * math.tau * 11)), None
+
+    def cloth(v0, v1):
+        """The half before the tower, or the half behind it."""
+        ob = K.surface(26, 120, lambda u, v: cl(u, v0 + (v1 - v0) * v), velvet, wrap=False)
+        so = ob.modifiers.new('s', 'SOLIDIFY')
+        so.thickness = 1.6 * U
+        for i in range(29):
+            v = v0 + (v1 - v0) * i / 28
+            p = cl(1, v)[0]
+            ball(1, fur, at=(p[0], p[1] - 0.4, p[2] - 0.4), scale=(3.6, 3.2, 3.2), detail=3)
+            if i % 3 == 1:
+                ball(1, fleck, at=(p[0] + 0.4 * math.cos(math.tau * v), p[1] - 3.2, p[2] - 0.6), scale=(0.9, 0.9, 1.7), detail=3)
+        for u in (0.0, 0.8):
+            tube([cl(u, v0 + (v1 - v0) * i / 60)[0] for i in range(61)], 1.5 if u == 0 else 0.9, gold, res=3)
+    with f.part('cloakB', (-10, 0, 34)):
+        cloth(0.0, 0.5)
+    with f.part('body', (0, 0, 8)):
+        K.loft([(-50, 5, 7), (-34, 2, 9), (-8, 0, 10), (18, 0, 11), (33, -1, 17), (39, -3, 25), (39.6, -3, 31)],
+               [5, 8.5, 10, 11, 13, 12, 5], [7, 14, 18, 17, 14, 12, 5], skin, n=54, sides=30)
+        ball(12.6, skin, at=(39.6, -3, 31), scale=(1, 1, 0.95))
+        for i in range(17):
+            a = math.pi * (1.02 + 0.98 * i / 16)
+            ball(1, pale, at=(-6 + 45 * math.cos(a), 17 * math.sin(a) * 0.98, 3.4), scale=(4.8, 3.4, 3.4), detail=3)
+        K.loft([(6, 2, 10), (27, 0, 13), (38, -2, 24), (40, -3, 38)], [13, 13, 12.5, 12], [12, 13, 13, 12], skin, n=30, sides=26)
+        for i in range(4):
+            x, z = 41 + 3.6 * math.sin(i * 0.9), 10 + i * 5.4
+            ball(1, pale, at=(x, -8.6 - 1.4 * math.sin(i), z), scale=(8.4 - i * 0.5, 7, 3.3), rot=(0, -14, 20), detail=4)
+    with f.part('collar', (38, -3, 28)):
+        # a king's fur, with the dark tails in it, and a clasp
+        def ruff():
+            for i in range(22):
+                a = math.tau * i / 22
+                ball(1, fur, at=(17 * math.cos(a), 16 * math.sin(a), 0.8 * math.sin(i * 2.3)), scale=(4.8, 4.8, 4.6), detail=4)
+            for i in range(11):
+                a = math.tau * (i + 0.4) / 11
+                ball(1, fleck, at=(20.8 * math.cos(a), 19.8 * math.sin(a), 0.6 - 1.4 * (i % 2)), scale=(1.0, 1.0, 2.0), detail=3)
+        turned(ruff, at=(37, -3, 26), rot=(0, 16, 0))
+        turned(lambda: set_gem(4.6, 4.6, ruby, gold, at=(0, 0, 0), claws=6), at=(43, -23.6, 21.6), rot=(12, 0, 16))
+    for n, x0, x1, z1 in (('L', 34, 35, 80), ('R', 46, 61, 74)):
+        rot = (4, -4 if n == 'L' else 5, 16)
+        with f.part('neck' + n, (x0, -4, 48)):
+            K.loft([(x0 + 1, -3, 43), (x0 - (3 if n == 'L' else -3), -4, 58), (x1, -6, z1 - 6)], [6.4, 4.6, 5.2], [6.4, 4.6, 5.2], skin, n=20, sides=20)
+
+            def eye():
+                ball(12.0, skin, at=(0, 3, 0))
+                fc.eye(0, -5.4, -0.4, 9.2, 10.2, iris, 0.12)
+                # each eye has a small cap of its own
+                smooth_lathe([(11.6, 6.4), (13.6, 6.0), (14.0, 7.6), (12.2, 11.6), (8, 15.4), (3, 17.2), (0.1, 17.4)], red, at=(0, 1.4, 0))
+                for a, t, q in ((-95, 52, 2.6), (-40, 40, 2.0), (-140, 38, 2.2), (-80, 14, 1.8), (-12, 66, 1.8), (-168, 68, 1.9)):
+                    A, T = math.radians(a), math.radians(t)
+                    ball(1, spot, at=(12.9 * math.sin(T) * math.cos(A), 1.4 + 12.9 * math.sin(T) * math.sin(A), 6.4 + 10.8 * math.cos(T)), scale=(q, q, 0.9), rot=(0, t, a), detail=3)
+            turned(eye, at=(x1, -8, z1), rot=rot)
+        with f.part('lid' + n, (x1, -14, z1 + 6)):
+            turned(lambda: fc.lid(0, -5.6, -0.6, 9.4, 10.2, skin, w=1.7), at=(x1, -8, z1), rot=rot)
+    with f.part('head', (38, -4, 30)):
+        def face():
+            ball(1, skin, scale=(19, 17, 15.5))
+            ball(1, pale, at=(0, -5.5, -4.4), scale=(15.4, 13, 10))
+            fc.smile(0, -18.4, -4.4, 5.4, 1.2)
+            for s in (-1, 1):
+                ball(1, fc.blush, at=(s * 12.6, -12.2, 1.4), scale=(3.4, 1.8, 2.2), rot=(0, 0, s * 30))
+                ball(0.9, fc.ink, at=(s * 1.7, -17.4, 4.6), detail=3)
+                # a moustache of moss, waxed
+                K.loft([(0, -18.6, 1.2), (s * 5, -18.6, 0.6), (s * 10, -16.8, 0.4), (s * 14.4, -14.4, 4.4), (s * 13, -14.6, 7.0)], [2.0, 3.0, 2.4, 1.4, 0.3], [1.8, 2.4, 2, 1.2, 0.3], greens[1], n=30, sides=12)
+            tuft([(-4, -15.5, -10), (0, -16.5, -11), (4, -15.5, -10), (-1.6, -15.5, -14.4), (2, -15.4, -14), (0.2, -14.6, -18)], greens, (2.8, 3.7), seed=21)
+        turned(face, at=(40, -6, 42), rot=(0, 0, 18))
+    with f.part('grin', (43, -22, 40)):
+        turned(lambda: fc.grin(0, -18.6, -5.0, 5.8, 4.6), at=(40, -6, 42), rot=(0, 0, 18))
+    with f.part('bodyShell', (6, 0, 16)):
+        # the stem: a tower somebody lives in
+        smooth_lathe([(27, 0), (27.4, 8), (24, 20), (20.6, 32), (19.6, 44), (20, 50)], stem_, at=(cx + 3, cy, 12))
+        smooth_lathe([(20, 0), (25, -1.6), (27.4, -5), (26, -6), (20.4, -2)], pale, at=(cx + 2, cy, 54))
+        for i in range(26):
+            a = math.tau * i / 26
+            ball(1, pale, at=(cx + 2 + 27 * math.cos(a), cy + 27 * math.sin(a), 48.4), scale=(3.0, 3.0, 2.0), detail=3)
+
+        def window(w, h):
+            pts = [(-w, 0), (w, 0), (w, h * 0.55), (w * 0.7, h * 0.86), (0, h), (-w * 0.7, h * 0.86), (-w, h * 0.55)]
+            extrude(soft(pts, 1), 1.6, warm, bevel=0.3)
+            tube([(x_, -0.6, z_) for x_, z_ in pts + [pts[0]]], 1.2, gold, res=3)
+            tube([(0, -1.2, 0), (0, -1.2, h)], 0.6, gold)
+            tube([(-w, -1.2, h * 0.5), (w, -1.2, h * 0.5)], 0.6, gold)
+        for x, z, w, h, d in ((-13, 32, 3.8, 10, -32), (4, 33, 4.4, 11.4, 10)):
+            q = 21.6
+            turned(lambda w=w, h=h: window(w, h), at=(cx + 3 + q * math.sin(math.radians(d)), cy - q * math.cos(math.radians(d)), z), rot=(0, 0, d))
+        # gills, lit from within
+        gill = K.vcol(rough=0.6, emit=0.55)
+        shades = K.ramp(['#FFB860', '#FFF0D0'], 10)
+        K.surface(10, 480, lambda u, v: ((cx + (19 + 17.4 * u) * math.cos(math.tau * v), cy + (19 + 17.4 * u) * math.sin(math.tau * v), 57.4 - 3.4 * u + 1.2 * math.sin(math.tau * v * 60)),
+                                         shades[min(9, int(u * 10))]), gill, caps=False)
+    with f.part('bodyLid', (cx, 0, 56)):
+        def cap():
+            smooth_lathe([(36, -5.6), (39.4, -6.4), (41, -4), (40.6, 1), (37.4, 11), (31, 20), (22, 27), (11, 31.4), (0.1, 32.6)], red)
+            for a, t, q in ((-92, 58, 6.6), (-52, 46, 4.8), (-128, 40, 5.2), (-24, 68, 5.6), (-150, 70, 5.4), (-70, 80, 3.6), (-112, 78, 3.2), (-72, 26, 4.0), (-168, 40, 4), (-8, 36, 3.8), (-38, 86, 2.8), (-136, 88, 2.6)):
+                A, T = math.radians(a), math.radians(t)
+                nx, ny, nz = math.sin(T) * math.cos(A), math.sin(T) * math.sin(A), math.cos(T)
+                k = (abs(math.sin(T)) ** 2.3 + abs(math.cos(T)) ** 2.3) ** (-1 / 2.3)
+                ball(1, spot, at=(40.4 * k * nx, 40.4 * k * ny, -1 + 33.4 * k * nz), scale=(q, q, 1.9), rot=(0, t * (0.9 if t > 70 else 1) - 4, a), detail=4)
+        turned(cap, at=(cx, cy, cz), rot=(0, -5, 0))
+    with f.part('crown', (cx - 3, 0, 90)):
+        def crown():
+            band = lambda u, v: (((13.2 + 2.2 * u) * math.cos(math.tau * v), (13.2 + 2.2 * u) * math.sin(math.tau * v), 6 * u + (0 if u < 0.6 else (u - 0.6) * 2.5 * 7.5 * abs(math.cos(math.pi * v * 6)) ** 1.5)), None)  # noqa: E731
+            royal = worked('#C07C1C', '#FFCB58', '#FFE79A', '#FFFCE8', metal=0.75, rough=0.2, coat=0.6, wear=0.8, dirt=0.35)
+            K.surface(12, 180, band, royal, caps=False)
+            K.surface(12, 180, lambda u, v: (tuple(c * (0.93 if i < 2 else 1) for i, c in enumerate(band(u, v)[0])), None), royal, caps=False)
+            torus(13.6, 1.7, gold, at=(0, 0, 0.6))
+            ball(1, lining, at=(0, 0, 5), scale=(12, 12, 5.4))
+            for i in range(6):
+                a = math.tau * i / 6
+                ball(2.0, spot, at=(16.0 * math.cos(a), 16.0 * math.sin(a), 14.8), detail=4)
+            for i in range(12):
+                a = math.tau * (i + 0.5) / 12
+                turned(lambda i=i: L.jewel(2.0, 2.6, ruby if i % 2 else em, sides=6), at=(14.8 * math.cos(a), 14.8 * math.sin(a), 4.4))
+        turned(crown, at=(cx - 3, cy, 89.6), rot=(4, -6, 0))
+    with f.part('cloak', (-10, 0, 34)):
+        cloth(0.49, 1.01)
+        rnd = random.Random(4)
+        for i in range(90):   # it is still growing
+            u, v = rnd.uniform(0.02, 0.7), rnd.uniform(0.5, 1.0)
+            p = cl(u, v)[0]
+            ball(rnd.uniform(0.8, 1.7), greens[i % 3], at=(p[0], p[1] - 0.6, p[2] + 0.4), scale=(1.1, 0.8, 0.9), detail=2)
+        for v in (0.61, 0.7, 0.79, 0.88):
+            p = cl(0.52, v)[0]
+            turned(lambda: toadstool(4.0, gold, spot, gold), at=(p[0], p[1] - 0.2, p[2] - 3.4), rot=(22, 0, math.degrees(math.tau * v) + 90))
+    f.point('tip', (26, -5, 60))
+    return f
+
+
+def mushroomking_extra(only):
+    want = lambda n: not only or n in only  # noqa: E731
+
+    def mats():
+        return (worked('#8E0A14', '#E8262A', '#FF5A48', '#FFB49A', rough=0.14, coat=1.0, wear=0.35, dirt=0.4, soot='#4A0410'), worked('#D8C0A4', '#FFF8EC', '#FFFFFF', '#FFFFFF', rough=0.6, wear=0.2, dirt=0.3),
+                worked('#B89468', '#F4E2C2', '#FFF4DE', '#FFFFFF', rough=0.5, relief='brushed', strength=0.35, dirt=0.6, soot='#4A3018'))
+
+    def spore(c, e):
+        # a seed of light under a parasol of hairs
+        ball(3.0, glow(c, e), at=(0, 0, 58), scale=(1, 1, 1.15), detail=4)
+        tube([(0, 0, 60), (0.6, 0, 64)], 0.5, glow(c, e))
+        for a in (-64, -34, 0, 34, 64):
+            q = math.radians(a)
+            tube([(0.6, 0, 64), (0.6 + 3 * math.sin(q), 0, 64 + 3.4 * math.cos(q)), (0.6 + 6.4 * math.sin(q), 0, 64 + 5.4 * math.cos(q))], 0.42, glow('#FFFFFF', 1.2), radii=[1, 1, 0.8])
+
+    def mound():
+        # forest floor: a hump of moss with roots, leaves and small stones in it
+        g = [green(i) for i in range(3)]
+        earth = worked('#24120A', '#5A3820', '#8A5C38', '#C89C6C', rough=0.9, relief='pebble', strength=0.6, wear=0.6, dirt=0.8)
+        ball(1, earth, at=(0, 4, -2), scale=(66, 28, 14))
+        ball(1, g[1], at=(0, 5, 0), scale=(62, 26, 14))
+        rnd = random.Random(12)
+        for i in range(230):
+            a, q = rnd.uniform(-math.pi, 0), rnd.uniform(0.1, 1) ** 0.6
+            x, y = 62 * q * math.cos(a), 5 + 26 * q * math.sin(a)
+            ball(rnd.uniform(1.8, 4.2), g[i % 3], at=(x, y, 14 * math.sqrt(max(0, 1 - q * q))), scale=(1.15, 1, 0.8), detail=2)
+        for x, z, r in ((-46, 1, 5), (52, 0, 4), (30, -3, 3.4)):
+            ball(r, geode_stone(), at=(x, -22, z), scale=(1.2, 1, 0.8), detail=3)
+
+    def small(r, h, tilt):
+        a, b, c = mats()
+        turned(lambda: toadstool(r, a, b, c, h=h), at=(0, 0, 0), rot=(0, tilt, 0))
+    if want('spores'):
+        for n, c in (('sporeA', '#7CFFD4'), ('sporeB', '#FFE27A'), ('sporeC', '#7CFFD4'), ('sporeD', '#FFE27A'), ('sporeE', '#B8FF9C')):
+            shot_('mushroomking', n, lambda: spore(c, 1.1), px=3.4, line=0, joint=(0, -60))
+    if want('mound'):
+        shot_('mushroomking', 'mound', mound, px=2.9, up=20)
+    if want('small'):
+        shot_('mushroomking', 'smallA', lambda: small(12, 1.2, -6), px=3.4)
+        shot_('mushroomking', 'smallB', lambda: small(9, 1.7, 9), px=3.4)
+
+
+CAST = {'dragonsmith': dragonsmith, 'moonballerina': moonballerina, 'phantomquill': phantomquill, 'mushroomking': mushroomking}
+EXTRAS = {'dragonsmith': dragonsmith_extra, 'moonballerina': moonballerina_extra, 'phantomquill': phantomquill_extra, 'mushroomking': mushroomking_extra}
 
 
 SOFT = {'moonballerina_head': 76, 'moonballerina_moon': 60, 'moonballerina_mirror': 60}
