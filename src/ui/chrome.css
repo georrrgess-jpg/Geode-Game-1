@@ -312,13 +312,21 @@
   gap: 6px;
   max-width: calc(100% - 8px);
   min-height: 38px;
-  padding: 3px 14px 3px 6px;
+  padding: 1px 24px 1px 3px;
+  border: 3px solid transparent;
   border-radius: 20px;
-  background: linear-gradient(180deg, #17968c, #06393f);
-  box-shadow: 0 0 0 2px var(--brass-mid), 0 4px 0 1px var(--line);
+  background: var(--t-weave) padding-box, var(--t-face, radial-gradient(90% 150% at 30% 0, #17857a, #06393f)) padding-box, var(--t-brass) border-box;
+  box-shadow: inset 0 0 0 1.5px rgba(20, 8, 2, 0.6), inset 0 4px 6px rgba(0, 0, 0, 0.28), 0 0 0 1.5px var(--line), 0 4px 0 1px var(--line), 0 9px 12px rgba(20, 8, 2, 0.4);
   color: var(--cream);
-  animation: toast-in 0.24s var(--ease-land) both;
+  --t-brass: linear-gradient(135deg, #fff3bd, #ffc94f 14%, #a8620c 38%, #7a430a 55%, #e9a937 78%, #fff0b4);
+  --t-weave: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.04) 0 1px, transparent 1px 3px);
+  animation: toast-in 0.5s linear both;
 }
+/* a cut stone set into its right end, and one gleam that runs over the brass once it has landed */
+.toast:not(.toast-level)::after { content: ''; position: absolute; right: 8px; top: 50%; width: 9px; height: 9px; margin-top: -5px; rotate: 45deg; border-radius: 2px; background: linear-gradient(135deg, #fff 0 24%, var(--t-gem, #35e0c4) 25% 60%, rgba(6, 40, 50, 0.85)); background-color: var(--t-gem, #35e0c4); box-shadow: 0 0 0 1.5px #ffd35e, 0 0 0 2.5px var(--line); animation: toast-gem 0.45s 0.3s var(--ease-land) both; }
+.toast:not(.toast-level)::before { content: ''; position: absolute; left: 6%; top: 0; bottom: 0; width: 26%; background: linear-gradient(100deg, transparent 20%, rgba(255, 250, 220, 0.55) 50%, transparent 80%); opacity: 0; pointer-events: none; animation: toast-gleam 0.75s 0.45s ease-in-out both; }
+@keyframes toast-gem { from { opacity: 0; transform: scale(2.6); } }
+@keyframes toast-gleam { 0% { opacity: 0; transform: none; } 25%, 70% { opacity: 1; } 100% { opacity: 0; transform: translateX(240%); } }
 /* a line that leads somewhere: as tall as a finger */
 .toast.is-door { min-height: 44px; pointer-events: auto; cursor: pointer; }
 /* the place plate, a rock's name and a tip chip step out of the band meanwhile */
@@ -328,23 +336,30 @@
 #shell[data-toast] #hud .banner { opacity: 0; pointer-events: none; animation: none; }
 #shell[data-news] .toast { visibility: hidden; }
 .toast.leaving { animation: toast-out var(--leave, 0.2s) ease-in both; }
+/* it drops in from above, overshoots, and settles in two small bounces */
 @keyframes toast-in {
-  from { opacity: 0; transform: translateY(14px) scale(0.7); }
+  0% { opacity: 0; transform: translateY(-34px) scale(0.86); animation-timing-function: cubic-bezier(0.3, 0, 0.6, 1); }
+  38% { opacity: 1; transform: translateY(6px) scale(1.04, 0.95); animation-timing-function: ease-in-out; }
+  62% { transform: translateY(-3px) scale(0.99, 1.02); animation-timing-function: ease-in-out; }
+  82% { transform: translateY(1px); }
+  100% { transform: none; }
 }
 @keyframes toast-out {
-  to { opacity: 0; transform: scale(0.85); }
+  30% { opacity: 1; transform: translateY(3px) scale(1.02); }
+  to { opacity: 0; transform: translateY(-24px) scale(0.9); }
 }
-.toast-art, .toast-ico { flex: none; width: 30px; height: 30px; }
+/* the picture lies in a dish of its own */
+.toast-art, .toast-ico { flex: none; width: 32px; height: 32px; padding: 3px; border-radius: 50%; background: radial-gradient(circle at 50% 24%, #2f6f6b, #04282c); box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.5), 0 0 0 1.5px #ffd35e; }
 .toast-body { white-space: nowrap; display: flex; flex-direction: column; min-width: 0; text-align: left; }
 .toast-body small { font-size: 11px; line-height: 1.1; color: #ffd98a; }
 .toast-body b { font-family: var(--display); font-weight: 400; font-size: clamp(12px, 3.6cqw, 13.5px); line-height: 1.1; white-space: normal; text-wrap: balance; }
 .toast-prize { display: inline-flex; align-items: center; gap: 3px; }
 .toast-prize + .toast-prize { margin-left: 8px; }
 .toast-prize > * { width: 17px; height: 17px; }
-.toast-milestone, .toast-goal, .toast-chest, .toast-claim { background: linear-gradient(180deg, #fff08a, #ff9d0b); color: var(--ink); }
+.toast-milestone, .toast-goal, .toast-chest, .toast-claim { --t-face: linear-gradient(180deg, #fff3a6, #ffc53f 45%, #f59a16); --t-gem: #ff4f8b; color: var(--ink); }
 .toast-milestone small, .toast-goal small, .toast-chest small, .toast-claim small { color: #7a3d00; }
 /* a level: a red ribbon with folded tails, the rank's medal on it, rays behind */
-.toast-level { gap: 8px; min-width: 196px; min-height: 46px; padding: 3px 26px 4px 58px; border-radius: 7px; isolation: isolate; background: none; box-shadow: none; animation: lvl-in 0.46s var(--ease-land) both; }
+.toast-level { gap: 8px; min-width: 196px; min-height: 46px; padding: 3px 26px 4px 58px; border: 0; border-radius: 7px; isolation: isolate; background: none; box-shadow: none; animation: lvl-in 0.46s var(--ease-land) both; }
 /* (its own layer, so the tails and the rays can lie behind it) */
 .toast-level::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: 7px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.34), transparent 34%, transparent 72%, rgba(60, 0, 10, 0.35)), linear-gradient(180deg, #f0503f, #b3182c); box-shadow: 0 0 0 1.5px var(--line), inset 0 4px 0 -1px var(--brass-mid), inset 0 -4px 0 -1px var(--brass-mid), 0 4px 0 1px var(--line); }
 .toast-level .toast-body { align-items: center; text-align: center; flex: 1; }
@@ -359,7 +374,9 @@
 @keyframes lvl-in { 0% { opacity: 0; transform: scale(0.3, 0.7); } 55% { opacity: 1; transform: scale(1.09, 0.96); } }
 @keyframes lvl-seal { 0% { opacity: 0; transform: scale(2.2) rotate(-40deg); } 60% { opacity: 1; transform: scale(0.9) rotate(6deg); } }
 @keyframes lvl-rays { 0% { opacity: 0; transform: scale(0.3); } 22% { opacity: 1; transform: scale(1.15); } 100% { opacity: 0; transform: scale(1); } }
-.toast-boost { background: linear-gradient(180deg, #14508f, #0d2f6e); }
+.toast-boost { --t-face: radial-gradient(90% 150% at 30% 0, #1c62ab, #0b2a63); --t-gem: #7fd0ff; }
+.toast-coins { --t-gem: #ffb52e; }
+.toast-gems { --t-gem: #58c8ff; }
 .toast-boost small { color: #ffe9b8; }
 
 /* ====================================================================== bottom dock */

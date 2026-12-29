@@ -151,9 +151,10 @@
 }
 .intro-first b { font-family: 'Lilita One', 'Nunito', sans-serif; font-weight: 400; font-size: 20px; }
 @keyframes intro-first {
-  0% { opacity: 0; transform: translateY(24px); }
-  8% { opacity: 1; transform: scale(1.03); }
-  12%, 92% { opacity: 1; transform: none; }
+  0% { opacity: 0; transform: translateY(-46px) scale(0.8); }
+  7% { opacity: 1; transform: translateY(8px) scale(1.06, 0.94); }
+  11% { transform: translateY(-4px) scale(0.98, 1.03); }
+  15%, 92% { opacity: 1; transform: none; }
   100% { opacity: 0; transform: none; }
 }
 
@@ -196,6 +197,16 @@
   text-shadow: 0 3px 0 #04492a;
 }
 .intro-play svg { width: 36px; height: 36px; }
+/* the light under it breathes; the button itself keeps still, so that it is easy to press */
+.intro-play u {
+  position: absolute;
+  z-index: -2;
+  inset: -9px;
+  border-radius: 26px;
+  box-shadow: 0 0 22px 9px rgba(255, 206, 96, 0.95), 0 0 48px 20px rgba(255, 176, 60, 0.45);
+  opacity: 0.35;
+  pointer-events: none;
+}
 /* a sweep of light, cut by its own box so that the brass frame stays whole */
 .intro-play i {
   position: absolute;
@@ -269,6 +280,7 @@
 /* only the words breathe: a button that moves is hard to press */
 .intro.is-menu .intro-play :is(span, svg) { animation: intro-breath 2.6s ease-in-out 0.8s infinite; }
 .intro.is-menu .intro-play i::after { animation: intro-sweep 4s ease-in-out 1.2s infinite; }
+.intro.is-menu .intro-play u { animation: intro-halo 2.6s ease-in-out 0.8s infinite; }
 .intro.is-menu .intro-line { animation: intro-rise 0.24s ease-out 0.12s both; }
 .intro.is-menu .intro-toggle { animation: intro-fade 0.24s ease-out 0.12s both; }
 /* opened straight on the title: it is simply there */
@@ -277,8 +289,11 @@
 @keyframes intro-lands {
   from { opacity: 0; transform: translateY(24px); }
 }
+@keyframes intro-halo {
+  50% { opacity: 1; }
+}
 @keyframes intro-breath {
-  50% { scale: 1.05; }
+  50% { scale: 1.08; }
 }
 @keyframes intro-sweep {
   0% { transform: translateX(-110%); }

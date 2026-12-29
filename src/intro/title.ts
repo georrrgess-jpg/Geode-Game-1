@@ -153,6 +153,13 @@ export function drawTitle(ctx: Ctx, r: Room, l: TitleLayout, who: TitleWho, logo
     ctx.scale(1 + dive, 1 + dive);
     ctx.translate(-l.rock.x, -y);
   }
+  // at rest the camera drifts towards the stone and back, too slowly to be caught at it
+  if (!calm && !f.lean) {
+    const near = 1 + 0.02 * (0.5 - 0.5 * Math.cos(time * 0.42)) * clamp(f.arrive - 1);
+    ctx.translate(l.rock.x, l.rock.y);
+    ctx.scale(near, near);
+    ctx.translate(-l.rock.x, -l.rock.y);
+  }
   drawFar(ctx, r, f, shelf, (i) => (f.poke.what === 'cup' && f.poke.cup === i && f.poke.age < 0.6 ? 1 - f.poke.age / 0.6 : 0));
   const lamp = rung('lamp');
   if (lamp >= 0) {
@@ -186,6 +193,17 @@ export function drawTitle(ctx: Ctx, r: Room, l: TitleLayout, who: TitleWho, logo
     ctx.scale(1 - breathe, 1 + breathe);
     ctx.drawImage(rockArt, -size * 0.519, -size * 0.947, size, size);
     ctx.restore();
+    if (come >= 1 && !calm && !f.lean && f.smash < 0) {
+      // a lamp is led slowly over the stone: its light wanders from one flank to the other, a small hot spot ahead of it
+      const way = time * 0.75;
+      const px = l.rock.x + Math.sin(way) * l.rock.w * 0.2;
+      const py = l.rock.y - l.rock.w * (0.42 + Math.cos(way * 2) * 0.07);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      glow(ctx, px, py, l.rock.w * 0.27, '255,226,170', 0.5);
+      glow(ctx, px + Math.cos(way) * l.rock.w * 0.05, py - l.rock.w * 0.05, l.rock.w * 0.12, '255,248,226', 0.45);
+      ctx.restore();
+    }
     if (come >= 1 && !calm) {
       const n = Math.floor(time * 0.55);
       const k = (time * 0.55) % 1;
@@ -206,7 +224,16 @@ export function drawTitle(ctx: Ctx, r: Room, l: TitleLayout, who: TitleWho, logo
   const float = calm ? 0 : Math.sin(time * 1.1) * 2.5;
   const before = ctx.globalAlpha;
   ctx.globalAlpha = before * (1 - out) * f.logo;
-  logo.draw(ctx, l.logo.x + f.tilt.x * 5, l.logo.y + float - out * l.h * 0.05, calm || f.lean ? 0 : span(time % 5.6, 0.5, 2.2), time, calm ? -1 : time);
+  if (!calm && !f.lean) {
+    // warm light behind the words, breathing with the button
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.translate(l.logo.x, l.logo.y);
+    ctx.scale(1, 0.55);
+    glow(ctx, 0, 0, logo.w * 0.6, '255,190,90', 0.34 + 0.14 * Math.sin(time * 1.2));
+    ctx.restore();
+  }
+  logo.draw(ctx, l.logo.x + f.tilt.x * 5, l.logo.y + float - out * l.h * 0.05, calm || f.lean ? 0 : span(time % 4.4, 0.5, 2), time, calm ? -1 : time);
   ctx.globalAlpha = before;
 }
 

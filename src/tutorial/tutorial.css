@@ -42,6 +42,10 @@
     0 16px 34px rgba(4, 46, 53, 0.55);
   pointer-events: auto;
 }
+/* its ring is cast brass that catches the light at two corners, with a cut stone on top */
+.tut-card::before { content: ''; position: absolute; inset: -3px; padding: 3px; border-radius: 23px; background: linear-gradient(135deg, #fff3bd, #ffc94f 14%, #a8620c 38%, #7a430a 55%, #e9a937 78%, #fff0b4); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); pointer-events: none; }
+.tut-card::after { content: ''; position: absolute; left: 50%; top: -8px; width: 10px; height: 10px; margin-left: -6px; rotate: 45deg; border-radius: 2px; background: linear-gradient(135deg, #fff 0 24%, #35e0c4 25% 60%, #0a4f52); box-shadow: 0 0 0 1.5px #ffd35e, 0 0 0 3px #152425; pointer-events: none; }
+.tut-card.is-tight::before { border-radius: 19px; }
 /* narrow or low wood: the words come first */
 .tut-card.is-tight { padding: 6px 9px 5px; border-radius: 16px; }
 .tut-card.is-tight .tut-say { gap: 7px; }
@@ -54,6 +58,7 @@
 .tut-card.is-tight .tut-dots i.on { width: 11px; }
 .tut-card.is-tight .tut-next { min-width: 52px; padding: 0 8px; }
 .tut-card.pop { animation: tut-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.tut-card.is-chip.pop { animation: tut-drop 0.5s linear both; }
 .tut-say { display: flex; align-items: center; gap: 10px; }
 .tut-say canvas {
   flex: none;
@@ -149,6 +154,7 @@
   box-shadow: 0 0 0 2px #ffc22e, 0 0 0 4px #152425, 0 5px 12px rgba(30, 10, 0, 0.45);
   transition: none;
 }
+.tut-card.is-chip::before { inset: -2px; padding: 2.5px; border-radius: 16px; }
 .tut-card.is-chip .tut-skip,
 .tut-card.is-chip .tut-dots { display: none; }
 .tut-card.is-chip .tut-say { gap: 7px; }
@@ -225,6 +231,12 @@
   0%, 40% { transform: scale(0.2); opacity: 0; }
   48% { opacity: 1; }
   100% { transform: scale(1.35); opacity: 0; }
+}
+@keyframes tut-drop {
+  0% { opacity: 0; transform: translateY(-30px) scale(0.88); }
+  40% { opacity: 1; transform: translateY(5px) scale(1.03, 0.96); }
+  64% { transform: translateY(-3px) scale(0.99, 1.02); }
+  100% { transform: none; }
 }
 @keyframes tut-pop {
   from { scale: 0.7; opacity: 0; }
