@@ -27,7 +27,10 @@ export const celestialCopy: VaultScene = {
   assets: ['vault/orrery'],
   build(stage) {
     const s = stage as CopyStage;
-    const { ctx, u, home, w } = s;
+    const { ctx, u, w } = s;
+    // the two meet smaller than a new one is won, for both are painted at once; then the one grows to its full size
+    const [small, full] = [286 * u, s.home];
+    const home = { x: full.x, y: s.y - 71 * u, size: small };
     const [blue, pale, second] = NIGHT;
     const MEET = 1.85;
     const fx = createFx(ctx);
@@ -101,6 +104,9 @@ export const celestialCopy: VaultScene = {
         const flies = t > 0.2 && since < 0;
         const near = flies && comet(t).near > 0;
         if (flies && !near) drawComet(t);
+        const grown = smooth(seg(since, 0.4, 1));
+        home.y = s.y - 71 * u + (full.y - s.y + 71 * u) * grown;
+        home.size = small + (full.size - small) * grown;
         const size = home.size * (0.76 + 0.24 * out(seg(t, 0, 0.6)) + 0.13 * hump(t, MEET, MEET + 0.34));
         ctx.globalAlpha = seg(t, 0, 0.12);
         s.skin.draw(home.x, home.y, size, t);
