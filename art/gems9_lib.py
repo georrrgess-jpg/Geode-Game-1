@@ -204,7 +204,7 @@ class Glass:
         skin = t.add(glass, inner)
         if self.milk:
             fog = t.span(t.math('SUBTRACT', t.math('MULTIPLY', t.noise(at, 3.2, 6, 0.66), 1.1), tip), -0.45, 0.42, 0.0, self.milk)
-            cloud = t.tint(t.span(t.noise(at, 4.5, 6, 0.7), 0.35, 0.68), L.mix(self.color, self.through, 0.8), L.mix(self.color, '#FFFFFF', 0.6 if self.pale else 0.35))
+            cloud = t.tint(t.span(t.noise(at, 2.2, 3, 0.55, 0.6), 0.3, 0.62), L.mix(self.color, self.through, 0.8), L.mix(self.color, '#FFFFFF', 0.6 if self.pale else 0.35))
             body = t.body(t.tint(0.38, cloud, '#000000'), 0.3, coat=0.4, normal=nrm, glow=cloud, glow_k=0.2)
             skin = t.mix(fog, skin, body)
         if self.play:
@@ -450,7 +450,7 @@ def stone(dark, mid, light, edge, layers=0.0, wet=0.0, glint=None, scale=1.0, mo
     grain = t.noise(at, 60 * scale, 2, 0.6)
     k = t.math('ADD', t.math('MULTIPLY', n1, 0.7), t.math('MULTIPLY', n2, 0.3))
     if layers:
-        lay = t.noise(t.coords('Object', scale=(0.6, 0.6, 9)), 1.7, 4, 0.6, 0.6)
+        lay = t.noise(t.coords('Object', scale=(0.35, 0.35, 5.5)), 1.9, 3, 0.5, 0.15)
         k = t.math('ADD', t.math('MULTIPLY', k, 1 - layers), t.math('MULTIPLY', lay, layers))
     color = t.ramp(k, (0.3, dark), (0.47, mid), (0.62, light), (0.78, edge))
     color = t.tint(t.span(grain, 0.56, 0.72, 0, 0.5), color, dark)
@@ -464,7 +464,7 @@ def stone(dark, mid, light, edge, layers=0.0, wet=0.0, glint=None, scale=1.0, mo
     h = t.math('ADD', t.math('MULTIPLY', n2, 0.6), t.math('ADD', t.math('MULTIPLY', pits, 0.25), t.math('MULTIPLY', grain, 0.16)))
     h = t.math('ADD', t.math('ADD', h, t.math('MULTIPLY', n1, 0.8)), t.math('MULTIPLY', crack, 0.4 * cracks))
     if layers:
-        h = t.math('ADD', h, t.math('MULTIPLY', lay, 1.6))
+        h = t.math('ADD', h, t.math('MULTIPLY', lay, 0.7))
     rough = t.span(n2, 0.3, 0.7, 0.62 - wet * 0.45, 0.85 - wet * 0.4)
     if moss:
         up = t.new('SeparateXYZ', 2, i0=t.new('NewGeometry', 'Normal'))
@@ -549,7 +549,7 @@ def smooth_mesh(verts, faces, mat, angle=40):
     return obj
 
 
-def rough_rock(at, size, mat, seed=1, planes=11, bumps=0.05, flat_top=True, sub=5):
+def rough_rock(at, size, mat, seed=1, planes=11, bumps=0.05, flat_top=True, sub=5, strata=0.0):
     """A weathered rock: a ball cut by planes, then worn by noise in the mesh itself, so that its outline is alive."""
     from mathutils import noise as N
     rnd = random.Random(seed)
@@ -563,6 +563,10 @@ def rough_rock(at, size, mat, seed=1, planes=11, bumps=0.05, flat_top=True, sub=
         k = min([1.0] + [far / max(1e-4, p.dot(nr)) for nr, far in cuts if p.dot(nr) > 0])
         q = p * k
         w = Vector((q.x * size[0], q.y * size[1], q.z * size[2]))
+        if strata:  # soft layers are worn back, hard ones stand out as ledges
+            lie = w.z + 0.05 * w.x + 0.02 * math.sin(w.x * 5 + seed)
+            k = strata * (N.noise(Vector((seed, 0, lie * 11))) + 0.5 * N.noise(Vector((seed, 9, lie * 27))))
+            w.x, w.y = w.x * (1 + k), w.y * (1 + k)
         ds = N.fractal(w * 3.2 + Vector((seed, 0, 0)), 0.9, 2.1, 4) * bumps
         v.co = w + Vector(p) * ds + Vector(at)
     me = bpy.data.meshes.new('rock')
