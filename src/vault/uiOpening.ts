@@ -112,7 +112,7 @@ export function playOpening(host: HTMLElement, ui: UiContext, results: OpenResul
         }),
       }) : null;
       if (opts.still) clock.skip();
-      if (opts.forge || opts.replay) stage.openDoor();
+      if (opts.forge || opts.replay) stage.openDoor(best.rarity);
       else if (!table) await stage.roll(best.rarity);
       if (!table) {
         await stage.play(scene, best);

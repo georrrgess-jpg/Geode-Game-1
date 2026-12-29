@@ -323,6 +323,8 @@ test('an opening without its pictures can still be played', async ({ page }) => 
   await press(page.getByTestId('vault-open-1'));
   await expect(page.getByTestId('vault-result-name')).toBeVisible({ timeout: 15_000 });
   await press(page.getByTestId('vault-wear-won'));
+  // the skins live in the hammer room: there it says that it is in use
+  await press(page.getByTestId('vault-skins-btn'));
   await expect(page.getByTestId('vault-in-use')).toBeVisible();
 });
 
