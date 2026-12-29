@@ -1,17 +1,11 @@
 # claude/focused-lamport-p8itqt
-- Status: merged
-- Chat: account C, the version 8 update (every facet of the game)
-- Claimed: 2026-12-27 21:03 UTC. Last update: 2026-12-28 14:25 UTC
-- Goal: a large update of bosses, breaks, hammers, skins, vault, buddies, menus, icons, sound, intro and smoothness.
-- Files: the whole game: `src/`, `art/`, `sfx/`, `music/`, `tests/`, `docs/`, the vite configs. The person confirmed that no
-  other chat is changing the game at the moment.
-- Helpers: branches `claude/v8-*` belong to this update. Each makes the pictures and modules of the orders it was given (new files only)
-  and is merged here by the leading chat. Nobody else should build on them.
-- Touches prices, saves, build or the game link: yes, prices, saves (old ones must load unchanged) and build. Not the game link.
+- Status: active
+- Chat: account C, version 9: looks of rocks, crystals, hammers, the Vault, skins inside the Hammers page, buddy skins
+- Claimed: 2026-12-29 19:45 UTC. Last update: 2026-12-29 19:45 UTC
+- Goal: `docs/DESIGN_V9.md`
+- Files: `src/render/`, `src/vault/`, `src/buddy/`, `src/ui/sheetShop.ts` and the other files of the table in section 8 of the design, their art and tests.
+- Helpers: branches `claude/v9-*` belong to this update.
+- Touches prices, saves, build or the game link: saves (a new section for buddy skins, old saves unchanged) and build. Not the game link.
 
 ## Handoff
-- Last commit: the game itself is `227e3d1`; after it only notes and one test. Pushed: yes
-- Done: version 8 as described in `docs/V8_STATUS.md`; all `claude/v8-*` branches are merged here.
-- Tests: see the table in `docs/v8/STATUS.md` and the last line of `docs/V8_STATUS.md`.
-- Open: the list "Left open on purpose" and "Not checked by anybody" in `docs/V8_STATUS.md`.
-- Next: the account that owns the game link updates it from the shared branch, when the person says so.
+- Version 8 is merged and on the game link. Version 9: nothing yet.
