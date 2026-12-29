@@ -20,7 +20,7 @@ export interface Material {
 
 export const MATERIALS: Record<Silhouette, Material> = {
   pebble: { deep: '#565A4C', base: '#A9AC9B', light: '#CDCBB6', hi: '#F5EFDC', energy: '#BFFFE4' },
-  cobble: { deep: '#232C42', base: '#56698A', light: '#8FA5C4', hi: '#D2E0F0', energy: '#FFB020' },
+  cobble: { deep: '#232C42', base: '#56698A', light: '#8FA5C4', hi: '#D2E0F0', energy: '#C77BFF' },
   sandstone: { deep: '#8A3A26', base: '#D9803E', light: '#F5C478', hi: '#FFF0CE', energy: '#7CF0D8' },
   slate: { deep: '#524A66', base: '#A39DB4', light: '#C9C3D2', hi: '#F4F0F8', energy: '#E29CFF' },
   frost: { deep: '#123E8C', base: '#2F86DC', light: '#8CD4F8', hi: '#F4FDFF', energy: '#8CF0FF' },
