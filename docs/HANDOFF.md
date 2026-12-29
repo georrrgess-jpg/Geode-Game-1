@@ -70,3 +70,7 @@ Start with `docs/V8_STATUS.md`; the handoff of its chat is in `docs/work/claude-
 On 29 December 2026 version 9 (new looks for rocks, crystals, hammers and the Vault, skins inside the Hammers page, twenty buddy skins) was built on
 `claude/focused-lamport-p8itqt`. It is not merged into the shared branch and not on the game link: both wait for the person's word.
 Start with `docs/V9_STATUS.md`. For the link, account A follows "The game link" in `CLAUDE.md`; about 156 paths change against version 8, so one update is enough.
+
+Later that day (22:55 to 23:51 UTC) version 10 was built on top of it on the same branch: eight more buddy looks, four more hammer skins, and more life on the
+bench, the timing bar, Titans, the Deep Dig, the Journey, Goals, Pass, Skills, chests, the title and the notices. It is not merged and not on the game link either.
+Start with `docs/V10_STATUS.md`, whose "Open" list is the next round's work. The build holds 478 of 480 files: join packs before adding pictures.

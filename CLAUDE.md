@@ -1,7 +1,7 @@
 # Geode Crack: instructions for every Claude chat
 
 Several Claude accounts and chats may work on this game at the same time. Read this file, then
-`docs/HANDOFF.md` (preferences and handoff notes) and `docs/V8_STATUS.md` (what is done, tested and open; `docs/V7_STATUS.md` for version 7).
+`docs/HANDOFF.md` (preferences and handoff notes) and `docs/V8_STATUS.md` (what is done, tested and open; `docs/V7_STATUS.md` for version 7, `docs/V9_STATUS.md` and `docs/V10_STATUS.md` for the versions after it).
 
 ## Where things are
 - `README.md`: how to run, build and test, and the map of the code.
