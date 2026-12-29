@@ -11,6 +11,7 @@ import { SKILL_MAX, TUTORIAL_DONE } from '../../src/game/balance';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
 import type { SaveState } from '../../src/shared/types';
 import { clock } from './clock';
+import { LOOKS_WON } from './looks';
 
 export const ALL_SIZES = [[390, 745], [320, 568], [844, 390], [390, 660], [375, 667], [390, 844], [430, 932], [1280, 800]] as const;
 /** The two phones that show a fault first; every size with LAYOUT_FULL. */
@@ -64,7 +65,7 @@ export function player(who: Player): SaveState {
     };
   }
   return {
-    ...base, ...common, coins: 9.87e14, gems: 98_765, lifetimeCoins: 4e16, hammerLevel: 128, luckLevel: 62, chiselLevel: 28, unlockedTier: 9, selectedTier: 8,
+    ...base, ...common, wardrobe: LOOKS_WON, coins: 9.87e14, gems: 98_765, lifetimeCoins: 4e16, hammerLevel: 128, luckLevel: 62, chiselLevel: 28, unlockedTier: 9, selectedTier: 8,
     artisanLevel: 58, artisanXp: 900, claimedLevels: upTo(52).slice(1), totalCracks: 19_500, rockCount: 19_500,
     tierCracks: [2900, 2900, 2100, 2200, 2300, 2300, 2400, 2100, 300], ownedHammers: ALL_HAMMERS.map((h) => h.id), equippedHammer: 'cosmic', chestsReady: 3,
     discovered: crystals(9, 4_321), radiant: Object.fromEntries(CRYSTALS.filter((_, i) => i % 5 === 0).map((c) => [c.id, 1])), skills: { ...SKILL_MAX, trainer: 1 },
