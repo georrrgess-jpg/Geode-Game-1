@@ -50,7 +50,11 @@ Read this first when picking the work up. The rules for working beside other cha
   at 320x568 ("an evening at place 1"), and the Journey pin on the Great Geode's prize at 390x745. All four were mended by their teams after `6b38b3d`
   (armory, rock-a, armory, vault-room); see below for the check on the final commit.
 - On the final join (`a84701f`, the code of this commit): those four overlap tests, at the usual sizes (not `LAYOUT_FULL`): **7 of 7 passed**.
-- The other browser tests of the final commit ran in three separate sessions at the very end of the hour; whatever they report after 23:51 UTC is for the next chat to read.
+- The other browser tests of the final commit ran in three separate sessions in the last minutes, with three workers, each cut off by its own time limit:
+  buddies, skins, hammers, vault and upgrades reached 137 of 144 tests with **one failure**: buddies.spec.ts:217 "early on the Buddy card leads to the page, and closing it
+  lets the pictures go", 95.58 where less than 95.38 is allowed (line 239). Some new pictures are kept after the page closes, perhaps the Vault's that are now
+  unpacked early, or the new looks; find which, never raise the limit. Geode, goals, rewards, journey, skills, saves and most of titan reached 112 of 123 with no
+  failure; dig did not run there (dig.spec passed for its team). The layout files of the final commit had not reported by 23:50 UTC.
 
 ## Open, for the next round
 - **Reduced motion on the bench**: a crack still plays the whole swing, the shards, the streaks of light, and on a golden rock a dark frame and then a
