@@ -178,7 +178,7 @@ export function hangDoor(set: HTMLElement): Door {
       shade.style.opacity = String(clamp01(deg / 130) * 0.62);
       const glow = 0.3 * seg(t, FIRST_STEP, LAST_STEP) * (1 - seg(t, LAST_STEP + 0.04, SWING) * 0.7) + 0.95 * seg(k, 0.05, 0.4) * (1 - 0.72 * seg(k, 0.4, 0.8));
       light.style.opacity = String(clamp01(glow));
-      well.style.opacity = String(1 - 0.92 * seg(k, 0.2, 0.62));
+      well.style.opacity = String(1 - (shown ? 0.92 : 0.2) * seg(k, 0.2, 0.62));
       const jolt = 1.6 * knock(t, KEY_IN, 0.16) + 2 * knock(t, TURN + 0.05, 0.18) + 1.2 * knock(t, BOLT + BOLT_GAP * 7, 0.12) + 5 * knock(t, SWUNG, 0.3);
       const lean = 0.15 * smooth(seg(t, KEY_IN, SWING - 0.1)) - 0.12 * smooth(seg(t, SWING, SWING + 0.42));
       front.style.transform = `translateY(${jolt}px) scale(${NEAR + lean})`;
@@ -328,8 +328,8 @@ export function createRoll(s: Omit<SceneStage, 'skin' | 'shell'>, rarity: SkinRa
       const flood = seg(t, SWING + 0.26, SWING + 0.52) * (1 - 0.6 * seg(k, 0, 0.3)) * (1 - seg(k, 0.25, 0.7));
       if (flood > 0) {
         ctx.globalCompositeOperation = 'lighter';
-        fx.rays({ x, y, r: (300 + 34 * tier) * u * (1 + k), color: own, alpha: 0.36 + 0.05 * tier, speed: 0.25, n: 14 }, flood);
-        fx.glow(x, y, (190 + 14 * tier) * u * (1 + k), own, 0.34 * flood);
+        fx.rays({ x, y, r: (280 + 30 * tier) * u * (1 + 0.4 * k), color: own, alpha: 0.36 + 0.05 * tier, speed: 0.25, n: 14 }, flood);
+        fx.glow(x, y, (180 + 10 * tier) * u * (1 + 0.4 * k), own, 0.34 * flood);
         fx.glow(s.x, s.y + 70 * u, 230 * u, own, 0.5 * flood, 0.32);
         ctx.globalCompositeOperation = 'source-over';
       }
@@ -338,7 +338,7 @@ export function createRoll(s: Omit<SceneStage, 'skin' | 'shell'>, rarity: SkinRa
       stone(k);
       if (veil > 0) {
         ctx.globalCompositeOperation = 'lighter';
-        fx.glow(s.x, s.y + HORIZON * u, Math.max(s.w, s.h) * 0.62, own, 0.24 * veil);
+        fx.glow(s.x, s.y + HORIZON * u, Math.max(s.w, s.h) * 0.46, own, 0.24 * veil);
         ctx.globalCompositeOperation = 'source-over';
       }
       if (t > 0.03 && t < KEY_IN && !s.lean) {

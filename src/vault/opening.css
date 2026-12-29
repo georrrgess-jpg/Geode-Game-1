@@ -121,6 +121,7 @@
 }
 /* the collector's card of the find: it turns over once and stays beside the name */
 .vo-card { position: relative; grid-row: 1 / span 4; width: clamp(58px, 11.4cqh, 92px); aspect-ratio: 100 / 130; perspective: 500px; }
+.vo-text.r-primordial { column-gap: 26px; }
 .vo-text > :not(.vo-card) { grid-column: 2; }
 .vo-text > .vo-told { grid-column: 1 / -1; }
 .vo-flip { position: absolute; inset: 0; transform-style: preserve-3d; }
@@ -271,6 +272,7 @@
   pointer-events: auto;
 }
 .vo-slot.is-shut { visibility: hidden; }
+.vo-slot.is-shown .vo-slot-tag { scale: 0.6; }
 /* the name of the card that is held up */
 .vo .vo-now { position: absolute; z-index: 60; left: 12px; right: 12px; margin: 0; display: flex; flex-direction: column; align-items: center; color: #fff4dc; text-shadow: var(--outline); pointer-events: none; }
 .vo-now b { font: 400 25px/1.1 var(--display); text-align: center; }
@@ -321,6 +323,7 @@
 .vo.is-side .vo-actions { left: 54%; bottom: calc(14px + var(--in-b)); }
 .vo.is-side .is-ten .vo-actions { left: calc(12px + var(--in-l)); }
 @container opening (max-height: 620px) and (max-aspect-ratio: 1) {
+  .vo-text.r-primordial { column-gap: 22px; }
   .vo-text { gap: 1px 10px; top: calc(var(--y) + 160 * var(--u)); }
   .vo-card { width: 62px; }
   .vo .vo-rarity { font-size: 26px; }

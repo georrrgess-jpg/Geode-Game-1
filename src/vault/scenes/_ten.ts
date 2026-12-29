@@ -524,6 +524,7 @@ export function createTen({ stage, ui, finds, best, sceneOf, pause, look }: TenO
         const s = (0.4 + (big - 0.4) * out) * (1 - back) + back;
         const far = Math.min(1, out) * (1 - back);
         const lift = Math.sin(Math.PI * clamp01((k - 0.7) / 0.3)) * -34;
+        p.box.classList.add('is-shown');
         p.box.style.zIndex = String(20 + i);
         p.box.style.transform = `translate(${(cx - p.x) * far}px, ${(cy - p.y) * far + lift}px) scale(${s}) rotate(${(1 - clamp01(k / 0.3)) * (i % 2 ? 9 : -9) + back * (1 - back) * (p.x < cx ? -24 : 24)}deg)`;
         p.show = far;
@@ -532,7 +533,7 @@ export function createTen({ stage, ui, finds, best, sceneOf, pause, look }: TenO
           now.className = `vo-now r-${p.find.rarity.toLowerCase()}`;
           now.innerHTML = `<b></b><span>${SKIN_RARITY[p.find.rarity].label}</span>`;
           now.firstElementChild!.textContent = p.find.skin.name;
-          now.style.top = `${cy + geo.card * big * 0.65 + 15 * big}px`;
+          now.style.top = `${cy + geo.card * big * 0.65 + 7 * big + 4}px`;
         }
         if (named === i) now.style.opacity = String(clamp01(k / 0.2) * (1 - clamp01((k - 0.68) / 0.08)));
         if (k >= 1) {
@@ -555,6 +556,7 @@ export function createTen({ stage, ui, finds, best, sceneOf, pause, look }: TenO
   function rest(p: Place): void {
     p.show = 0;
     p.box.style.zIndex = p.box.style.transform = '';
+    p.box.classList.remove('is-shown');
   }
 
   /** `flat`: it opens where it lies. */
