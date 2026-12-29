@@ -135,6 +135,17 @@ for (const [width, height] of [[390, 745], [320, 568]] as const) {
   });
 }
 
+test('only cards in sight carry a moving light', async ({ page }) => {
+  await open(page);
+  await show(page, 'all');
+  await page.getByTestId('vault-grid').evaluate((list) => (list.scrollTop = 900));
+  await page.waitForTimeout(400);
+  const lit = await page.evaluate(() => document.getAnimations()
+    .map((a) => (a.effect as KeyframeEffect).target?.closest('.ar-card')).filter((card) => !!card)
+    .map((card) => card!.classList.contains('is-near')));
+  expect(lit.every(Boolean)).toBe(true);
+});
+
 test('a missing skin says how to get it, and a note goes with the next tap', async ({ page }) => {
   await open(page, { owned: { titanfist: 1, cobbler: 1 }, worn: null });
   await page.getByTestId('vault-jump-celestial').click();
