@@ -4,6 +4,7 @@ import { sprite } from '../../render/sprites';
 import { acting, clamp, CUSHION, easeInOut, easeOutBack, easeOutCubic, jolt, play, SEAT, span, TAU, type Hatch } from '../cast/_hatch';
 import { breath, FOLDED, habit, hold, smooth, type BuddyModule, type SetPart } from '../cast/_kit';
 import { partsOf } from '../cast/_kitNew';
+import { turning } from './_sky';
 import type { BuddySkin } from './types';
 
 type Row = [dx: number, dy: number, turn: number, sx: number, sy: number];
@@ -136,8 +137,7 @@ const phoenixpup: BuddyModule = {
         for (const [q, c] of stops) g.addColorStop(q, c);
         return g;
       };
-      const night = down(top, 0, [[0, '#120A2C'], [0.55, '#3A1A4C'], [0.85, '#7A2C4C'], [1, '#A8443C']]);
-      const morning = down(top, 0, [[0, '#3C58C8'], [0.3, '#A078D8'], [0.55, '#FF8C8C'], [0.8, '#FFBE64'], [1, '#FFF0B0']]);
+      const sky = turning(ctx, top, 0, [[0, '#120A2C'], [0.55, '#3A1A4C'], [0.85, '#7A2C4C'], [1, '#A8443C']], [[0, '#3C58C8'], [0.3, '#A078D8'], [0.55, '#FF8C8C'], [0.8, '#FFBE64'], [1, '#FFF0B0']]);
       const disc = down(-190, -60, [[0, '#FFFBE0'], [0.6, '#FFE27A'], [1, '#FFA63C']]);
       const beam = ctx.createRadialGradient(0, 0, 10, 0, 0, far);
       for (const [q, c] of [[0, 'rgba(255,244,190,0.6)'], [0.4, 'rgba(255,226,140,0.26)'], [1, 'rgba(255,200,120,0)']] as const) beam.addColorStop(q, c);
@@ -194,6 +194,7 @@ const phoenixpup: BuddyModule = {
         seconds: 6.8,
         moments: [1.0, 3.35, 6.7],
         glow: '#FF9A3C',
+        sky: true,
         colours: ['#FFD25A', '#FF6A12', '#C9BEBA', '#FFF3C4'],
         cues: [
           [0.05, (h) => h.stage.sound('introDusk')],
@@ -241,7 +242,9 @@ const phoenixpup: BuddyModule = {
             ctx.fillStyle = lit;
             paint();
           };
-          layer(night, morning, () => ctx.fillRect(-half, top, half * 2, low - top));
+          ctx.globalAlpha = was * come0;
+          ctx.fillStyle = sky(day);
+          ctx.fillRect(-half, top, half * 2, -8 - top); // (the hills cover the rest)
           ctx.globalAlpha = was;
           if (day > 0) {
             const sun = -126 + 120 * (1 - day);
@@ -257,7 +260,7 @@ const phoenixpup: BuddyModule = {
             }
             ctx.fill();
             ctx.restore();
-            h.shine(0, sun, 110, 0.7 * day, 3);
+            h.shine(0, sun, 84, 0.8 * day * (1 - span(t, OUT, OUT + 0.5)), 3);
             ctx.globalAlpha = was * day;
             ctx.fillStyle = disc;
             ctx.beginPath();
@@ -269,9 +272,7 @@ const phoenixpup: BuddyModule = {
           // the light turns behind him and stays
           const dawn = risen * (1 - span(t, OUT, OUT + 0.7));
           if (dawn > 0) {
-            h.shine(0, -74, 150, 0.55 * dawn, 1);
-            h.pic('buddy/phoenixpup_halo', 0, -14, t * 0.22, 1.25 + 0.3 * risen, undefined, dawn, 0, -62);
-            h.pic('buddy/phoenixpup_halo', 0, -14, -t * 0.15, 0.95 + 0.2 * risen, undefined, 0.8 * dawn, 0, -62);
+            h.pic('buddy/phoenixpup_halo', 0, -14, t * 0.22, 0.7 + 0.25 * risen, undefined, dawn, 0, -62);
           }
           h.cushion(jolt(t, RISE, 0.4, 3));
 
@@ -320,7 +321,7 @@ const phoenixpup: BuddyModule = {
               const w = (i === 2 ? 0.72 : 1.0) * (0.75 + 0.25 * blaze) * (1 + 0.05 * lick);
               h.pic('buddyhatch/phoenixpup_fire', (i - 1) * 9 * (i === 2 ? 0 : 1), -SEAT + 4, 0.035 * lick, w * side, blaze * (i === 2 ? 0.8 : 1.12 - 0.16 * i) * (1 + 0.07 * Math.sin(t * 13 + i)), i === 2 ? 1 : 0.8);
             }
-            h.shine(0, -SEAT - 40, 80, 0.7 * blaze, 0);
+            h.shine(0, -SEAT - 40, 64, 0.7 * blaze, 0);
           }
           if (fold >= 0.5) wing(true);
           s.light(0.32 * hold(span(t, OUT - 0.08, OUT + 0.4), 0.25));
@@ -341,7 +342,7 @@ const phoenixpup: BuddyModule = {
           const fly = Math.sin(easeInOut(span(t, 5.5, 6.5)) * Math.PI) * 26;
           const y = -SEAT + 5;
           h.shade(4, y, 45, fly);
-          h.shine(0, y - 60 - fly, 96, 0.5 * (1 - span(t, OUT + 0.1, OUT + 0.9)) + 0.14, 0);
+          h.shine(0, y - 60 - fly, 84, 0.5 * (1 - span(t, OUT + 0.1, OUT + 0.6)), 0);
           ctx.globalAlpha = was * come;
           h.buddy(act, 6, y - fly, cheer > 0 ? 'cheer' : 'idle', 'idle', cheer > 0 ? cheer * (1 - span(t, 6.4, 6.6) * 0.6) : 1, t, 0.94 + 0.2 * easeOutBack(span(t, OUT, OUT + 0.4), 2));
           ctx.globalAlpha = was;

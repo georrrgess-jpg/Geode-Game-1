@@ -190,13 +190,14 @@ const moonminer: BuddyModule = {
         set('starsglint', -22, -38, t * 2);
         lids[4] = hold(span(at, FEET, FEET + 0.2), 0.4);
       }, {
-        idle: { ...own, glowring: FOLDED, lids, grin: FOLDED },
-        cheer: { ...moonminer.poses.cheer, glowring: FOLDED, aura: [0, 0, 0], lids: FOLDED },
+        idle: { ...own, halo: FOLDED, glowring: FOLDED, lids, grin: FOLDED },
+        cheer: { ...moonminer.poses.cheer, halo: FOLDED, glowring: FOLDED, aura: [0, 0, 0], lids: FOLDED },
       });
       return play(s, {
         seconds: 5.8,
         moments: [1.4, 2.9, 5.7],
         glow: '#7CE8E0',
+        sky: true,
         colours: ['#FFFFFF', '#7CF0E4', '#FF9A3C', '#FFE27A', '#A8B4F0'],
         cues: [
           [0.05, (h) => h.stage.sound('vaultHush')],
@@ -235,13 +236,13 @@ const moonminer: BuddyModule = {
           const come = easeInOut(span(t, 0, 0.35));
           ctx.globalAlpha = was * come;
           ctx.fillStyle = space;
-          ctx.fillRect(-half, top, half * 2, low - top);
+          ctx.fillRect(-half, top, half * 2, -14 - top); // (the ground covers the rest)
           for (const q of stars) h.pic('buddy/moonminer_starsglint', q.x, q.y + 50, 0, q.r * 1.9, undefined, come * (0.55 + 0.45 * Math.sin(t * 1.7 + q.p * 2)), 0, -50);
           // the blue world comes up over the edge of the moon
           const rise = easeInOut(span(t, 0.2, FEET + 0.3));
           const wx = -half * 0.42;
           const wy = -60 - 98 * rise;
-          h.shine(wx, wy, 76, 0.6 * come, 4);
+          h.shine(wx, wy, 58, 0.8 * come, 4);
           h.pic('buddyhatch/moonminer_world', wx, wy, -0.35 + 0.05 * t, 1.25, undefined, come, 0, 0);
           ctx.globalAlpha = was * come;
           ctx.fillStyle = far;
@@ -312,7 +313,7 @@ const moonminer: BuddyModule = {
             const grow = 0.3 + 0.7 * easeOutCubic(span(t, OUT, OUT + 0.6));
             const lit = span(t, FEET, FEET + 0.4);
             if (lit > 0) {
-              h.shine(0, -66, 100, 0.4 * lit, 1);
+              h.shine(0, -66, 78, 0.6 * lit, 1);
               const out = span(t, FEET, FEET + 0.7);
               if (out < 1) h.pic('buddy/moonminer_glowring', 0, y0 + 6, 0, 0.5 + 1.1 * easeOutCubic(out), undefined, 1 - out, 0, -6);
             }
