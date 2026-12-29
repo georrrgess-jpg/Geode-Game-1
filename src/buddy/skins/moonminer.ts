@@ -140,7 +140,7 @@ const moonminer: BuddyModule = {
   },
   hatch: {
     seconds: 5.8,
-    assets: [CUSHION, 'buddyhatch/moonminer_lander', 'buddyhatch/moonminer_world', 'buddy/moonminer_halo', 'buddy/moonminer_glowring', 'buddy/moonminer_starsglint', 'buddy/moonminer_rock'],
+    assets: [CUSHION, 'buddy/moonminer_lander', 'buddy/moonminer_world', 'buddy/moonminer_halo', 'buddy/moonminer_glowring', 'buddy/moonminer_starsglint', 'buddy/moonminer_rock'],
     build(s) {
       const { ctx, w, h: high } = s;
       const k = Math.min(w / 184, (high * 0.94) / 178);
@@ -243,7 +243,7 @@ const moonminer: BuddyModule = {
           const wx = -half * 0.42;
           const wy = -60 - 98 * rise;
           h.shine(wx, wy, 58, 0.8 * come, 4);
-          h.pic('buddyhatch/moonminer_world', wx, wy, -0.35 + 0.05 * t, 1.25, undefined, come, 0, 0);
+          h.pic('buddy/moonminer_world', wx, wy, -0.35 + 0.05 * t, 1.25, undefined, come, 0, 0);
           ctx.globalAlpha = was * come;
           ctx.fillStyle = far;
           ctx.beginPath();
@@ -300,7 +300,7 @@ const moonminer: BuddyModule = {
             ctx.restore();
             h.shine(lx, ly + 40, 46, 0.8 * burnt, 3);
           }
-          h.pic('buddyhatch/moonminer_lander', lx, ly, 0.03 * Math.sin(t * 3) * (1 - sink), big, big * (1 - 0.06 * jolt(t, DOWN, 0.35, 2)), come, 0, 0);
+          h.pic('buddy/moonminer_lander', lx, ly, 0.03 * Math.sin(t * 3) * (1 - sink), big, big * (1 - 0.06 * jolt(t, DOWN, 0.35, 2)), come, 0, 0);
           const ready = hold(span(t, DOWN + 0.2, OUT + 0.25), 0.3);
           if (ready > 0) h.shine(lx, ly - 8, 40, ready, 1);
 
