@@ -133,8 +133,8 @@ export function createRack(ctx: SheetContext, page: () => HTMLElement, hooks: { 
   const facts = (id: EquippedHammer): string[] => {
     const fact = (icon: string, text: string): string => `<span class="hs-fact">${icon}<b>${text}</b></span>`;
     if (id === 'standard') {
-      // (its five forms stand below, as pictures)
-      return [fact(coinIcon(), `${formatNum(coinsPerCrack(engine, state().hammerLevel))} coins a crack`), ''];
+      // (its five forms stand below, as pictures; what it earns is on the plate)
+      return ['', ''];
     }
     const share = coinShare(id);
     const traits = TRAIT[id].map(([icon, text]) => fact(icon(), text));
@@ -374,6 +374,7 @@ export function createRack(ctx: SheetContext, page: () => HTMLElement, hooks: { 
   const notches = press('hs-notches', '', 'hammer-notches', () => openCard(selected === 'standard' ? looksCard : forgeCard));
   const free = press('hs-free', '<b></b><small></small>', 'hammer-free', toRoad);
   free.hidden = true;
+  const earn = el('p', 'hs-earn', `${coinIcon()}<b></b>`);
   const lines = [el('p', 'hs-line'), el('p', 'hs-line')];
   const words = el('div', 'hs-facts');
   words.append(...lines);
@@ -425,6 +426,8 @@ export function createRack(ctx: SheetContext, page: () => HTMLElement, hooks: { 
     const gift = freeOf(id);
     free.hidden = !gift || gift.left <= FREE_SOON;
     if (gift) freeWords(gift).forEach((text, i) => setText(free.children[i] as HTMLElement, text));
+    earn.hidden = id !== 'standard';
+    if (!earn.hidden) setText(earn.querySelector('b')!, `${formatNum(coinsPerCrack(engine, s.hammerLevel))} a crack`);
     const said = facts(id);
     if (last.facts !== said.join()) {
       last.facts = said.join();
@@ -442,7 +445,7 @@ export function createRack(ctx: SheetContext, page: () => HTMLElement, hooks: { 
 
   return {
     nodes: [words, rack, box],
-    plate: [title, notches, free],
+    plate: [title, notches, free, earn],
     get selected() {
       return selected;
     },
