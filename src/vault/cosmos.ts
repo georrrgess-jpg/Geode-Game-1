@@ -178,7 +178,8 @@ export function createCosmos(skinId: string): Cosmos {
       owed += dt * 42;
       const shed = Math.floor(owed);
       owed -= shed;
-      const reach = Math.max(w, h) * 0.6;
+      // from just outside the rings: one alone in the lower sky would look lost
+      const reach = base * 1.25;
       gems.forEach((gem, i) => {
         const fall = clamp01((k - 0.06 - (i % 4) * 0.03) / 0.78);
         if (fall <= 0 || fall >= 1 || !gem) return;
@@ -186,7 +187,7 @@ export function createCosmos(skinId: string): Cosmos {
         const radius = reach * Math.pow(1 - fall, 1.25) + base * 0.12;
         const size = base * (0.2 + 0.22 * (1 - fall));
         const gx = x + Math.cos(a) * radius;
-        const gy = y + Math.sin(a) * radius * 1.12;
+        const gy = y + Math.sin(a) * radius;
         ctx.globalAlpha = clamp01(fall * 6) * clamp01((1 - fall) * 7);
         ctx.drawImage(gem, gx - size / 2, gy - size / 2, size, size);
         ctx.globalAlpha = 1;
