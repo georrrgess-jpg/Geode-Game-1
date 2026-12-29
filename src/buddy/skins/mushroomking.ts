@@ -3,6 +3,7 @@ import {
   acting, at, B, breath, chance, clamp, easeInOut, easeOutBack, easeOutCubic, FOLDED, habit, hold, jolt, partsOf, play, put, row, size, smooth, span, starPath,
   TAU, type Hatch, type Row,
 } from './_kitB';
+import { staged, wood } from './_roomsB';
 import type { BuddyModule, Pose, SetPart } from '../types';
 import type { BuddySkin } from './types';
 
@@ -221,14 +222,6 @@ const debut: BuddyModule['hatch'] = {
     const k = Math.min(w / 184, (high * 0.94) / 178);
     const half = w / 2 / k + 2;
     const top = -(high * 0.5 + 72 * k) / k - 2;
-    const low = (high * 0.5 - 72 * k) / k + 2;
-    const wood = ctx.createLinearGradient(0, top, 0, low);
-    wood.addColorStop(0, '#04161A');
-    wood.addColorStop(0.55, '#0F4038');
-    wood.addColorStop(1, '#0A1E12');
-    const ray = ctx.createLinearGradient(0, top, 0, 6);
-    ray.addColorStop(0, 'rgba(255,240,180,0.5)');
-    ray.addColorStop(1, 'rgba(180,255,190,0)');
     const own2 = soft();
     let now = 0;
     const act: BuddyModule = acting(module, (t, set) => {
@@ -288,26 +281,10 @@ const debut: BuddyModule['hatch'] = {
         [TAP, (h) => (h.stage.sound('introImpact'), h.stage.buzz(18), h.burst('ring', 1, -60, FLOOR, 0, 0, 80, 0.5, 1), h.burst('spark', 16, 0, FLOOR, 90, 130, 5, 1.2, 1, 150))],
         [CALL, (h) => (h.stage.sound('buddyCall'), h.burst('spark', 24, 0, -80, 130, 90, 5, 1.2, 0, 120))],
       ],
-      draw(h, t) {
+      draw: staged(s, { from: CROWN + 0.1, to: CROWN + 0.8, zoom: 1.32, tall: 126, wide: 80 }, wood(s), (h, t) => {
         now = t;
         const was = ctx.globalAlpha;
-        ctx.globalAlpha = was * 0.95 * easeInOut(span(t, 0, 0.35));
-        ctx.fillStyle = wood;
-        ctx.fillRect(-half, top, half * 2, low - top);
-        // light falls through leaves that nobody sees
         ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = ray;
-        for (let i = 0; i < 4; i++) {
-          const x = -70 + 44 * i + 5 * Math.sin(t * 0.7 + i);
-          const wide = 9 + 9 * chance(i, 41);
-          ctx.globalAlpha = was * span(t, 0.2, 1) * (0.32 + 0.12 * Math.sin(t * 1.3 + 2 * i)) * (1 + 0.6 * span(t, CROWN, CROWN + 0.3));
-          ctx.beginPath();
-          ctx.moveTo(x + 24, top);
-          ctx.lineTo(x + 24 + wide, top);
-          ctx.lineTo(x - 8 + 2.2 * wide, 6);
-          ctx.lineTo(x - 26, 6);
-          ctx.fill();
-        }
         // fireflies
         for (let i = 0; i < 20; i++) {
           const p = (t * (0.1 + 0.08 * chance(i, 42)) + chance(i, 43)) % 1;
@@ -375,7 +352,7 @@ const debut: BuddyModule['hatch'] = {
           put(h, `buddy/${ID}_spore${i % 2 ? 'A' : 'B'}`, -88 + 176 * chance(i, 48) + 8 * Math.sin(p * 7 + i), 12 - (70 + 80 * chance(i, 50)) * easeOutCubic(p), 0, -60, 0.35 * Math.sin(p * 7 + i), 0.6 + 0.6 * chance(i, 49), undefined, Math.sin(p * Math.PI) ** 0.6);
         }
         s.light(0.26 * (1 - span(t, CROWN, CROWN + 0.22)) * (t >= CROWN ? 1 : 0));
-      },
+      }),
     });
   },
 };

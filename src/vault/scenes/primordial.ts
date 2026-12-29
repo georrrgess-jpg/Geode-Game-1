@@ -769,7 +769,8 @@ function build(s: SceneStage): ScenePlayer {
     const gh = h * 1.1 * zoom;
     const half = (gh * pw) / ph / 2;
     const out = (w / 2 + 10) * zoom;
-    const top = cy + (-0.44 * h * 1.12) * zoom + y;
+    // on a low screen the stone lies far down: hung from it, the gate would leave the top of the screen black
+    const top = Math.min(cy, h * 0.44) + (-0.44 * h * 1.12) * zoom + y;
     c.globalAlpha = alpha;
     // outside the gate there is only the mountain
     c.fillStyle = edge;

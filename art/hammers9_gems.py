@@ -245,7 +245,12 @@ def fever():
             for d, ln in ((0, 15), (8.4, 11), (-8.4, 11)):
                 e.leaf(x0, y + d, 0 if s > 0 else math.pi, ln, 7, True, 0.5 * s)
             e.spiral(x0 + s * 16, y + 13, 4.4, 0, 1.2, s, 1.5, 0.9, 2, 1.3)
-    paint(find('carve'), etched(iron, e, ('drum', 60), ('#E8804A', '#FFC49A', 0.95, 0.2), None, 0.7, 0.9, '#080302'))
+    # scarlet stove enamel, and a chamber whose walls glow with the heat
+    scarlet = worked('#8E0A08', '#E0200E', '#FF4A22', edge='#FFC08A', metal=0.15, rough=0.16, coat=1.0, strength=0.03, dirt=0.6, soot='#3A0204')
+    paint(find('carve'), etched(scarlet, e, ('drum', 60), ('#FFB040', '#FFE6A0', 0.95, 0.2), None, 0.7, 0.9, '#3A0204'))
+    for o in H.bpy.data.objects:
+        if o.type == 'MESH' and any(k.material and k.material.name.startswith('dark') for k in o.material_slots):
+            paint([o], L.ember_glow('#8E1604', '#3A0402', 1.0))
     # the fire: tongues that curl, white at the coals and red at their tips
     drop(FLAMES)
     m = rig.material('fire', '#000000', rough=1.0)
@@ -253,8 +258,8 @@ def fever():
     sep = n.new('ShaderNodeSeparateXYZ')
     l.new(L._coords(n, l, (1, 1, 1)), sep.inputs[0])
     up = N._math(n, l, 'MULTIPLY_ADD', sep.outputs[2], 1 / (24 * U), 0.0)
-    l.new(L._ramp(n, l, up, (0.0, '#FFE88A'), (0.80, '#C41602'), (0.20, '#FFB820'), (0.48, '#FF6208')), p.inputs['Emission Color'])
-    p.inputs['Emission Strength'].default_value = 1.0
+    l.new(L._ramp(n, l, up, (0.0, '#FFFBD0'), (0.95, '#FF3A06'), (0.30, '#FFE040'), (0.62, '#FF9410')), p.inputs['Emission Color'])
+    p.inputs['Emission Strength'].default_value = 1.35
     S.MOVES[:] = [mv for mv in S.MOVES if mv.__name__ != 'lick']
     for i, (x, high, wide, sway, y) in enumerate(((-13, 15, 3.0, -2.6, -19.6), (-8.4, 23, 3.8, 3.0, -18.6), (-2.6, 28, 4.6, -3.4, -18.0), (3.6, 22, 3.8, 3.4, -18.8), (8.2, 14, 2.8, 2.0, -19.8),
                                                   (-5.4, 11, 2.7, -1.8, -21.4), (1.0, 12, 2.9, 2.0, -21.4))):

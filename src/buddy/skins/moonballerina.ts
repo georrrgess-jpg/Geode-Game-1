@@ -3,6 +3,7 @@ import {
   acting, at, B, breath, chance, clamp, easeInOut, easeOutBack, easeOutCubic, FOLDED, habit, hold, jolt, partsOf, play, put, row, size, smooth, span, starPath,
   TAU, type Hatch, type Row,
 } from './_kitB';
+import { staged, theatre } from './_roomsB';
 import type { BuddyModule, Pose, SetPart } from '../types';
 import type { BuddySkin } from './types';
 
@@ -181,11 +182,6 @@ const debut: BuddyModule['hatch'] = {
     const k = Math.min(w / 184, (high * 0.94) / 178);
     const half = w / 2 / k + 2;
     const top = -(high * 0.5 + 72 * k) / k - 2;
-    const low = (high * 0.5 - 72 * k) / k + 2;
-    const night = ctx.createLinearGradient(0, top, 0, low);
-    night.addColorStop(0, '#070A2C');
-    night.addColorStop(0.6, '#1B2468');
-    night.addColorStop(1, '#0B0E36');
     const beam = ctx.createLinearGradient(0, MIDDLE, 0, top);
     beam.addColorStop(0, 'rgba(236,242,255,0.75)');
     beam.addColorStop(0.5, 'rgba(160,190,255,0.28)');
@@ -237,26 +233,9 @@ const debut: BuddyModule['hatch'] = {
         [LAND, (h) => (h.stage.sound('buddyHatch'), h.stage.buzz(20), h.burst('spark', 14, 0, -4, 130, 30, 5, 0.8, 0, 50), h.burst('ring', 1, 0, -2, 0, 0, 50, 0.4, 1))],
         [5.72, (h) => (h.stage.sound('buddyCall'), h.burst('spark', 20, 0, -100, 120, 60, 5, 1.2, 1, 110))],
       ],
-      draw(h, t) {
+      draw: staged(s, { from: LAND - 0.1, to: LAND + 0.7, zoom: 1.32, tall: 128, wide: 66 }, theatre(s), (h, t) => {
         now = t;
         const was = ctx.globalAlpha;
-        ctx.globalAlpha = was * 0.93 * easeInOut(span(t, 0, 0.4));
-        ctx.fillStyle = night;
-        ctx.fillRect(-half, top, half * 2, low - top);
-        // a sky, star by star
-        const sky = span(t, 0.1, 1.3);
-        for (let i = 0; i < 46; i++) {
-          const on = clamp(sky * 1.6 - chance(i, 1) * 0.6, 0, 1);
-          if (on <= 0) continue;
-          const tw = 0.55 + 0.45 * Math.sin(t * (1.5 + 2 * chance(i, 2)) + i);
-          ctx.globalAlpha = was * on * tw;
-          ctx.fillStyle = i % 5 ? '#E4ECFF' : '#FFE6B0';
-          const r = (i % 7 === 0 ? 2.6 : 1.1) * (0.7 + 0.5 * chance(i, 3));
-          starPath(ctx, -half + 2 * half * chance(i, 4), top + (low - top) * 0.78 * chance(i, 5), r, 0.3, 4);
-          ctx.fill();
-        }
-        ctx.globalAlpha = was;
-
         const open = span(t, OPEN - 0.1, OPEN + 0.35);
         const away = easeInOut(span(t, LEAP + 0.05, LEAP + 0.5));
         const ringing = Math.sin(t * 30) * 0.004 * span(t, 0.4, 1.2) * (1 - open);
@@ -339,7 +318,7 @@ const debut: BuddyModule['hatch'] = {
           h.buddy(act, 0, fy - hop, pose, from, much, t, 0.74 + 0.28 * easeOutCubic(j), j < 1 ? -0.16 * Math.sin(j * TAU) : 0);
         }
         s.light(0.32 * (1 - span(t, LEAP, LEAP + 0.2)) * (t >= LEAP ? 1 : 0));
-      },
+      }),
     });
   },
 };
