@@ -1,10 +1,13 @@
-/** The tab "Open": the round door alive, the keys on their rack, one green button, and the facts behind two quiet ones. */
+/** The Vault's page: a chamber with the great door in it, and a desk with the keys, one green button and a few facts. */
 import { getCrystal, getTier } from '../data/catalog';
 import { button as kitButton, meter } from '../ui/kit';
 import { loadPack, spriteUrl } from '../render/sprites';
 import { button, el, type UiContext } from '../ui/dom';
 import { skinById, SKINS } from './catalog';
-import { art, dustImg, gemSvg, img, keyImg, rarityClass } from './uiArt';
+import { BOLTS, DOOR, DOOR_PACK, type DoorPartName } from './doorParts';
+import { createCapsuleBadge } from './capsuleBadge';
+import { art, dustImg, gemSvg, img, keyImg, rarityClass, skinPic } from './uiArt';
+import { whenStills } from './skinArt';
 import { CRAFT_COST, KEY_WAYS, PITY, SKIN_RARITY, type VaultView } from './types';
 
 export interface OpenPage {
@@ -12,16 +15,36 @@ export interface OpenPage {
   paint(v: VaultView): void;
 }
 
-/** As many keys hang on the rack; above that a number says it. */
-const RACK = 10;
+/** The tray has a bed for as many keys as Open 10 takes; what goes beyond them a number says. */
+const BEDS = 10;
 
 const pct = (chance: number): string => `${+(chance * 100).toFixed(1)}%`;
 
-/** The keys on their rail. */
-function rack(keys: number): string {
-  if (!keys) return '<p>No key yet</p>';
-  if (keys > RACK) return `${keyImg()}<b>${keys} keys</b>`;
-  return keyImg().repeat(keys);
+/** The keys in their tray; an empty bed keeps the shape of the key that will lie in it. */
+function tray(keys: number): string {
+  const beds = Array.from({ length: BEDS }, (_, i) => keyImg(i < keys ? 'ico' : 'ico is-bed')).join('');
+  return `<span class="vd-beds">${beds}</span>${keys > BEDS ? `<b>${keys}</b>` : ''}${keys ? '' : '<p>No key yet</p>'}`;
+}
+
+/** The door, layer on layer (doorParts.ts), light behind it and light that wanders over it. */
+function buildDoor(): HTMLElement {
+  const door = el('div', 'vd');
+  const part = (name: DoorPartName, cls = ''): HTMLImageElement => {
+    const { art: file, wide } = DOOR[name];
+    const pic = img(art(file), `vd-${name} ${cls}`);
+    pic.dataset.art = file;
+    pic.style.width = `${wide * 100}%`;
+    return pic;
+  };
+  const bolts = Array.from({ length: BOLTS.count }, (_, i) => {
+    const pic = part('bolt');
+    pic.style.transform = `translate(-50%, -50%) rotate(${BOLTS.first + i * BOLTS.step}deg) translateX(${(BOLTS.out / DOOR.bolt.wide) * 100}%)`;
+    return pic;
+  });
+  door.append(el('i', 'vd-halo'), el('i', 'vd-light'), part('hoard'), part('leaf'), el('i', 'vd-gap'), ...bolts, part('rim'), part('jamb'), el('i', 'vd-seam'),
+    part('ringa', 'is-turning'), part('core'), part('ringb', 'is-turning'), part('wheel'), part('keyhole'), el('i', 'vd-gleam'),
+    ...Array.from({ length: 6 }, () => el('i', 'vd-spark')));
+  return door;
 }
 
 const guarantees = (v: VaultView): Array<[keyof typeof PITY, number]> =>
@@ -55,22 +78,47 @@ export function keysBody(v: VaultView): HTMLElement {
 }
 
 export function createOpenPage(
-  ui: UiContext, hooks: { open(count: 1 | 10, from: HTMLElement): void; place(tier: number): void; ask(title: string, body: HTMLElement, testid: string): void },
+  ui: UiContext, hooks: { open(count: 1 | 10, from: HTMLElement): void; say(text: string): void; place(tier: number): void; ask(title: string, body: HTMLElement, testid: string): void },
 ): OpenPage {
   const { engine } = ui;
   const node = el('div', 'vp vp-open', '', 'vault-page-open');
 
-  const door = el('div', 'vd');
-  door.setAttribute('aria-hidden', 'true');
-  const turn = el('div', 'vd-wheel');
-  turn.append(img(art('wheel'), ''));
-  const plate = img(art('roll_door') || art('dial'), 'vd-plate');
-  // the round door travels with the opening's pictures; until they come its dial stands in
-  if (!art('roll_door')) void loadPack('vault-roll').then(() => art('roll_door') && (plate.src = art('roll_door')));
-  door.append(el('i', 'vd-light'), plate, el('i', 'vd-seam'), img(art('dial'), 'vd-dial'), turn, img(art('keyhole'), 'vd-hole'),
-    el('i', 'vd-dust'), el('i', 'vd-dust'), el('i', 'vd-dust'));
+  // the chamber: the wall, the door in it, the portal in front. The three drift against each other
+  const room = el('div', 'vd-room');
+  room.setAttribute('aria-hidden', 'true');
+  const layer = (file: string, cls: string): HTMLImageElement => {
+    const pic = img(art(file), cls);
+    pic.dataset.art = file;
+    return pic;
+  };
+  room.append(layer('room9_back', 'vd-back'), el('i', 'vd-shade'), buildDoor(), layer('room9_front', 'vd-front'), ...Array.from({ length: 7 }, () => el('i', 'vd-dust')), el('i', 'vd-dusk'));
+  const stage = el('div', 'vd-stage');
+  /** Left of the door: the seat of the buddy capsule. */
+  const seat = el('div', 'vd-seat', '', 'vault-seat');
+  const capsule = createCapsuleBadge(ui);
+  seat.append(capsule.node);
+  // its line of words has no room beside the door: a tap says it
+  capsule.node.addEventListener('click', () => {
+    if (!engine.wardrobe.capsule().ready) hooks.say(`Buddy capsule: ${capsule.node.querySelector('small')!.textContent!}`);
+  });
+  const looks = button('vd-skins', '<span class="vd-medal"><img alt=""></span><b>Your skins</b>', 'vault-skins-btn', () => {
+    // they are looked at, crafted and put on in the hammer room (hud.ts listens)
+    ui.root.dispatchEvent(new CustomEvent('go-skins'));
+  });
+  const look = looks.querySelector('img')!;
+  stage.append(seat, looks);
+
+  const desk = el('div', 'vd-desk');
+  // their packs are on the way: each picture takes its place when it is there
+  for (const pack of [DOOR_PACK, 'vault-room9', 'vault-desk9']) {
+    void loadPack(pack).then(() => {
+      for (const pic of room.querySelectorAll('img')) if (!pic.getAttribute('src')) pic.src = art(pic.dataset.art!);
+      for (const name of ['panel', 'tray', 'medal']) if (art(`desk9_${name}`)) node.style.setProperty(`--${name}`, `url(${art(`desk9_${name}`)})`);
+    });
+  }
 
   const rail = el('div', 'vd-rack', '', 'vault-rack');
+  rail.setAttribute('role', 'img');
   const sure = el('p', 'vd-sure', '', 'vault-sure');
   const opens = el('div', 'vd-opens');
   const one = kitButton({ kind: 'go', label: 'Open 1', price: `${keyImg()}<span>1 key</span>`, testid: 'vault-open-1', onClick: () => hooks.open(1, one) });
@@ -95,7 +143,8 @@ export function createOpenPage(
     button('kb kb-quiet', 'Odds and guarantees', 'vault-odds-btn', () => hooks.ask('Odds and guarantees', oddsBody(engine.vault.view()), 'vault-odds-card')),
     button('kb kb-quiet', 'How to get keys', 'vault-keys-btn', () => hooks.ask('How to get keys', keysBody(engine.vault.view()), 'vault-keys-card')),
   );
-  node.append(door, rail, sure, opens, facts, quiet);
+  desk.append(rail, opens, sure, facts, quiet);
+  node.append(room, stage, desk);
 
   let hung = -1;
   return {
@@ -103,8 +152,18 @@ export function createOpenPage(
     paint(v) {
       if (hung !== v.keys) {
         hung = v.keys;
-        rail.innerHTML = rack(v.keys);
+        rail.innerHTML = tray(v.keys);
+        // awake while there is a key to turn in it, at rest without
+        node.classList.toggle('is-awake', v.keys > 0);
         rail.setAttribute('aria-label', `${v.keys} ${v.keys === 1 ? 'key' : 'keys'}`);
+      }
+      capsule.paint();
+      const shown = v.worn ?? Object.keys(v.owned)[0];
+      if (look.dataset.skin !== (shown ?? '')) {
+        look.dataset.skin = shown ?? '';
+        const place = (): void => void (look.src = skinPic(shown ?? ''));
+        place();
+        void whenStills().then(place);
       }
       const epic = v.pity.epic;
       sure.innerHTML = `${gemSvg('EPIC')}<span>${epic === 1 ? 'Epic or better on the next open' : `Epic or better within ${epic} opens`}</span>`;

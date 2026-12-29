@@ -8,6 +8,7 @@ import { buddyModule } from '../buddy/cast';
 import { buddyReady, drawBuddyPoses, gild, type BuddyShow } from '../buddy/draw';
 import { MASTERY_AT } from '../buddy/mastery';
 import { OLD_FORMS } from '../buddy/roster';
+import { lookOf, wearerOf } from '../buddy/skins';
 import { Actor, company, masteryLook, TOSS_TIME, TRICK_FROM } from '../buddy/stage';
 import { POSES } from '../buddy/types';
 import { BASE, type Stage } from '../shared/layout';
@@ -200,7 +201,7 @@ function drawFlagAt(ctx: Ctx, x: number, y: number, k: number, t: number): void 
 // ---------------------------------------------------------------- the base he stands on, and who came along
 
 /** Which old picture is his, for as long as his own are missing: -1 for the new ones, who never had any. */
-const formOf = (id: string): number => OLD_FORMS.findIndex((f) => f.id === id);
+const formOf = (id: string): number => OLD_FORMS.findIndex((f) => f.id === wearerOf(id));
 
 const stills = new SpriteCache(12, 600_000);
 /** When each of them last jumped: his chip went into the rock. */
@@ -410,7 +411,8 @@ export const oldLead = (): boolean => here[0] !== null && !lead.ready && formOf(
 function meet(view: RenderView): void {
   let changed = false;
   for (let i = 0; i < 3; i++) {
-    const id = (i ? view.helpers?.[i - 1] : view.lead) ?? null;
+    const who = (i ? view.helpers?.[i - 1] : view.lead) ?? null;
+    const id = who && lookOf(who); // (another look is somebody new to the bench)
     if (id === here[i]) continue;
     here[i] = id;
     changed = true;

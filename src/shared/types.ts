@@ -3,6 +3,7 @@
  * Owned by the lead orchestrator; the engine agent may extend it, others must not edit.
  */
 
+import type { WardrobeController, WardrobeSave } from '../vault/capsule';
 import type { PassController, PassSave } from '../pass/types';
 import type { HatchResult } from '../buddy/eggs';
 import type { BuddyId, BuddyRarity } from '../buddy/roster';
@@ -199,6 +200,8 @@ export interface SaveState {
   chapters: ChapterSave;
   /** The later prizes of the level road, kept apart from `claimedLevels`. */
   roadExtra: RoadExtraSave;
+  /** Looks of the buddies: owned, worn, and the capsule that brings them. */
+  wardrobe: WardrobeSave;
   /** When this game was begun over or loaded from a file (ms); missing in a first game. Of two tabs the newer game stands. */
   born?: number;
 }
@@ -494,6 +497,8 @@ export type GameEvent =
   | { type: 'egg-ready'; egg: Egg }
   | { type: 'buddy-hatched'; id: BuddyId; repeat: boolean; mastery: number }
   /** The lead or a helper changed place. */
+  /** A deed has won this look; it is owned already. */
+  | { type: 'look-won'; id: string; buddy: BuddyId }
   | { type: 'buddy-brought'; id: BuddyId; slot: 0 | 1 | 2 }
   /** The lead reached a mastery step. */
   | { type: 'buddy-mastery'; id: BuddyId; step: number }
@@ -742,6 +747,8 @@ export interface Engine {
   readonly dig: DigController;
   // ---- v6 ----
   readonly vault: VaultController;
+  /** The buddies' looks and the capsule. */
+  readonly wardrobe: WardrobeController;
   // ---- v7 ----
   readonly titan: TitanController;
   readonly pass: PassController;
@@ -952,6 +959,13 @@ export interface GeodeDebug {
   setChapter(place: number, n: number): void;
   /** What the goal bar, the stage badge and the dock say now; null before the screen is up. */
   ask(): import('../ui/ask').Asks | null;
+  /** Owns this buddy look, and its buddy, and wears it unless told not to. */
+  grantLook(id: string, wear?: boolean): void;
+  /** So many opens go into the buddy capsule: 5 fill the first one. */
+  grantCapsule(opens?: number): void;
+  /** The full capsule opens now. */
+  openCapsule?(): void;
+  listLooks(): Array<{ id: string; buddy: BuddyId; rarity: string; owned: boolean; worn: boolean }>;
   listBuddies(): Array<{ id: BuddyId; owned: boolean; rocks: number; module: boolean }>;
 }
 

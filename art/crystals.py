@@ -1962,7 +1962,7 @@ def merge_meta(tips):
     have.update(tips)
     body = json.dumps(have, separators=(',', ':'), sort_keys=True)
     with open(META, 'w', encoding='utf-8') as f:
-        f.write('/** Written by art/crystals.py: the points of each specimen, in [-1, 1] sprite units. */\n'
+        f.write('/** Written by art/crystals.py and its followers: the points of each specimen, in [-1, 1] sprite units. */\n'
                 f'export const CRYSTAL_TIPS: Readonly<Record<string, ReadonlyArray<readonly [number, number]>>> = '
                 f'{body};\n')
 
