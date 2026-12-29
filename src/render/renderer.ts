@@ -20,7 +20,7 @@ import { createBackground, GILD_STEPS } from './background';
 import { BuddyChips, APPROACH } from './bgChips';
 import { seen } from './bgScene';
 import { fire } from './lightSheet';
-import { breakZoom, drawBlowRing, drawBreakBack, drawBreakFront, drawBreakNear, drawExit, type Exit } from './fxBreak';
+import { breakZoom, drawBlowRing, drawBreakBack, drawBreakFront, drawExit, type Exit } from './fxBreak';
 import { drawBuddy } from './buddyArt';
 import { buddyMood, oldLead } from './buddyStage';
 import { drawMoodBack, drawMoodEdges, FLARE_TIME, flareAt } from './fxAtmosphere';
@@ -1061,7 +1061,6 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         vfx.drawCoins(ctx);
         ctx.restore();
         drawHero(ctx, stage, reveal, view.split.t, clock, reduced);
-        if (!layout.lean) drawBreakNear(ctx, stage, reveal, view.split.t, geodeOpts.tier, reduced);
       }
     }
     vfx.drawParticles(ctx);
