@@ -13,7 +13,7 @@ import { glowSprite } from './fxSprites';
 import { flipped } from './geodeRenderer';
 import { BOX_TOP, BOX_W, BOX_X, shardSprite, SHARDS, shellName } from './geodeSprites';
 import { FLOOR } from './geodeShell';
-import { makeCanvas, remember } from './geodeUtil';
+import { makeCanvas } from './geodeUtil';
 import { sprite as art } from './sprites';
 
 export type Grade = 'COMMON' | 'RARE' | 'EPIC' | 'MYTHIC' | 'GOLDEN';
@@ -350,95 +350,6 @@ export const twinFind: FindPainter = {
     }
   },
 };
-
-// ---------- the frame of outlines ----------
-
-/** Seconds in which the stage sinks into the dark and the outlines light up, and in which the burst carries them off. */
-const OUTLINE_IN = 0.2;
-const OUTLINE_OUT = 0.16;
-/** Dim, never black: a black stage looks like a fault. */
-const OUTLINE_DARK = 0.6;
-const OUTLINE_PX = 420;
-const outlines = new Map<string, HTMLCanvasElement>();
-
-/** Only the edge of what `paint` draws, in pale gold. `paint` must stay clear of the canvas's rim. */
-function outlineOf(key: string, w: number, h: number, thick: number, paint: (c: Ctx) => void): HTMLCanvasElement {
-  const hit = outlines.get(key);
-  if (hit) return hit;
-  const out = makeCanvas(w, h);
-  // (a plain canvas: a second one from makeCanvas could throw the first away)
-  const flat = document.createElement('canvas');
-  flat.width = w;
-  flat.height = h;
-  const f = flat.getContext('2d')!;
-  f.save();
-  paint(f);
-  f.restore();
-  f.setTransform(1, 0, 0, 1, 0, 0);
-  // halos and glows fall away: only what is solid has an outline
-  f.globalCompositeOperation = 'destination-in';
-  for (let i = 0; i < 4; i++) f.drawImage(flat, 0, 0);
-  f.globalCompositeOperation = 'source-in';
-  f.fillStyle = '#FFF0C0';
-  f.fillRect(0, 0, w, h);
-  const c = out.getContext('2d')!;
-  for (let i = 0; i < 20; i++) c.drawImage(flat, Math.cos((i / 20) * TAU) * thick, Math.sin((i / 20) * TAU) * thick);
-  c.globalCompositeOperation = 'destination-out';
-  // stamped twice, so a soft edge is cut out whole
-  c.drawImage(flat, 0, 0);
-  c.drawImage(flat, 0, 0);
-  return remember(outlines, key, out, 4);
-}
-
-const rockLine = (o: GeodeDrawOptions): HTMLCanvasElement => {
-  const { img, key } = shellOf(o);
-  return outlineOf(`${key}|${img ? 1 : 0}`, OUTLINE_PX, OUTLINE_PX, 4.5, (c) => stampShell(c, img, OUTLINE_PX));
-};
-/** The hammer upright, its grip at (half, 0.86 of the height). */
-const TOOL_W = 1.5;
-const TOOL_H = 1.75;
-const TOOL_GRIP = 1.42;
-const toolLine = (key: string, length: number, draw: (c: Ctx, x: number, y: number) => void): HTMLCanvasElement => {
-  const k = 1.5;
-  return outlineOf(`tool|${key}|${Math.round(length)}`, Math.ceil(length * TOOL_W * k), Math.ceil(length * TOOL_H * k), 4, (c) => {
-    c.scale(k, k);
-    draw(c, (length * TOOL_W) / 2, length * TOOL_GRIP);
-  });
-};
-
-/** Is this the instant of outlines? Reduced motion goes without it. */
-export const outlined = (r: Reveal, t: number, calm: boolean): boolean =>
-  !calm && !r.miss && gradeOf(r) === 'MYTHIC' && !r.radiant && r.hold > 0.3 && t >= r.hold - OUTLINE_IN && t < r.hold + OUTLINE_OUT;
-
-/**
- * One breath before a Mythic: the room sinks into the dark while a line of light grows round the rock and
- * the hammer, and the burst throws the rock's line outwards. `since` is seconds from the burst (negative before). `draw` paints the hammer upright with its grip at (x, y); `key` says which one it is.
- */
-export function drawOutlines(
-  ctx: Ctx, stage: Stage, width: number, o: GeodeDrawOptions, lift: number, hammer: { x: number; y: number; angle: number }, length: number,
-  key: string, since: number, draw: (c: Ctx, x: number, y: number) => void,
-): void {
-  const out = clamp(since / OUTLINE_OUT, 0, 1);
-  const come = clamp(1 + since / OUTLINE_IN, 0, 1);
-  const k = come * come * (3 - 2 * come) * (1 - out);
-  const base = ctx.globalAlpha;
-  ctx.save();
-  ctx.fillStyle = '#080304';
-  ctx.globalAlpha = base * OUTLINE_DARK * k * (1 - out) * (1 - out); // the dark is gone before the line is
-  ctx.fillRect(-30, stage.y - 30, width + 60, stage.h + 60);
-  ctx.globalAlpha = base * k;
-  ctx.save();
-  ctx.translate(0, -lift);
-  onRock(ctx, o);
-  const grow = 1 + 0.45 * easeOutCubic(out);
-  ctx.scale(grow, grow);
-  ctx.drawImage(rockLine(o), -BOX_X * o.r, -BOX_TOP * o.r, BOX_W * o.r, BOX_W * o.r);
-  ctx.restore();
-  ctx.translate(hammer.x, hammer.y);
-  ctx.rotate(hammer.angle);
-  ctx.drawImage(toolLine(key, length, draw), (-length * TOOL_W) / 2, -length * TOOL_GRIP, length * TOOL_W, length * TOOL_H);
-  ctx.restore();
-}
 
 // ---------- Epic ----------
 

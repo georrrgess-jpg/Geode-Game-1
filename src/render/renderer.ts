@@ -34,7 +34,7 @@ import {
   type Reveal,
 } from './fxReveal';
 import type { WordBox } from './fxGrade';
-import { drawOutlines, heart, outlined } from './fxRarity';
+import { heart } from './fxRarity';
 import { payHeight } from './fxPay';
 import { EDGE } from './meterArt';
 import { wordBox } from './fxShowcase';
@@ -251,9 +251,6 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   rehearse('hammer aside', () => {
     if (wornSkin()) readyAside(stage, layout);
   });
-  const paintTool = (c: CanvasRenderingContext2D, x: number, y: number): void =>
-    drawStageHammer(c, keysVisual!, { x, y, angle: 0, length: stage.hammer.length, squash: 1, stretch: 1, flash: 0, electric: 0 }, 0);
-  const toolKey = (visual: HammerVisual): string => `${visual}|${wornSkin()}`;
   mountPrism(canvas.parentElement);
   const debug = typeof window === 'undefined' ? undefined : window.__GEODE_DEBUG__;
   // for tests: whether everything the waiting rock's break needs is painted
@@ -1024,13 +1021,6 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       if (near > 0) benchHeat(ctx, pose, long);
       // the worn skin's own burst where the head landed
       if (impactAge >= SKIN_ON_TOP && impactAge < SKIN_IMPACT && lastHitGrade !== 'MISS') skinImpact();
-      // a breath before a Mythic there is only the outline of rock and hammer
-      if (reveal && view.split && outlined(reveal, view.split.t, reduced)) {
-        drawOutlines(
-          ctx, stage, layout.width, geodeOpts, beatOf(reveal).lift * (stage.geode.r / 96), pose, stage.hammer.length, toolKey(visual),
-          view.split.t - reveal.hold, paintTool,
-        );
-      }
       // nothing stands in front of the find
       if (reveal && view.split) {
         // the coins pass behind the find, and stay where they are while the camera moves
