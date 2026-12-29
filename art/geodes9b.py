@@ -2,7 +2,8 @@
 
     python art/geodes9b.py 6 8                # everything of places 6 and 8
     python art/geodes9b.py 7:half 9:epic      # single pictures
-    GEAR_SCRATCH=<folder> python art/geodes9b.py --quick 6:rare    # a small preview (add --mid for a middling one)
+    GEAR_SCRATCH=<folder> python art/geodes9b.py --quick 6:rare    # a small preview (--mid: a middling one)
+    python art/geodes9b.py --join <file>      # merge: places 6 to 9 out of another branch's geodeMeta.ts
 
 What is new: grain, pits and dust are worked out for each pixel, not for each corner of the mesh; the bands of the
 agate come from a strip painted with hairlines; every crystal is a closed six-sided body of glass with bevelled
@@ -493,6 +494,12 @@ def photograph(name, **kw):
     c = c + 0.30 * (c * c * (3 - 2 * c) - c)
     grey = (c @ np.array([0.3, 0.55, 0.15]))[..., None]
     c = np.clip(grey + (c - grey) * 1.14, 0, 1)
+    if name.endswith('golden'):  # metal is its contrast: the folds go down to brown, the lights burn out to white
+        l0 = (c @ np.array([0.3, 0.55, 0.15]))[..., None]
+        l1 = l0 ** 1.18
+        l1 = l1 + 0.55 * (l1 * l1 * (3 - 2 * l1) - l1)
+        c = np.clip(c * (l1 / np.maximum(l0, 1e-3)) ** 0.9, 0, 1)
+        c = c + (1 - c) * np.clip((l0 - 0.72) / 0.28, 0, 1) ** 1.5 * 0.75
     pic = g.Image.fromarray((np.dstack([c, a[..., 3]]) * 255 + 0.5).astype(np.uint8), 'RGBA')
     path = os.path.join(g.SCRATCH or os.path.join(rig.ASSETS, 'geode'), name + '.webp')
     pic.save(path, 'WEBP', quality=kw.get('quality', 80), alpha_quality=80, method=6)
@@ -507,7 +514,7 @@ G.Crystals = g.Crystals = Glass
 
 # ====================================================================== the four stones
 BANDS = {  # rind first, then the clear bands, the hairline white last
-    6: ['#2A1512', '#C2380C', '#F7941E', '#7A1E0C', '#FFC65A', '#E25A10', '#FFF0C8'],
+    6: ['#2A1512', '#8A1C08', '#F7941E', '#34100C', '#FFC65A', '#B8300A', '#FFF0C8'],
     7: ['#3A2408', '#0FA064', '#FFC22E', '#065238', '#3FE0A0', '#0A7A50', '#FFF8DC'],
     8: ['#1A2238', '#2E4E9C', '#7FD0F8', '#181E4A', '#7A5CD8', '#D8C4FF', '#F2FAFF'],
     9: ['#8A6A4C', '#FF7A66', '#FFC49A', '#0FA8A4', '#F04A48', '#7FE8D8', '#FFF8EC'],
@@ -701,7 +708,7 @@ G.finish = stone
 # ====================================================================== the finds
 RARE, EPIC, FIRE = ('#0A6CFF', '#A4ECFF'), ('#8A0CF4', '#EEA0FF'), ('#FF9208', '#FFE478')
 PALE = ('#18C4FF', '#F2FFFF')      # on the blue stone of the meteor
-DRUSE = {6: ('#F03C04', '#FFC04C'), 7: ('#06B060', '#8CFFC4'), 8: ('#1484FF', '#A4F0FF'), 9: ('#FF3C68', '#FFB4A8')}
+DRUSE = {6: ('#FF5A08', '#FFD868'), 7: ('#06B060', '#8CFFC4'), 8: ('#1484FF', '#A4F0FF'), 9: ('#FF3C68', '#FFB4A8')}
 INNER = {6: '#FFB040', 7: '#9CFFB8', 8: '#8CD8FF', 9: '#FFB8A0'}
 
 
@@ -1111,7 +1118,7 @@ def make_mythic(tier, meta):
     hull = ConvexHull(d).simplices
     flip = np.einsum('ij,ij->i', np.cross(d[hull[:, 1]] - d[hull[:, 0]], d[hull[:, 2]] - d[hull[:, 0]]), d[hull[:, 0]]) < 0
     hull[flip] = hull[flip][:, ::-1]
-    g.mesh(d * 0.27 + lift, hull, heart, solid(0.0, 0.0, 1.5))
+    g.mesh(d * 0.27 + lift, hull, heart, solid(0.0, 0.0, 1.0))
     x = Glass(tier * 9)
     for i, d in enumerate(fib(54, 7, 0.16)):
         big = i % 4 == 0
@@ -1125,7 +1132,7 @@ def make_mythic(tier, meta):
         y.add(c, norm(rs.normal(size=3)), rs.uniform(0.09, 0.15), rs.uniform(0.028, 0.045), *FIRE, glow=0.5, point=1.4)
     y.build(glow=1.2, thick=0.12, milk=0.2)
     for at in ((0.25, -0.75, 0.2), (-0.45, -0.5, -0.45), (-0.3, -0.4, 0.65)):
-        lamp(np.array(at) * 0.75, '#FFB850', 2.2, 0.1)
+        lamp(np.array(at) * 0.75, '#FFB850', 3.0, 0.1)
     mid = g.project((seeds[gone] * 0.5 + lift)[None])[0]
     meta['fx'][f'{tier}-mythic'] = {'veins': [], 'tips': g_flat(g.project(np.array(y.tips))), 'win': g_flat([mid[0], mid[1], 0.34, 0.32]), 'spots': G.spots(b, 9)}
 
@@ -1300,8 +1307,20 @@ QUALITY = {'golden': 74}
 
 
 
+def join(other):
+    """Take places 6 to 9 from another copy of geodeMeta.ts into the one here: two branches write its single line."""
+    import json
+    import re
+    found = json.loads(re.search(r'= (\{.*\});', open(other).read(), re.S).group(1))
+    mine = lambda d: {k: v for k, v in d.items() if k[0] in '6789'}
+    fresh = {key: mine(found[key]) for key in ('outline', 'fx', 'half', 'bowl')}
+    G.save_meta({**fresh, 'trait': {key: mine(found['trait'][key]) for key in ('gems', 'armor')}})
+
+
 def main(args):
     global STEP
+    if args[:1] == ['--join']:
+        return join(args[1])
     size, samples = SIZE, 28
     if '--quick' in args:
         size, samples, STEP, G.QUICK = 320, 14, 0.016, True
