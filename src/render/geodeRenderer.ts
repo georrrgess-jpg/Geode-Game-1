@@ -907,7 +907,7 @@ function splitTone(o: GeodeDrawOptions): RGB {
 function wellTone(o: GeodeDrawOptions): RGB {
   const c = splitTone(o);
   // (a pale one would lie there like a grey veil: it takes the warmth of the lamp)
-  return mixRgb(c, [255, 206, 128], Math.max(...c) - Math.min(...c) < 60 ? 0.6 : 0.22);
+  return Math.max(...c) - Math.min(...c) < 110 ? mixRgb(c, [255, 200, 104], 0.9) : c;
 }
 
 const css6 = (c: RGB): string => `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
@@ -930,9 +930,10 @@ function splitBack(ctx: Ctx, o: GeodeDrawOptions): void {
   // (in play the room behind is already this colour, so the halo stays small: large blends are the cost)
   orb(ctx, x, cy, r * (s.t > 20 ? spec.size : rank ? 0.95 : 1.15) * (s.jackpot ? 1.1 : 1), colour, (spec.glow + (s.jackpot ? 0.12 : 0)) * strength);
   if (s.miss) return;
-  if (spec.pillar) {
+  // (in play the light that wells up is the pillar: see splitCore)
+  if (spec.pillar && s.t > 20) {
     const flare = 1 + clamp(1 - s.t / 0.5) * 0.7;
-    if (s.t > 20) orb(ctx, x, y - r * 0.5, r * 0.5 * flare, colour, spec.pillar * strength, r * 1.7);
+    orb(ctx, x, y - r * 0.5, r * 0.5 * flare, colour, spec.pillar * strength, r * 1.7);
     orb(ctx, x, y - r * 0.5, r * 0.18 * flare, [255, 255, 255], spec.pillar * 0.7 * strength, r * 1.4);
   }
   // (a still portrait keeps its fan of rays; in play the whole room carries them: see fxRarity)
@@ -966,14 +967,17 @@ const burstPx = (ctx: Ctx, o: GeodeDrawOptions): number => bucket(o.r * dprOf(ct
 function splitCore(ctx: Ctx, o: GeodeDrawOptions): void {
   const s = splitState(o);
   const { x, y, r } = o;
-  const lit = mixRgb(rgb(o.crystal.color2), [255, 255, 255], 0.45);
+  const lit = s.t > 20 ? mixRgb(rgb(o.crystal.color2), [255, 255, 255], 0.45) : wellTone(o);
   const dim = s.miss ? 0.45 : 1;
   // Light welling up out of the break.
-  const column = clamp(1 - s.t / 0.6);
-  orb(ctx, x, y, r * 0.4, lit, (0.4 + column * 0.3) * dim, r * 0.95);
-  orb(ctx, x, y + r * 0.12, r * 0.62, mixRgb(rgb(o.crystal.color), [255, 255, 255], 0.2), 0.45 * s.a * dim);
+  const column = clamp(1 - s.t / 0.45);
+  // light adds to the dark behind it: laid over it, it would be a grey veil
+  if (s.t < 20) ctx.globalCompositeOperation = 'lighter';
+  orb(ctx, x, y, r * 0.4, lit, (s.t < 20 ? 0.12 + column * 0.5 : 0.4) * dim, r * 0.95);
+  orb(ctx, x, y + r * 0.12, r * 0.62, mixRgb(s.t > 20 ? rgb(o.crystal.color) : wellTone(o), [255, 255, 255], 0.2), 0.45 * s.a * dim);
+  ctx.globalCompositeOperation = 'source-over';
   // light wells out of the opening while the two parts are on their way
-  const shine = s.miss || s.t > 20 ? 0 : clamp(s.t / 0.05) * clamp((0.75 - s.t) / 0.5);
+  const shine = s.miss || s.t > 20 ? 0 : clamp(s.t / 0.05) * clamp((0.52 - s.t) / 0.26);
   if (shine > 0) {
     const go = easeOutCubic(clamp(s.t / 0.22));
     const tall = r * (1 + 0.85 * go);
