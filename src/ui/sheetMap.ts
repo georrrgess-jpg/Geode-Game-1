@@ -288,8 +288,8 @@ export function createPlaces(ctx: SheetContext): JourneyView {
     const done = (engine.state().unlockedTier - 1 + savings()) * Number(line.dataset.leg);
     if (Math.abs(done - lit) < 1) return;
     way.querySelectorAll<SVGPathElement>('.w-lit, .w-glow, .w-shine').forEach((l) => { l.style.strokeDasharray = `${done.toFixed(0)} 9999`; });
-    // (the way hardly changes while the page is open: the lights set out anew only when it has grown by a step)
-    if (lit >= 0 && done - lit < 8) return;
+    // (the way hardly changes while the page is open: the lights set out anew only when it has changed by a step, or when coins were spent)
+    if (lit >= 0 && Math.abs(done - lit) < 8) return;
     lit = done;
     runs.forEach((r) => r?.cancel());
     const leg = Number(line.dataset.leg);

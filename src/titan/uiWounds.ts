@@ -13,7 +13,7 @@ const SIZE = 192;
 /** Seconds a crack takes to run out, and the light of a blow to fade. */
 const RUN = 0.13;
 const BLINK = 0.2;
-const HEAP = 20;
+const HEAP = 26;
 
 export interface Wounds {
   prepare(color: string, seed: number): void;
@@ -133,10 +133,10 @@ export function createWounds(): Wounds {
         const k = ((i * 7) % HEAP) / (HEAP - 1) * 2 - 1;
         const side = Math.abs(k);
         p.x = k * 37 + (rand() - 0.5) * 5;
-        p.y = (i / HEAP) * 6 - 2 - side * 2;
-        p.s = 7 + side * 5 + rand() * 4;
+        p.y = (i / HEAP) * 6 - 1 - side * side * 9 * rand();
+        p.s = 9 + side * 7 + rand() * 5;
         p.a = k * 0.9 + (rand() - 0.5) * 0.9;
-        p.wait = ((i * 11) % HEAP) * 0.022;
+        p.wait = ((i * 11) % HEAP) * 0.018;
       }
     },
     clear() {
