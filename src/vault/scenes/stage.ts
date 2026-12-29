@@ -147,8 +147,10 @@ export interface Stage {
   close(): void;
 }
 
+/** The collector's card from its leap to its place beside the name, ms. */
+const CARD_MS = 1900;
 /** How large the find of each rarity stands on its pedestal, design px. */
-const SIZE = [232, 240, 250, 266, 286, 270] as const;
+const SIZE = [340, 350, 318, 320, 370, 310] as const;
 /** The pedestals, one below the other (art/vault_show9.py): design px of one, and where it begins under the middle of the geode. */
 const STANDS = 'scene/stands';
 const STAND = { w: 300, h: 130, top: 18, foot: 133, r: 134 } as const;
@@ -255,7 +257,7 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
   };
   /** The two rarest are won larger. A Primordial has a lower foot of its own, so it grows down to it and stays in the middle of its frame. */
   const wide = SIZE[tierOf(o.rarity)]!;
-  const rank = o.rarity === 'PRIMORDIAL' ? { size: 270, lift: 40 } : { size: wide, lift: wide * 0.43 - 52 };
+  const rank = o.rarity === 'PRIMORDIAL' ? { size: wide, lift: 48 } : { size: wide, lift: wide * 0.43 - 52 };
   const geometry = (): Pick<SceneStage, 'w' | 'h' | 'x' | 'y' | 'u' | 'ground' | 'home'> => ({
     ...at, home: { x: at.x, y: at.y - rank.lift * at.u, size: rank.size * at.u },
   });
@@ -525,7 +527,25 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
     stand?.remove();
   }
 
-  /** The collector's card of the find: its back first, then it turns over once. */
+  /** The card comes up large in the middle, turns over there, is held a moment, and settles in its place beside the name. */
+  function turn(card: HTMLElement): void {
+    const flip = card.firstElementChild as HTMLElement;
+    const [own, all] = [card.getBoundingClientRect(), node.getBoundingClientRect()];
+    if (!own.width) return;
+    const big = Math.min(at.w * 0.42, at.h * 0.32) / own.width;
+    const dx = all.left + at.x - own.left - own.width / 2;
+    const dy = all.top + (beside ? at.h * 0.46 : at.y - 50 * at.u) - own.top - own.height / 2;
+    const there = (k: number, tilt: number, up = 0): string => `translate(${dx}px, ${dy + up}px) scale(${big * k}) rotate(${tilt}deg)`;
+    animate(card, [
+      { transform: there(0.3, -16, 60), opacity: 0 }, { transform: there(1.08, 3), opacity: 1, offset: 0.16 }, { transform: there(1, 0), offset: 0.24 },
+      { transform: there(1, 0), offset: 0.7, easing: 'cubic-bezier(.5,0,.2,1)' }, { transform: 'none', opacity: 1 },
+    ], { duration: CARD_MS, fill: 'backwards', easing: 'ease-out' });
+    animate(flip, [
+      { transform: 'rotateY(180deg)' }, { transform: 'rotateY(190deg)', offset: 0.16 }, { transform: 'rotateY(-12deg)', offset: 0.42 }, { transform: 'rotateY(0deg)', offset: 0.5 }, { transform: 'rotateY(0deg)' },
+    ], { duration: CARD_MS, fill: 'backwards', easing: 'ease-in-out' });
+  }
+
+  /** The collector's card of the find, its back behind it. */
   function turningCard(find: Find): HTMLElement {
     const card = el('span', 'vo-card');
     const flip = el('span', 'vo-flip');
@@ -534,10 +554,6 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
     const back = el('span', 'vo-face vo-back', gemSvg(find.rarity));
     flip.append(front, back);
     card.append(flip);
-    animate(card, [{ transform: 'translateY(40px) scale(0.5) rotate(-14deg)', opacity: 0 }, { transform: 'translateY(-8px) scale(1.14) rotate(3deg)', opacity: 1, offset: 0.3 }, { transform: 'translateY(-8px) scale(1.14)', opacity: 1, offset: 0.72 }, { transform: 'none', opacity: 1 }],
-      { duration: 900, fill: 'backwards', easing: 'ease-out' });
-    animate(flip, [{ transform: 'rotateY(180deg)' }, { transform: 'rotateY(192deg)', offset: 0.3 }, { transform: 'rotateY(-14deg)', offset: 0.78 }, { transform: 'rotateY(0deg)' }],
-      { duration: 900, fill: 'backwards', easing: 'ease-in-out' });
     return card;
   }
 
@@ -580,10 +596,8 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
     if (!spoke) sound.ui(CUE[find.rarity]);
     // the dust of a copy runs into its meter
     if (isCopy(find) && find.dust > 0 && !passing) sound.ui('dustPour');
-    banner.querySelectorAll('span').forEach((letter, i) => {
-      animate(letter, [{ transform: 'scale(1.3)', opacity: 0 }, { transform: 'scale(0.96)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }],
-        { duration: 220, delay: i * 60, fill: 'backwards', easing: 'ease-out' });
-    });
+    turn(card);
+    animate(banner, [{ transform: 'scale(1.35)', opacity: 0 }, { transform: 'scale(0.96)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }], { duration: 280, fill: 'backwards', easing: 'ease-out' });
     [...text.children].slice(2).forEach((line, i) => {
       if (burnt && (line === name || line.classList.contains('is-told'))) return;
       animate(line, [{ transform: 'translateY(14px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, delay: 90 + i * 70, fill: 'backwards', easing: 'ease-out' });

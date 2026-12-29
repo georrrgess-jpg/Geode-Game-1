@@ -252,7 +252,7 @@ function build(s: CopyStage): ReturnType<SceneModule['build']> {
     // the metal's own light on the sand and the wood round it
     c.globalCompositeOperation = 'lighter';
     const heat = full * (1 - 0.5 * seg(t, BLOWS[0], BLOWS[1]) - 0.35 * seg(t, BLOWS[1], STEAM));
-    put(c, amber, hx, cy - 20 * u, w * 1.25, w * 1.1, heat * 0.55);
+    put(c, amber, hx, cy - 20 * u, w * 1.05, w * 0.95, heat * 0.62);
     c.globalCompositeOperation = 'source-over';
     if (t < BLOWS[1] && gold) {
       const cool = seg(t, BLOWS[0], BLOWS[0] + 0.14);
@@ -364,7 +364,7 @@ function build(s: CopyStage): ReturnType<SceneModule['build']> {
     }
     // lit through by what is hot behind it
     c.globalCompositeOperation = 'lighter';
-    put(c, amber, hx, hy + 50 * u, (400 + 60 * part) * u, 330 * u, fade * 0.5);
+    put(c, amber, hx, hy + 50 * u, (340 + 50 * part) * u, 280 * u, fade * 0.5);
     c.globalCompositeOperation = 'source-over';
   }
 
@@ -376,8 +376,8 @@ function build(s: CopyStage): ReturnType<SceneModule['build']> {
     if (show > 0) {
       const breath = 0.5 - 0.5 * Math.cos((sway / 3) * TAU);
       c.globalCompositeOperation = 'lighter';
-      put(c, amber, hx, hy + 10 * u, 410 * u, 390 * u, show * (0.5 + 0.12 * breath));
-      put(c, warm, hx, hy, 300 * u, 300 * u, 0.35 * show);
+      put(c, amber, hx, hy + 10 * u, 300 * u, 290 * u, show * (0.5 + 0.12 * breath));
+      put(c, warm, hx, hy, 230 * u, 230 * u, 0.35 * show);
       c.globalCompositeOperation = 'source-over';
       bits.draw(c, true);
       s.plinth(show);

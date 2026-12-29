@@ -130,7 +130,8 @@
   gap: 5px 14px;
 }
 /* the collector's card of the find: it turns over once and stays beside the name */
-.vo-card { position: relative; grid-row: 1 / span 4; width: clamp(58px, 11.4cqh, 92px); aspect-ratio: 100 / 130; perspective: 500px; }
+.vo-card { position: relative; z-index: 2; grid-row: 1 / span 4; width: clamp(58px, 11.4cqh, 92px); aspect-ratio: 100 / 130; perspective: 500px; }
+.vo-text:not(:has(.vo-told)) .vo-card { width: clamp(64px, 13.4cqh, 106px); }
 .vo-text.r-primordial { column-gap: 26px; }
 .vo-text > :not(.vo-card) { grid-column: 2; }
 .vo-text > .vo-told { grid-column: 1 / -1; }
@@ -145,7 +146,7 @@
   position: absolute;
   z-index: -1;
   inset: -26px -40px -34px;
-  background: radial-gradient(closest-side, rgba(24, 9, 3, 0.78) 45%, transparent);
+  background: radial-gradient(closest-side, rgba(24, 9, 3, 0.46) 20%, transparent);
 }
 .vo .vo-rarity { color: var(--rar); font: 400 38px/1 var(--display); letter-spacing: 0.02em; white-space: nowrap; text-shadow: var(--outline); }
 .vo-rarity span { display: inline-block; }
