@@ -724,7 +724,7 @@ function writeLine(ctx: Ctx, parts: ReadonlyArray<readonly [string, number, stri
 
 /** A stamp hangs on the plate's right corner: the words of the plate leave it this much room. */
 const STAMP = 50;
-const SHELF_STAMP = 84;
+const SHELF_STAMP = 94;
 /** The first of its kind, alone on its plate: it is stamped for the cabinet. */
 const forShelf = (r: Reveal): boolean => r.isNew && !r.twin;
 const stampRoom = (r: Reveal): number => (!stamped(r) ? 0 : forShelf(r) ? SHELF_STAMP : STAMP);
@@ -840,7 +840,7 @@ export function drawRevealPlate(ctx: Ctx, stage: Stage, r: Reveal, t: number, ca
   // (a pair's stamps hang on its crystals, and go when they do)
   const gone = !!r.twin && flown(r, t);
   if (forShelf(r)) {
-    const [sx, sy, since] = [right - 47, cy, age - SHELF_LANDS + 0.13];
+    const [sx, sy, since] = [right - 43, cy, age - SHELF_LANDS + 0.13];
     drawWord(ctx, 'shelf', dpr, sx, sy, since, 9, calm, Infinity, -0.06);
     // sparks jump from under it as it lands, then one more now and then while it is read
     const fly = clamp((age - SHELF_LANDS) / 0.5, 0, 1);

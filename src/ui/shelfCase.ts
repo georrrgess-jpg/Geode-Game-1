@@ -6,6 +6,8 @@
 import { drawCrystal } from '../render/crystalArt';
 import { CRYSTAL_TIPS } from '../render/crystalMeta';
 import { spriteArrived, spriteUrl } from '../render/sprites';
+import { getTier } from '../data/catalog';
+import { rgb } from '../render/geodeUtil';
 import type { CrystalDef } from '../shared/types';
 import { el, reducedMotion } from './dom';
 
@@ -61,7 +63,10 @@ function picture(c: CrystalDef, url: string, cls: string, px: number, lazy: bool
 const smallUrl = (c: CrystalDef): string => spriteUrl(`crystal/${c.id}`) ?? '';
 const largeUrl = (c: CrystalDef): string => spriteUrl(`crystal/hero/${c.id}`) ?? smallUrl(c);
 
-/** The shape alone, cut out of the light behind it: a bright edge where the lamp catches it, a breath of its colour. */
+/** `hex` on its way to black (k below 0) or white (above 0). */
+const shadeOf = (hex: string, k: number): string => `rgb(${rgb(hex).map((v) => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k)).join(',')})`;
+
+/** The shape alone, cut out of the light behind it: a bright edge where the lamp catches it, in the colours of its place. */
 function shape(c: CrystalDef, url: string, cls: string, px: number): HTMLCanvasElement {
   const node = el('canvas', cls);
   node.width = node.height = px;
@@ -70,20 +75,21 @@ function shape(c: CrystalDef, url: string, cls: string, px: number): HTMLCanvasE
     if (!g) return;
     g.imageSmoothingQuality = 'high';
     g.drawImage(img, 0, 0, px, px);
+    const place = getTier(c.tier).accent;
     // multiplied by itself, its soft glow falls away and only the hard outline is left
     g.globalCompositeOperation = 'destination-in';
     for (let i = 0; i < 5; i++) g.drawImage(img, 0, 0, px, px);
     g.globalCompositeOperation = 'source-atop';
     const dark = g.createLinearGradient(0, 0, 0, px);
-    dark.addColorStop(0, '#0A2A28');
-    dark.addColorStop(1, '#020C0B');
-    g.globalAlpha = 0.95;
+    dark.addColorStop(0, shadeOf(place, -0.68));
+    dark.addColorStop(1, shadeOf(place, -0.9));
+    g.globalAlpha = 0.93;
     g.fillStyle = dark;
     g.fillRect(0, 0, px, px);
     g.globalAlpha = 0.13;
     g.fillStyle = c.color;
     g.fillRect(0, 0, px, px);
-    // the light behind it: the same shape in pale velvet green, a hair larger, under the dark one
+    // the light behind it: the same shape in the light of its place, a hair larger, under the dark one
     const rim = document.createElement('canvas');
     rim.width = rim.height = px;
     const r = rim.getContext('2d');
@@ -91,12 +97,12 @@ function shape(c: CrystalDef, url: string, cls: string, px: number): HTMLCanvasE
     r.drawImage(node, 0, 0);
     r.globalCompositeOperation = 'source-in';
     const pale = r.createLinearGradient(0, 0, 0, px);
-    pale.addColorStop(0, '#C8FFE6');
-    pale.addColorStop(1, '#2E7A66');
+    pale.addColorStop(0, shadeOf(place, 0.72));
+    pale.addColorStop(1, shadeOf(place, 0.1));
     r.fillStyle = pale;
     r.fillRect(0, 0, px, px);
     g.globalCompositeOperation = 'destination-over';
-    g.globalAlpha = 0.62;
+    g.globalAlpha = 0.85;
     const d = px / 110;
     for (const [x, y] of [[-d, -d], [d, -d], [0, -d * 1.5]] as const) g.drawImage(rim, x, y);
   }, () => drawn(c, node, true));

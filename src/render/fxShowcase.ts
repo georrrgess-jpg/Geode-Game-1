@@ -32,7 +32,7 @@ const LOOKS: Record<ShowWord, WordLook> = {
   new: { text: 'New', size: 15, fill: ['#FFE98A', '#FFB21A'], stamp: true },
   best: { text: 'New best', size: 15, fill: ['#FFE98A', '#FFB21A'], stamp: true },
   // the first of its kind: it is going to stand in the cabinet
-  shelf: { text: 'New for', under: 'your shelf', size: 13, fill: ['#FFF3A6', '#FFB21A'], stamp: true },
+  shelf: { text: 'New for', under: 'your shelf', size: 12, fill: ['#FFF3A6', '#FFB21A'], stamp: true },
 };
 
 /** A great word has its own way of coming: written by a point of light, or filled like a mould. */
@@ -130,13 +130,14 @@ export function drawWord(
   if (!calm && COMES[word]) return comeIn(ctx, word, img, dpr, x, y, w, h, s, age, life);
   let squash = 0;
   if (calm) s *= 0.9 + 0.1 * easeOutCubic(clamp(age / 0.15, 0, 1));
-  else if (word === 'shelf' && age < 0.13) s *= 1 + 1.1 * (1 - age / 0.13) ** 2; // it comes down on the plate from above
+  else if (word === 'shelf' && age < 0.13) s *= 1 + 0.7 * (1 - age / 0.13) ** 2; // it comes down on the plate from above
   else if (age < 0.08) s *= 0.6 + 0.46 * (age / 0.08);
   else squash = Math.exp(-(age - 0.08) * 15) * Math.cos((age - 0.08) * 34) * 0.06;
   const out = clamp((age - life + 0.13) / 0.13, 0, 1);
   ctx.save();
   ctx.globalAlpha *= clamp(0.45 + age / 0.05, 0, 1) * (1 - out);
-  ctx.translate(x, y - out * 4);
+  // (large as it falls, the shelf's stamp reaches out to the right only: the name beside it is never covered)
+  ctx.translate(x + (word === 'shelf' ? (w * Math.max(0, s - 1)) / 2 : 0), y - out * 4);
   ctx.rotate(calm ? 0 : lean);
   ctx.scale(s * (1 + squash), s * (1 - squash));
   const flare = word === 'mythic' && !calm ? 1 - age / 0.45 : 0;

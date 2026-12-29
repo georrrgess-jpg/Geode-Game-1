@@ -51,6 +51,8 @@
 .cb-pic { position: absolute; left: 50%; bottom: 12px; width: 96px; height: 96px; margin-left: -48px; object-fit: contain; pointer-events: none; }
 .cb-seat .cb-pic { transition: transform 0.12s ease-out; }
 .cb-seat:active .cb-pic { transform: scale(1.05); }
+/* a niche still empty glows in the colour of its place, behind the dark shape */
+.cb-seat.is-missing::before { content: ''; position: absolute; inset: 12px 10px 10px; border-radius: 46% 46% 6px 6px / 36% 36% 6px 6px; background: radial-gradient(62% 60% at 50% 52%, var(--place, #2cc4b0), transparent); opacity: 0.5; pointer-events: none; }
 /* the shadow it stands in */
 .cb-seat:not(.is-missing)::before { content: ''; position: absolute; z-index: 1; left: 18%; right: 18%; bottom: 9px; height: 9px; border-radius: 50%; background: radial-gradient(closest-side, rgba(2, 10, 8, 0.75), transparent); }
 .cb-seat .cb-pic, .cb-ring, .cb-tag, .cb-glint { z-index: 2; }
