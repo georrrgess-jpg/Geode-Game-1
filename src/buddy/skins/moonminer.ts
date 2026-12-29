@@ -383,7 +383,7 @@ function strike(ctx: CanvasRenderingContext2D, x: number, y: number, age: number
     for (let i = 0; i < 9; i++) {
       const a = -Math.PI * (0.02 + (0.96 * i) / 8);
       const far = r * (0.2 + (1.2 + 0.35 * (i % 2)) * out);
-      const k = r * (0.20 + 0.06 * (i % 3));
+      const k = r * (0.15 + 0.05 * (i % 3));
       ctx.save();
       ctx.globalAlpha = was * clamp((1 - u) * 2.2, 0, 1);
       ctx.translate(Math.cos(a) * far, Math.sin(a) * far * 0.95 + r * 0.35 * u * u);
@@ -393,7 +393,7 @@ function strike(ctx: CanvasRenderingContext2D, x: number, y: number, age: number
     }
   }
   if (shine) {
-    const k = r * 1.05 * hold(u, 0.18);
+    const k = r * 0.85 * hold(u, 0.18);
     ctx.globalAlpha = was;
     ctx.rotate(u);
     ctx.drawImage(shine, -k, -k, k * 2, k * 2);
