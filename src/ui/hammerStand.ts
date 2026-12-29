@@ -139,7 +139,7 @@ export function createStandArt(): { show(visual: HammerVisual): void; ahead(visu
   };
 }
 
-export const roomReady = (): boolean => !!sprite(ROOM.room) && !!sprite(ROOM.stand) && !!sprite(ROOM.lamp);
+export const roomReady = (): boolean => (!hasSprite(ROOM.hall) || !!sprite(ROOM.hall)) && (!hasSprite(ROOM.front) || !!sprite(ROOM.front)) && !!sprite(ROOM.room) && !!sprite(ROOM.stand) && !!sprite(ROOM.lamp);
 
 let band: string | null = null;
 /** The colour of the place you are at once its chapter is done, or null: the plain walnut. */

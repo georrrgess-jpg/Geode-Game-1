@@ -51,6 +51,7 @@ export const shopSheet: SheetFactory = (ctx) => {
     picked: (to) => {
       side = to;
       stage?.stop();
+      sync();
     },
     worn: () => {
       struck = true;

@@ -50,6 +50,9 @@ test('the Vault leads to the skins, and two taps put another one to use', async 
   await expect(page.getByTestId('vault-page-skins')).toBeVisible();
   await page.getByTestId('vault-card-phoenix').click();
   await expect(page.getByTestId('vault-selected')).toHaveText('Phoenix Forge');
+  // it stands on the stage at once, in the light of its rarity, before it is put on
+  await expect(page.locator('.ar-light')).toHaveClass(/r-legendary/);
+  await expect(page.locator('.ar-stage .hs-art')).toHaveAttribute('aria-label', /Phoenix Forge/);
   await page.getByTestId('vault-wear').click();
   await expect(page.getByTestId('vault-in-use')).toBeVisible();
   expect((await vaultOf(page)).worn).toBe('phoenix');
