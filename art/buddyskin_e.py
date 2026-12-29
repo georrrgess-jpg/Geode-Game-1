@@ -1,6 +1,9 @@
 """Buddy skins of version 10: the Jade Temple Guardian (golem) and the Honey Queen (sprite), with the tools of buddyskin_a.py.
 
     python art/buddyskin_e.py look <id> | parts <id> [part ...] | still <id> | effects [id] | scene <id> [name ...] | boxes
+
+Afterwards four pictures of honeysprite are saved again, smaller (WEBP quality: still 74, halo 48, needle 70, head 70),
+so that a skin stays under 180 KB.
 """
 import math
 import os
