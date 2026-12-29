@@ -376,15 +376,23 @@ function trackHeat(view: RenderView): number {
 }
 
 const ROW = 5;
+const ROW_GAP = 19;
+const rowY = (rect: Rect): number => rect.y + rect.h + bezelOf(rect.h) + PROUD + 8;
 /** The row of stars: how many burn, in which colour, and when the last one was lit or lost. */
-const row = { streak: 0, lit: 0, tone: 0, at: -99, full: false, geode: -1 };
+const row = { streak: 0, lit: 0, tone: 0, at: -99, full: false, lost: 0, lostTone: 0, lostAt: -99 };
 
 function trackRow(view: RenderView): void {
   if (row.streak === view.streak) {
     if (view.time < row.at) row.at = -99;
+    if (view.time < row.lostAt) row.lostAt = -99;
     return;
   }
   const grew = view.streak > row.streak;
+  if (view.streak === 0) {
+    row.lost = Math.ceil(row.lit);
+    row.lostTone = row.tone;
+    row.lostAt = view.time;
+  }
   row.streak = view.streak;
   let n = 0;
   while (n < STREAK_STEPS.length && view.streak >= STREAK_STEPS[n]!) n++;
@@ -396,18 +404,42 @@ function trackRow(view: RenderView): void {
   row.at = grew ? view.time : -99;
 }
 
+/** A lost streak: its stars come off their pins one after the other, tumble and go out. */
+function dropRow(ctx: Ctx, rect: Rect, age: number): void {
+  const sheet = studSheet();
+  const q = sheet.height;
+  const base = ctx.globalAlpha;
+  for (let i = 0; i < row.lost; i++) {
+    const t = Math.max(0, age - i * 0.03);
+    const k = clamp01(t / 0.4);
+    if (k >= 1) continue;
+    const side = i % 2 ? 1 : -1;
+    ctx.save();
+    ctx.globalAlpha = base * (1 - k * k);
+    ctx.translate(rect.x + rect.w / 2 + (i - (ROW - 1) / 2) * ROW_GAP + side * 16 * t, rowY(rect) - 26 * t + 190 * t * t);
+    ctx.rotate(side * t * 7);
+    ctx.drawImage(sheet, q * (row.lostTone + 1), 0, q, q, -STUD * 0.46, -STUD * 0.46, STUD * 0.92, STUD * 0.92);
+    ctx.restore();
+  }
+  ctx.globalAlpha = base;
+}
+
 /** Five stars hang under the frame. Each blow of a streak lights more of them; five lit are a step of the ladder. */
 function drawRow(ctx: Ctx, rect: Rect, view: RenderView, calm: boolean): void {
-  if (row.streak < 1 || view.feverActive) return;
+  if (view.feverActive) return;
+  const fall = view.time - row.lostAt;
+  if (row.streak < 1) {
+    if (fall < 0.55 && !calm) dropRow(ctx, rect, fall);
+    return;
+  }
   const sheet = studSheet();
   const q = sheet.height;
   const base = ctx.globalAlpha;
   const age = view.time - row.at;
-  const gap = 19;
-  const y = rect.y + rect.h + bezelOf(rect.h) + PROUD + 8;
+  const y = rowY(rect);
   const last = Math.ceil(row.lit) - 1;
   for (let i = 0; i < ROW; i++) {
-    const x = rect.x + rect.w / 2 + (i - (ROW - 1) / 2) * gap;
+    const x = rect.x + rect.w / 2 + (i - (ROW - 1) / 2) * ROW_GAP;
     const on = clamp01(row.lit - i);
     // the newest star jumps; a whole row jumps one after the other
     const since = calm ? 9 : row.full ? age - i * 0.05 : i === last ? age : 9;
