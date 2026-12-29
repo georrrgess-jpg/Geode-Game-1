@@ -172,3 +172,7 @@ canvas.up-img { object-fit: contain; }
   .is-turning > b { animation: none; }
   .uw-front, .uw-gems { transition: none; }
 }
+
+/* the gold that runs over a card that was just paid for (upgradeShow.ts) */
+.up-gold { position: absolute; inset: 0; z-index: 3; overflow: hidden; border-radius: 18px; pointer-events: none; }
+.up-sheen { position: absolute; top: -4%; bottom: -4%; left: 0; width: 58%; opacity: 0; background: linear-gradient(90deg, transparent, rgba(255, 201, 64, 0.55) 30%, rgba(255, 252, 226, 0.95) 50%, rgba(255, 201, 64, 0.55) 70%, transparent); }

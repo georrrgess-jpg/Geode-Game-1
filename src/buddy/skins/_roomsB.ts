@@ -464,3 +464,179 @@ export function isles(ctx: Ctx, r: Room, t: number): void {
   }
   ctx.globalAlpha = was;
 }
+
+/** A harbour in a storm that passes: `clear` 0 to 1 is how far the sky has opened. The sea is drawn by the scene. */
+export function storm(s: HatchStage, clear: (t: number) => number): Paint {
+  const r = roomOf(s);
+  const dark = runs(s, r.top, 0, '#050B1C', '#10243E', '#24506A');
+  const dawn = runs(s, r.top, 0, '#1C3C8C', '#7C6CC0', '#FF9E8C', '#FFE0A0');
+  return (ctx, t) => {
+    const was = ctx.globalAlpha;
+    const c = clear(t);
+    ctx.fillStyle = dark;
+    ctx.fillRect(-r.half - 30, r.top - 30, 2 * r.half + 60, r.low - r.top + 90);
+    if (c > 0) {
+      ctx.globalAlpha = was * c;
+      ctx.fillStyle = dawn;
+      ctx.fillRect(-r.half - 30, r.top - 30, 2 * r.half + 60, r.low - r.top + 90);
+    }
+    // banks of cloud: they go apart as it clears
+    for (let i = 0; i < 13; i++) {
+      const side = i % 2 ? 1 : -1;
+      const q = 0.8 + 0.9 * chance(i, 101);
+      const x = side * (r.half * (0.95 * chance(i, 102)) + c * (30 + 40 * chance(i, 103))) + 5 * Math.sin(t * 0.5 + i);
+      const y = r.top + 6 + (-70 - r.top) * chance(i, 104) * 0.9;
+      ctx.globalAlpha = was * (0.75 - 0.3 * c);
+      for (let j = 0; j < 2; j++) {
+        ctx.fillStyle = j ? (c > 0.5 ? '#FFD0C0' : '#2C4A66') : c > 0.5 ? '#8C78C0' : '#0C1A30';
+        const up = j ? 3.5 * q : 0;
+        ctx.beginPath();
+        ctx.ellipse(x, y - up, 34 * q, 8 * q, 0, 0, TAU);
+        ctx.ellipse(x - 13 * q, y - 6 * q - up, 14 * q, 9 * q, 0, 0, TAU);
+        ctx.ellipse(x + 9 * q, y - 8 * q - up, 17 * q, 11 * q, 0, 0, TAU);
+        ctx.fill();
+        ctx.globalAlpha *= 0.55;
+      }
+    }
+    // the headland behind him, in two depths
+    for (let layer = 0; layer < 2; layer++) {
+      const side = layer ? -1 : 1;
+      ctx.globalAlpha = was;
+      ctx.fillStyle = layer ? '#12304A' : '#1E4660';
+      ctx.beginPath();
+      ctx.moveTo(side * (r.half + 30), 10);
+      ctx.lineTo(side * (r.half + 30), -96 + 26 * layer);
+      for (let i = 0; i < 6; i++) ctx.lineTo(side * (r.half * (1 - 0.13 * i) - 4 * (i % 2)), -92 + 22 * layer + 13 * i + 9 * chance(i, 106 + layer));
+      ctx.lineTo(side * r.half * 0.12, 10);
+      ctx.fill();
+      ctx.globalAlpha = was * 0.6 * c;
+      ctx.strokeStyle = '#FFC890';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const x = side * (r.half * (1 - 0.13 * i) - 4 * (i % 2));
+        const y = -92 + 22 * layer + 13 * i + 9 * chance(i, 106 + layer);
+        if (i) ctx.lineTo(x, y);
+        else ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = was;
+  };
+}
+
+/** A village at the foot of the mountains, on a winter evening: two rows of roofs, lamps in the windows, firs. */
+export function village(s: HatchStage): Paint {
+  const r = roomOf(s);
+  const sky = runs(s, r.top, 0, '#101A54', '#3A3C98', '#A060B0', '#FFB08C');
+  const snow = runs(s, -20, r.low, '#F4F0FF', '#B8C4F4', '#5C6CC4');
+  const light = runs(s, r.top, 10, 'rgba(255,240,214,0.5)', 'rgba(255,214,190,0.16)', 'rgba(255,200,180,0)');
+  return (ctx, t) => {
+    const was = ctx.globalAlpha;
+    ctx.fillStyle = sky;
+    ctx.fillRect(-r.half - 30, r.top - 30, 2 * r.half + 60, r.low - r.top + 90);
+    for (let i = 0; i < 30; i++) {
+      ctx.globalAlpha = was * (0.45 + 0.4 * Math.sin(t * (1 + chance(i, 121)) + i));
+      ctx.fillStyle = '#FFF6E0';
+      ctx.beginPath();
+      ctx.arc(-r.half + 2 * r.half * chance(i, 122), r.top + (-130 - r.top) * chance(i, 123), 0.6 + 0.8 * chance(i, 124), 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = was;
+    for (let layer = 0; layer < 2; layer++) {
+      const n = 5;
+      for (let i = 0; i < n; i++) {
+        const x = -r.half + (2 * r.half * (i + 0.5 * layer)) / (n - 1);
+        const tall = (layer ? 62 : 92) * (0.75 + 0.45 * chance(i, 126 + layer));
+        const wide = 34 + 10 * chance(i, 128);
+        ctx.fillStyle = layer ? '#5A4CA8' : '#6E5CB8';
+        ctx.beginPath();
+        ctx.moveTo(x - wide, -8);
+        ctx.lineTo(x, -14 - tall);
+        ctx.lineTo(x + wide, -8);
+        ctx.fill();
+        ctx.fillStyle = layer ? '#C8C4F4' : '#D8CCF4';
+        ctx.beginPath();
+        ctx.moveTo(x, -14 - tall);
+        ctx.lineTo(x + wide * 0.3, -14 - tall * 0.7);
+        ctx.lineTo(x + wide * 0.1, -14 - tall * 0.76);
+        ctx.lineTo(x - wide * 0.08, -14 - tall * 0.66);
+        ctx.lineTo(x - wide * 0.3, -14 - tall * 0.7);
+        ctx.fill();
+      }
+    }
+    // houses to both sides, and the middle left free
+    for (let i = 0; i < 6; i++) {
+      const side = i % 2 ? 1 : -1;
+      const x = side * r.half * (0.98 - 0.2 * Math.floor(i / 2));
+      const q = 1.15 - 0.2 * Math.floor(i / 2);
+      const y = -10 - 2 * Math.floor(i / 2);
+      ctx.fillStyle = i % 3 ? '#4A2C6C' : '#5C2C5C';
+      ctx.fillRect(x - 13 * q, y - 26 * q, 26 * q, 28 * q);
+      ctx.beginPath();
+      ctx.moveTo(x - 17 * q, y - 24 * q);
+      ctx.lineTo(x, y - 47 * q);
+      ctx.lineTo(x + 17 * q, y - 24 * q);
+      ctx.fill();
+      ctx.strokeStyle = '#F0ECFF';
+      ctx.lineWidth = 4 * q;
+      ctx.lineCap = ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x - 17 * q, y - 24 * q);
+      ctx.lineTo(x, y - 47 * q);
+      ctx.lineTo(x + 17 * q, y - 24 * q);
+      ctx.stroke();
+      ctx.fillStyle = '#FFC85C';
+      ctx.globalAlpha = was * (0.85 + 0.15 * Math.sin(t * 3 + i * 2));
+      ctx.fillRect(x - 7 * q, y - 18 * q, 5 * q, 7 * q);
+      ctx.fillRect(x + 2 * q, y - 18 * q, 5 * q, 7 * q);
+      ctx.globalAlpha = was;
+    }
+    ctx.fillStyle = snow;
+    ctx.beginPath();
+    ctx.moveTo(-r.half - 30, r.low + 80);
+    ctx.lineTo(-r.half - 30, -14);
+    ctx.bezierCurveTo(-r.half * 0.5, -26, -r.half * 0.3, -6, 0, -12);
+    ctx.bezierCurveTo(r.half * 0.4, -20, r.half * 0.6, -4, r.half + 30, -18);
+    ctx.lineTo(r.half + 30, r.low + 80);
+    ctx.fill();
+    ctx.globalAlpha = was * 0.35;
+    ctx.fillStyle = '#8C9CE4';
+    ctx.beginPath();
+    ctx.moveTo(-r.half - 30, r.low + 80);
+    ctx.lineTo(-r.half - 30, 40);
+    ctx.bezierCurveTo(-r.half * 0.3, 26, r.half * 0.2, 62, r.half + 30, 36);
+    ctx.lineTo(r.half + 30, r.low + 80);
+    ctx.fill();
+    ctx.globalAlpha = was;
+    // firs, nearest of all
+    for (let i = 0; i < 4; i++) {
+      const side = i % 2 ? 1 : -1;
+      const x = side * r.half * (i < 2 ? 1.02 : 0.84);
+      const y = i < 2 ? 34 : 10;
+      const q = i < 2 ? 1.5 : 0.9;
+      for (let j = 0; j < 3; j++) {
+        const w = (22 - 5 * j) * q;
+        const y0 = y - 15 * j * q;
+        ctx.fillStyle = i < 2 ? '#1C3A5C' : '#2C5478';
+        ctx.beginPath();
+        ctx.moveTo(x - w, y0);
+        ctx.quadraticCurveTo(x, y0 + 5 * q, x + w, y0);
+        ctx.lineTo(x, y0 - 26 * q);
+        ctx.fill();
+        ctx.fillStyle = '#EEF0FF';
+        ctx.beginPath();
+        ctx.moveTo(x, y0 - 26 * q);
+        ctx.lineTo(x + w * 0.5, y0 - 13 * q);
+        ctx.quadraticCurveTo(x, y0 - 8 * q, x - w * 0.5, y0 - 13 * q);
+        ctx.fill();
+      }
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = light;
+    ctx.globalAlpha = was * 0.42;
+    shaft(ctx, 0, r.top - 20, 12, 16, 74, 14);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = was;
+  };
+}

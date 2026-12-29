@@ -227,3 +227,30 @@
 @media (prefers-reduced-motion: reduce) {
   .cb-glint, .cb-card, .cb-pool > i { animation: none; }
 }
+
+/* ---------------------------------------------------------------- the collector's moments */
+/* a niche whose crystal has just come home */
+.cb-flare { position: absolute; z-index: 1; inset: 4px; border-radius: 48% 48% 6px 6px / 40% 40% 6px 6px; background: radial-gradient(60% 62% at 50% 56%, #fffbe6 0, rgba(255, 220, 110, 0.85) 38%, transparent 100%), radial-gradient(closest-side, var(--gem), transparent); box-shadow: inset 0 0 0 2.5px #ffe27a; opacity: 0; pointer-events: none; }
+.cb-new { position: absolute; z-index: 3; left: 9%; top: 13px; padding: 3px 7px; border-radius: 6px; background: linear-gradient(180deg, #ffe98a, #ffb21a); box-shadow: 0 0 0 1.5px var(--line), 0 2px 3px rgba(10, 4, 0, 0.5); color: #5a1e06; font: 400 12px/1 var(--display); pointer-events: none; }
+/* a complete set: the cabinet is framed in brass */
+.cb-row.is-full { box-shadow: 0 0 0 1.5px var(--line), 0 0 0 4px #e9b44a, 0 0 0 5.5px var(--line), 0 9px 13px rgba(20, 8, 2, 0.6); }
+.cb-ribbon { position: absolute; z-index: 7; left: 3%; right: 3%; top: 148px; height: 46px; pointer-events: none; }
+.cb-band { position: absolute; inset: 0 22px; display: grid; place-items: center; background: linear-gradient(180deg, #ff7a5c, #d8302f 45%, #a81a26); box-shadow: inset 0 3px 0 -1px #ffd98a, inset 0 -3px 0 -1px #ffd98a, 0 0 0 1.5px var(--line), 0 5px 8px rgba(10, 4, 0, 0.55); }
+.cb-band b { color: #fff6dc; font: 400 var(--t20)/1 var(--display); white-space: nowrap; text-shadow: 0 2px 0 rgba(70, 6, 10, 0.75); }
+.cb-tail { position: absolute; left: 0; top: 8px; width: 44px; height: 46px; background: linear-gradient(90deg, #b3202a, #7c101c); clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 34% 50%); }
+.cb-tail.is-right { left: auto; right: 0; transform: scaleX(-1); }
+.cb-stamp { position: absolute; z-index: 2; left: 12px; top: 14px; padding: 6px 9px 5px; border-radius: 8px; background: linear-gradient(180deg, #fff3a6, #ffb21a); box-shadow: 0 0 0 2px var(--line), inset 0 0 0 1.5px rgba(120, 52, 6, 0.5), 0 3px 5px rgba(10, 4, 0, 0.5); color: #5a1e06; font: 400 13px/1.05 var(--display); text-align: center; transform: rotate(-6deg); animation: cb-stamp 0.34s 0.28s cubic-bezier(0.3, 0, 0.3, 1) backwards; }
+@keyframes cb-stamp { from { opacity: 0; transform: rotate(8deg) scale(2.3); } 60% { opacity: 1; transform: rotate(-6deg) scale(0.92); } }
+/* the crystal turns on its stand; its two pictures and its sparks lie at different depths */
+.is-mine .cb-face > * { transform-style: preserve-3d; transform-origin: 50% 60%; animation: cb-sway 9s ease-in-out infinite; }
+.is-mine.is-held .cb-face > * { animation-play-state: paused; }
+.is-mine .cb-shade { animation: cb-lean 9s ease-in-out infinite; }
+@keyframes cb-sway { 0%, 100% { transform: perspective(620px) rotateY(0deg); } 25% { transform: perspective(620px) rotateY(29deg); } 75% { transform: perspective(620px) rotateY(-29deg); } }
+@keyframes cb-lean { 0%, 100% { scale: 1 1; } 25%, 75% { scale: 0.88 1; } }
+/* (in its own shade, so that it reads as the side of the stone) */
+.cb-back { position: absolute; inset: 0; filter: brightness(0.5) saturate(1.3); transform: translateZ(-11px); }
+.cb-holder > .cb-sweep { transform: translateZ(1px); }
+.cb-holder > .cb-spark { z-index: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .cb-stamp, .is-mine .cb-face > *, .is-mine .cb-shade { animation: none; }
+}

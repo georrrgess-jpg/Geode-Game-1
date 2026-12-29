@@ -8,7 +8,7 @@ import { clamp, easeInOut, easeOutCubic, sparkle, type Ctx } from './fxMath';
 import { glowSprite } from './fxSprites';
 import { makeCanvas, remember } from './geodeUtil';
 
-export type ShowWord = 'upgraded' | 'rare' | 'epic' | 'mythic' | 'golden' | 'radiant' | 'mega' | 'new' | 'best';
+export type ShowWord = 'upgraded' | 'rare' | 'epic' | 'mythic' | 'golden' | 'radiant' | 'mega' | 'new' | 'best' | 'shelf';
 
 interface WordLook {
   text: string;
@@ -17,6 +17,8 @@ interface WordLook {
   fill: readonly [string, string];
   /** A stamp sits on a solid plate instead of having letters of its own depth. */
   stamp?: boolean;
+  /** A second line under the first, on a stamp. */
+  under?: string;
 }
 
 const LOOKS: Record<ShowWord, WordLook> = {
@@ -29,6 +31,8 @@ const LOOKS: Record<ShowWord, WordLook> = {
   mega: { text: 'Mega', size: 36, fill: ['#FFF3A0', '#FF9A1C'] },
   new: { text: 'New', size: 15, fill: ['#FFE98A', '#FFB21A'], stamp: true },
   best: { text: 'New best', size: 15, fill: ['#FFE98A', '#FFB21A'], stamp: true },
+  // the first of its kind: it is going to stand in the cabinet
+  shelf: { text: 'New for', under: 'your shelf', size: 13, fill: ['#FFF3A6', '#FFB21A'], stamp: true },
 };
 
 /** A great word has its own way of coming: written by a point of light, or filled like a mould. */
@@ -48,13 +52,14 @@ function wordSprite(word: ShowWord, dpr: number): HTMLCanvasElement {
   const depth = look.stamp ? 0 : Math.max(3, size * 0.1);
   // measured generously: Lilita One is about half an em to the letter
   const probe = sprites.values().next().value?.getContext('2d') ?? null;
-  let wide = look.text.length * size * 0.62;
+  const lines = look.under ? 2 : 1;
+  let wide = Math.max(look.text.length, look.under?.length ?? 0) * size * 0.62;
   if (probe) {
     probe.font = displayFont(size);
-    wide = probe.measureText(look.text).width;
+    wide = Math.max(probe.measureText(look.text).width, look.under ? probe.measureText(look.under).width : 0);
   }
   const w = Math.ceil(wide + pad * 2);
-  const h = Math.ceil(size * (look.stamp ? 1.1 : 1.02) + pad * 2 + depth);
+  const h = Math.ceil(size * (look.stamp ? 1.1 * lines : 1.02) + pad * 2 + depth);
   const canvas = makeCanvas(Math.ceil(w * dpr), Math.ceil(h * dpr));
   const c = canvas.getContext('2d')!;
   c.scale(dpr, dpr);
@@ -81,7 +86,8 @@ function wordSprite(word: ShowWord, dpr: number): HTMLCanvasElement {
     c.strokeStyle = 'rgba(120,52,6,0.55)';
     c.stroke();
     c.fillStyle = '#5A1E06';
-    c.fillText(look.text, x, y + size * 0.04);
+    c.fillText(look.text, x, y + size * (look.under ? -0.48 : 0.04));
+    if (look.under) c.fillText(look.under, x, y + size * 0.54);
   } else {
     c.strokeStyle = INK;
     c.lineWidth = OUTLINE * 2;
@@ -109,7 +115,7 @@ export function warmWords(dpr: number): void {
 export function wordBox(word: ShowWord, dpr: number, maxWidth = Infinity): { text: string; w: number; h: number } {
   const img = wordSprite(word, dpr);
   const k = Math.min(1, (maxWidth * dpr) / img.width) / dpr;
-  return { text: LOOKS[word].text, w: img.width * k, h: img.height * k };
+  return { text: LOOKS[word].under ? `${LOOKS[word].text} ${LOOKS[word].under}` : LOOKS[word].text, w: img.width * k, h: img.height * k };
 }
 
 /** One word, `age` seconds after it was said: it pops in, lands, and lifts away. */
@@ -124,6 +130,7 @@ export function drawWord(
   if (!calm && COMES[word]) return comeIn(ctx, word, img, dpr, x, y, w, h, s, age, life);
   let squash = 0;
   if (calm) s *= 0.9 + 0.1 * easeOutCubic(clamp(age / 0.15, 0, 1));
+  else if (word === 'shelf' && age < 0.13) s *= 1 + 1.1 * (1 - age / 0.13) ** 2; // it comes down on the plate from above
   else if (age < 0.08) s *= 0.6 + 0.46 * (age / 0.08);
   else squash = Math.exp(-(age - 0.08) * 15) * Math.cos((age - 0.08) * 34) * 0.06;
   const out = clamp((age - life + 0.13) / 0.13, 0, 1);

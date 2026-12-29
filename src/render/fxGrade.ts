@@ -24,7 +24,7 @@ const LOOKS: Record<Exclude<HitGrade, 'GOOD'>, Look> = {
 const ORDER = ['PERFECT', 'JACKPOT', 'MISS'] as const;
 const OUTLINE = 4.5;
 /** It pops in this fast, and is gone this long after the blow. */
-const POP = 0.08;
+const POP = 0.13;
 const LIFE = 0.38;
 const FADE = 0.1;
 /** No word is ever wider than this. */
@@ -161,12 +161,21 @@ export class GradeWord {
     else {
       const img = wordOf(this.grade, dpr);
       const k = clamp(age / POP, 0, 1);
-      const s = Math.min(1, (Math.min(WIDEST, band.maxWidth) * dpr) / img.width) * (calm ? 1 : 0.55 + 0.45 * easeOutBack(k, 2.2));
+      const good = this.grade !== 'MISS';
+      const s = Math.min(1, (Math.min(WIDEST, band.maxWidth) * dpr) / img.width) * (calm ? 1 : 0.4 + 0.6 * easeOutBack(k, good ? 3.6 : 2.2));
       const shudder = this.grade === 'MISS' && !calm ? Math.sin(age * 50) * 4 * Math.max(0, 1 - age * 4) : 0;
       ctx.globalAlpha *= clamp(0.3 + age / 0.05, 0, 1) * (1 - out);
       ctx.translate(band.x + shudder, band.y - out * 4);
+      // a good word leans into its punch and straightens; for an instant it is white hot
+      if (good && !calm) ctx.rotate(-0.09 * (1 - easeOutCubic(clamp(age / 0.18, 0, 1))));
       ctx.scale(s / dpr, s / dpr);
       ctx.drawImage(img, -img.width / 2, -img.height / 2);
+      if (good && !calm && age < 0.12) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha *= 0.8 * (1 - age / 0.12);
+        ctx.drawImage(img, -img.width / 2, -img.height / 2);
+        ctx.globalCompositeOperation = 'source-over';
+      }
     }
     ctx.restore();
   }

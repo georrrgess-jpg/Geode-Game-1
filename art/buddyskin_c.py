@@ -1912,8 +1912,360 @@ def march_extras(only=()):
         model('nutcracker_lamp', lamp, (0, -20), px=4, line=0.6)
 
 
-CAST = {'solarfox': solarfox, 'stormwing': stormwing, 'aurorakit': aurorakit, 'lanternmoth': lanternmoth, 'nutcracker': nutcracker}
-EXTRAS = {'solarfox': solar_extras, 'stormwing': storm_extras, 'aurorakit': aurora_extras, 'lanternmoth': moth_extras, 'nutcracker': march_extras}
+# ---------------------------------------------------------------- conductor: a clockwork maestro in red lacquer, a horn on his back
+def conductor():
+    f = start(18)
+    fc = Face()
+    red = enamel('#C81428', '#5A0614', '#FF6A5C', 0.12)
+    wine = enamel('#7A0C22', '#34040E', '#E04A54', 0.10)
+    white = worked('#CDBB9C', '#FFF6E4', '#FFFFFF', '#FFFFFF', rough=0.24, coat=0.8, wear=0.1, dirt=0.3)
+    jet = rig.material('jet', '#1A1018', rough=0.06, coat=1.0)
+    gold = engraved()
+    pale = brass(0.10, 0.2)
+    skin = worked('#A8641A', '#F2B64A', '#FFDC8C', '#FFF8DC', metal=0.8, rough=0.15, coat=0.8, wear=0.5, dirt=0.4)
+    teal = rig.gem('teal', '#19D8C0', glow=0.7)
+    wool = pelt(rough=0.3, emit=0.16, rim='#FFFFFF', fibre=0.5, coat=0.7, vary=0.08, lean=(1.4, 1.4, 5))
+    hair = [(0, '#8A4410'), (0.3, '#E89A2C'), (0.62, '#FFE09A'), (1, '#FFFDF0')]
+    with f.part('horn', (-12, 12, 60)):
+        # a gramophone horn grows out of his back: eight lacquered petals with brass between them
+        def bell():
+            def cone(u, v):
+                a = u * math.tau
+                k = abs(math.sin(a * 4)) ** 0.7
+                r = 3.4 + 23.5 * v ** 2.5 * (0.90 + 0.12 * k)
+                return (r * math.cos(a), r * math.sin(a), 38 * v ** 0.85 + 1.8 * k * v ** 3), None
+            K.surface(192, 40, cone, red, caps=False)
+            for i in range(8):
+                a = i * math.pi / 4
+                tube([((3.6 + 21.4 * v ** 2.5) * math.cos(a), (3.6 + 21.4 * v ** 2.5) * math.sin(a), 38 * v ** 0.85) for v in (0, .3, .5, .7, .85, .95, 1)], 0.95, gold)
+            tube([cone(k / 96, 1.0)[0] for k in range(97)], 1.4, gold)
+            ball(6.5, glow('#FFC24A', 0.9, base='#FFE9A8'), at=(0, 0, 5), detail=4)
+        L.group(L.collect(bell), at=(-24, 13, 80), rot=(56, -30, 0)).scale = (1.22, 1.22, 1.22)
+        tube([(-6, 11, 46), (-12, 16, 54), (-19, 17, 66), (-24, 14, 80)], 3.4, gold, radii=[1, 1, 1.05, 1.15])
+        for z in (56, 66):
+            torus(4.4, 1.0, pale, at=(-13 - (z - 56) * 0.2, 16.6, z), rot=(0, -12, 0))
+    with f.part('tails', (0, 6, 42)):
+        # the two tails of the coat, brass hem and lining
+        for s in (-1, 1):
+            def tail_(u, v, s=s):
+                w = 10.5 * (1 - 0.72 * v ** 2.2)
+                return (s * (2.2 + w * u + 9 * v ** 1.5), 7 + 6 * v + 2 * math.sin(u * 3.1), 45 - 35 * v + 3 * u * v), None
+            K.surface(24, 30, tail_, red, wrap=False, caps=False)
+            tube([tail_(0, k / 20)[0] for k in range(21)] + [tail_(k / 8, 1)[0] for k in range(1, 9)] + [tail_(1, 1 - k / 20)[0] for k in range(21)], 1.05, gold)
+    with f.part('armL', (-10, -1, 55)):
+        limb(red, [(-10, -1, 54), (-23, -4, 47), (-29, -10, 57)], 4.3, red)
+        lathe([(4.4, -3), (6.2, -2.6), (6.4, 2.4), (4.6, 3)], white, at=(-29.0, -10, 57), rot=(24, 0, 0))
+        torus(6.2, 0.9, gold, at=(-29.0, -9.4, 55), rot=(24, 0, 0))
+        mitt(white, (-29.6, -12, 63.6), 5.7, 1)
+    for n, s in (('legL', -1), ('legR', 1)):
+        with f.part(n, (s * 5, 0, 36)):
+            pts = [(s * 5.6, 0, 37), (s * 7.0, -1, 22), (s * 7.4, 0, 11)]
+            K.loft([pts[0], (s * 6.2, -0.6, 30), pts[1], pts[2]], [5.6, 5.4, 5.0, 4.4], [5.6, 5.4, 5.2, 4.4], wine, n=40, sides=24)
+            tube([(s * 11.0, -1, 34), (s * 12.0, -2, 22), (s * 11.6, -1, 11)], 0.8, gold)
+            ball(1, gold, at=(pts[1][0], -3.6, 22), scale=(4.4, 3.4, 4.4))
+
+            def shoe():
+                lathe([(4.8, -4), (5.4, 0), (5.6, 3), (4.6, 3.6)], white)
+                ball(1, jet, at=(0.6, -4.6, -5.2), scale=(6.4, 10.4, 5.2))
+                box(12, 18.6, 2.2, gold, at=(0.6, -4.2, -9.4), bevel=0.9)
+                box(5, 2, 3.6, gold, at=(0.6, -11, -1.6), rot=(-34, 0, 0), bevel=0.8)
+            L.group(L.collect(shoe), at=(pts[2][0], 0, 11), rot=(0, 0, s * 10))
+    with f.part('body', (0, 0, 38)):
+        lathe([(4, 33), (12.0, 33.4), (13.0, 35), (11.6, 41), (12.8, 48), (14.6, 54), (12, 59), (5, 62)], red)
+        # shirt front with a small round window on his works
+        K.loft([(0, -9.0, 58), (0, -12.6, 51), (0, -11.4, 42), (0, -11.4, 37)], [6.4, 7.6, 5.2, 1.2], [3.4, 3.2, 2.6, 1], white, n=40, normal=(0, -1, 0))
+        for s in (-1, 1):
+            K.loft([(s * 4.6, -12.0, 60), (s * 9.0, -13.0, 53), (s * 6.6, -13.8, 45), (s * 2.6, -13.6, 37)], [2.4, 4.4, 3.4, 1.4], [1.0, 1.2, 1.2, 0.9], wine, n=36, normal=(0, -1, 0))
+            tube([(s * 5.8, -13.6, 59), (s * 12.2, -12.2, 52.6), (s * 9.4, -13.8, 45), (s * 3.4, -14.8, 36.6)], 0.8, gold)
+            for z in (41, 36.6):
+                ball(1.6, gold, at=(s * 7.4, -12.4, z), detail=4)
+        gear(5.0, 10, 1.8, gold, at=(0, -15.4, 46.6))
+        ball(2.0, teal, at=(0, -16.6, 46.6), detail=4)
+        torus(12.9, 1.0, gold, at=(0, 0, 34.6))
+        lathe([(6, 58), (8.6, 59), (8.2, 64), (6, 64.4)], white)
+    hz = 78
+    with f.part('head', (0, 0, 62)):
+        ball(1, skin, at=(0, -1, hz), scale=(19.4, 18.4, 18.0))
+        lathe([(10, 0), (12, 1), (11, 3)], gold, at=(0, 0, 60.6))
+        for s in (-1, 1):
+            # ears are little brass horns
+            lathe([(1.6, 0), (2.2, 4), (5.6, 7.4), (6.2, 7.8), (4.6, 7.2), (1.4, 4.4)], gold, at=(s * 17.6, 0, 76), rot=(0, s * 84, 0))
+        rnd = random.Random(5)
+        # a maestro's mane: locks of drawn brass thrown up and back
+        for layer, (n, y, h, w) in enumerate(((15, 8, 25, 5.4), (12, 3, 21, 5.0), (9, -2, 16, 4.6))):
+            for i in range(n):
+                u = (i / (n - 1)) * 2 - 1
+                a = u * (1.62 - layer * 0.36) + 0.06 * layer
+                q = Vector((math.sin(a), 0, math.cos(a)))
+                b = Vector((0, y, hz + 1)) + Vector((q.x * 17.4, 0, q.z * (15.4 + layer * 0.9)))
+                ln = h * rnd.uniform(0.74, 1.2) * (1 - 0.25 * abs(u))
+                c = Vector((q.z, 0, -q.x)) * (0.85 if u > -0.3 else -0.7)
+                lock([tuple(b - q * 3), tuple(b + q * ln * 0.45 + Vector((0, -1.4, 0))), tuple(b + q * ln * 0.85 + c * ln * 0.36), tuple(b + q * ln + c * ln * 0.95)], w, wool, hair, thick=0.8, n=30, shape=(0.7, 1, 0.8, 0.45, 0.03))
+        for x, s in ((-7.6, -1), (8.2, 1)):
+            fc.eye(x, -15.6, hz + 0.6, 6.4, 8.2, rig.gem('iris', '#12B8A8', glow=0.6))
+            fc.above(lambda x=x, s=s: lock([(x - s * 6.4, -20.2, hz + 10.0), (x, -21.0, hz + 13.4), (x + s * 8.6, -17.2, hz + 11.2)], 3.0, wool, hair[::-1], thick=0.8, n=16, shape=(0.6, 1, 1, 0.7, 0.05)))
+            ball(1, fc.blush, at=(x + s * 6.6, -14.6, hz - 7.6), scale=(3.6, 2.0, 2.4))
+        torus(8.6, 1.0, gold, at=(8.2, -20.6, hz + 0.6), rot=(90, 0, 8), scale=(1, 1.12, 1))
+        tube([(16.6, -18, hz - 2), (18.6, -14, hz - 12), (15, -10, hz - 20)], 0.55, gold)
+        ball(1, gold, at=(0.4, -20.6, hz - 4.4), scale=(3.2, 3.6, 2.8))
+        for s in (-1, 1):
+            for k in range(2):
+                lock([(0.4 + s * 0.4, -20.8, hz - 7.4 - k), (0.4 + s * 5.2, -21.4, hz - 8.8 - k), (0.4 + s * 10.4, -18.6, hz - 7.0 - k), (0.4 + s * 12.6, -16.8, hz - 3.0 - k)], 2.7, wool, hair, thick=0.8, n=20, shape=(0.6, 1, 1, 0.6, 0.05))
+    with f.part('lids', (0, -13, hz + 8)):
+        for x in (-7.6, 8.2):
+            fc.lid(x, -15.6, hz + 0.6, 6.4, 8.2, skin, rig.material('lash', '#5A2412', rough=0.2, coat=1.0))
+    with f.part('grin', (0, -18, hz - 9)):
+        fc.grin(0.4, -20.4, hz - 13.0, 5.4, 4.4)
+    with f.part('armR', (10, -1, 55)):
+        limb(red, [(10, -1, 54), (21, -7, 48), (30, -12, 53)], 4.3, red)
+        lathe([(4.4, -3), (6.2, -2.6), (6.4, 2.4), (4.6, 3)], white, at=(30.4, -12.4, 53.4), rot=(0, 62, -20))
+        torus(6.2, 0.9, gold, at=(29.0, -12, 52.6), rot=(0, 62, -20))
+    a = math.radians(40)
+    tip = (36 + 40 * math.sin(a), -16, 55 + 40 * math.cos(a))
+    with f.part('baton', (36, -16, 55)):
+        def stick():
+            lathe([(0.4, -13), (3.4, -11.6), (4.2, -8.4), (3.0, -4.6), (1.8, -1), (2.4, 4), (1.6, 7)], red)
+            torus(2.3, 0.9, gold, at=(0, 0, 5.4))
+            tube([(0, 0, 5), (0, 0, 24), (0, 0, 40)], 1.35, white, radii=[1.15, 1, 0.7])
+            ball(2.8, teal, at=(0, 0, 40.6), detail=4)
+            torus(2.0, 0.8, gold, at=(0, 0, 38.0))
+            # a treble clef's curl of brass winds round the stick
+            K.loft([((2.6 - k * 0.02) * math.cos(k * 0.6), (2.6 - k * 0.02) * math.sin(k * 0.6), 8 + k * 0.46) for k in range(50)], [0.6] * 4, [0.6] * 4, gold, n=180, sides=8)
+        L.group(L.collect(stick), at=(36, -16, 55), rot=(0, 40, 0))
+    with f.part('hand', (36, -18, 55)):
+        mitt(white, (35.5, -19, 54), 5.9, -1)
+    with f.part('outfit', (0, -14, 58)):
+        # a great bow tie
+        for s in (-1, 1):
+            K.loft([(s * 1.4, -17.4, 58.6), (s * 5.4, -18.0, 58.8), (s * 11.4, -15.8, 59)], [1.8, 3.6, 5.2], [1.6, 2.2, 1.6], jet, n=20, normal=(0, -1, 0))
+            tube([(s * 11.6, -16.6, 63.8), (s * 12.4, -16.4, 59), (s * 11.6, -16.6, 54.2)], 0.7, gold)
+        set_gem(2.6, 2.6, teal, pale, at=(0, -19.6, 58.8), claws=0)
+    f.point('tip', tip)
+    return f
+
+
+NOTES = {'noteA': ((-34, -112), 1), 'noteB': ((2, -132), 2), 'noteC': ((38, -118), 3)}
+
+
+def conductor_extras(only=()):
+    def note(kind):
+        g = engraved(0.14)
+
+        def head(x):
+            ball(1, g, at=(x, 0, -6), scale=(5.4, 3.0, 4.2), rot=(0, -22, 0))
+        if kind == 2:
+            head(-7), head(8)
+            for x in (-2.6, 12.4):
+                tube([(x, 0, -5), (x, 0, 13)], 1.25, g)
+            box(17, 3.4, 4.4, g, at=(4.9, 0, 12.6), bevel=1.2)
+        else:
+            head(-2)
+            tube([(2.4, 0, -5), (2.4, 0, 14)], 1.25, g)
+            K.loft([(2.4, 0, 14), (6.4, 0, 8), (10, 0, 4), (8.4, 0, -2)], [1.0, 2.6, 2.0, 0.3], [1.2, 1.6, 1.3, 0.3], g, n=20)
+            if kind == 3:
+                K.loft([(2.4, 0, 9), (6.4, 0, 3.6), (9.4, 0, 0), (8, 0, -5)], [0.9, 2.2, 1.6, 0.3], [1.2, 1.5, 1.2, 0.3], g, n=20)
+    for n, (at, kind) in NOTES.items():
+        if not only or n in only:
+            model('conductor_' + n, lambda kind=kind: note(kind), at, line=0.8, px=4, at=at)
+
+
+# ---------------------------------------------------------------- blossomkit: an otter in cherry blossom, a paper lantern on his tail
+def blossomkit():
+    f = start(8)
+    fc = Face()
+    fur = pelt(rough=0.55, emit=0.16, rim='#FFE8F2', fibre=0.45, coat=0.12, vary=0.12, lean=(5, 5, 1.2))
+    pink = [(0, '#D8487E'), (0.4, '#FF8AB4'), (0.75, '#FFB8D2'), (1, '#FFE2EC')]
+    cream = [(0, '#F2A8C4'), (0.45, '#FFE4EC'), (1, '#FFFFFF')]
+    gold = engraved()
+    bark = worked('#4A2230', '#8A4A50', '#C07A70', '#E8B0A0', rough=0.5, coat=0.3, wear=0.4, dirt=0.7)
+    pad = K.fresnel('#FF5C94', '#FFD4E4', emit=0.35, rough=0.25, metal_=0.0)
+    leaf = K.fresnel('#4FA83C', '#D8F4A0', emit=0.2, rough=0.4, metal_=0.0)
+
+    def coat(p, nr):
+        return tones(pink, 0.52 + 0.34 * nr.z - 0.16 * nr.y)
+    with f.part('floe', (0, 0, 2)):
+        # an old bough in flower
+        K.loft([(-58, 2, 6), (-34, 0, 3.4), (0, -2, 4.6), (30, 0, 3.4), (54, 2, 8)], [2.6, 5.2, 6.0, 5.0, 2.2], [3, 6.6, 7.4, 6, 2.2], bark, n=70, sides=24)
+        tube([(38, 0, 5), (50, -4, 13), (56, -4, 21)], 1.9, bark, radii=[1.2, 0.9, 0.5])
+        tube([(-44, 0, 6), (-57, -4, 13), (-64, -5, 11)], 1.8, bark, radii=[1.2, 0.8, 0.4])
+        rnd = random.Random(4)
+        for x, y, z, r in ((-60, -7, 12, 6.0), (-49, -8, 8.6, 7.4), (-37, -9, 5.2, 6.2), (-20, -10, 3.6, 5.2), (22, -9, 4.4, 5.6), (36, -8, 6.0, 7.4), (47, -7, 12, 6.6), (56, -7, 21, 5.8), (53, -5, 6, 5.6), (-28, -9, 8.6, 4.6)):
+            blossom(r, (x, y, z), (rnd.uniform(-20, 5), rnd.uniform(-40, 40), rnd.uniform(-20, 20)))
+        for x, z, a in ((-53, 15, -40), (42, 14, 30), (51, 25, 10), (-42, 12, 20), (28, 9, 40)):
+            ball(1, leaf, at=(x, -4, z), scale=(2.6, 1, 5.4), rot=(0, a, 0), detail=3)
+    tail_path = [(-26, 6, 18), (-44, 7, 15), (-58, 7, 26), (-59, 7, 46), (-48, 7, 64), (-34, 7, 74)]
+    with f.part('tail', (-34, 6, 20)):
+        def brush():
+            K.loft(tail_path, [10, 12, 14, 14.5, 12, 5], [9, 10, 11, 11, 9, 4], fur, n=70, sides=26)
+            rnd = random.Random(9)
+            for i in range(5):
+                p = Vector(tail_path[4])
+                K.loft([tuple(p + Vector((rnd.uniform(-6, 6), -3, 0))), tuple(p + Vector((8 + i * 1.4, -4, 9 - i * 4))), tuple(p + Vector((17 + i, -3, 17 - i * 6.4)))], [6, 4.4, 0.6], [5, 3.6, 0.5], fur, n=14, sides=12)
+
+        def bands(p, nr):
+            # white and pink in rings, softly
+            d = math.atan2(p.z - 40, p.x + 28)
+            k = 0.5 + 0.5 * math.sin(d * 7.5)
+            k = ease(0.35, 0.65, k)
+            return mix(tones(pink, 0.5 + 0.3 * nr.z - 0.2 * nr.y), tones(cream, 0.6 + 0.3 * nr.z - 0.2 * nr.y), k)
+        sculpt(brush, fur, bands, voxel=0.8, relax=5, ruffle=1.0, comb=(0.6, 1, 0.6))
+        for x, z, r in ((-58, 36, 5.4), (-45, 18, 4.6)):
+            blossom(r, (x, -5.6, z), (0, 20, 0))
+        tube([(-33, 2, 76), (-24, 0, 81), (-14, 0, 82), (-9, 0, 78)], 1.5, bark, radii=[1.2, 1, 0.8, 0.7])
+    with f.part('lantern', (-9, 0, 78)):
+        # paper with one spray of blossom painted on it
+        def art(x, w):
+            for cx, cw, r in ((-0.34, 0.12, 0.24), (0.2, -0.22, 0.28), (0.42, 0.34, 0.18)):
+                d = math.hypot(x - cx, (w - cw) * 1.25)
+                a = math.atan2(w - cw, x - cx)
+                if d < r * (0.72 + 0.28 * abs(math.cos(a * 2.5))):
+                    return ('#FFE070' if d < r * 0.26 else '#F0508C', 0.85)
+            return None
+        tube([(-9, 0, 78), (-9, 0, 73)], 0.7, gold)
+        paper_lantern(-9, 60, 11.5, 11.6, 6, art, 1.15, 1.0, [(0, '#E0487C'), (0.2, '#FF8EA8'), (0.45, '#FFC8B0'), (0.7, '#FFE8B8'), (1, '#FFFBE4')])
+        for z in (71.6, 48.4):
+            lathe([(3.2, -1.2), (6.0, -0.8), (6.0, 0.8), (3.2, 1.2)], gold, at=(-9, 0, z))
+        tube([(-9, 0, 48), (-9, 0, 43)], 0.8, gold)
+        for k in range(-2, 3):
+            tube([(-9, -0.5, 43.6), (-9 + k * 0.9, -0.6, 38), (-9 + k * 1.3, -0.4, 34)], 0.75, pad, radii=[1, 1.1, 0.8])
+        ball(2.0, gold, at=(-9, -0.4, 43.4), detail=4)
+    for n, x, y, z in (('footL', -40, 6, 38), ('footR', -31, -14, 33)):
+        with f.part(n, (x + 5, y, z - 14)):
+            def foot():
+                K.loft([(x + 8, y, z - 17), (x + 2, y - 1, z - 6), (x, y - 1, z)], [7.4, 6.6, 7.0], [7, 6, 5.4], fur, n=14)
+                ball(1, fur, at=(x, y - 1.5, z + 3), scale=(9.6, 5.2, 10), rot=(0, -14, 0))
+                for k in (-1, 0, 1):
+                    ball(1, fur, at=(x + k * 5.8 - 1.8, y - 2, z + 11 - abs(k) * 2.2), scale=(3.6, 3.8, 4.6), detail=4)
+            sculpt(foot, fur, coat, voxel=0.6, relax=3)
+            for k in (-1, 0, 1):
+                ball(1, pad, at=(x + k * 5.6 - 1.8, y - 5.4, z + 10.8 - abs(k) * 2.2), scale=(2.0, 1.2, 2.4), detail=4)
+            ball(1, pad, at=(x - 0.4, y - 6.2, z + 1.8), scale=(5.0, 1.8, 4.2), detail=4)
+    with f.part('body', (-6, 0, 16)):
+        def trunk():
+            K.loft([(-40, 2, 21), (-24, 1, 18.8), (-4, 0, 18.6), (14, -1, 23), (28, -2, 36)], [8, 15.4, 15.8, 15.6, 14.8, 12], [8, 15, 16.6, 16, 14, 12], fur, n=60, sides=32)
+            ball(1, fur, at=(29, -2, 38), scale=(13.4, 12.4, 12))
+            ball(1, fur, at=(-36, 1, 21), scale=(12, 12.8, 12))
+        sculpt(trunk, fur, coat, voxel=0.8, relax=5, ruffle=0.7, comb=(0.25, 1, 1))
+
+        def belly():
+            K.loft([(-32, -6, 25), (-20, -8.4, 25), (-2, -9, 25), (13, -9.4, 29), (26, -9, 41)], [3, 8.6, 10, 10, 9, 6], [4, 9.0, 10.4, 10.2, 9, 6], fur, n=50, sides=28)
+        sculpt(belly, fur, lambda p, nr: tones(cream, 0.6 + 0.5 * nr.z - 0.1 * nr.y), voxel=0.7, relax=5, ruffle=0.7, comb=(0.25, 1, 1))
+        for x, z, r in ((-27, 10.0, 5.0), (-8, 7.4, 4.0), (10, 11.6, 4.6)):
+            blossom(r, (x, -16.4, z), (24, x, 0))
+        rnd = random.Random(3)
+        for i in range(17):
+            a = math.radians(-100 + i * 12.5)
+            d = Vector((math.sin(a), -math.cos(a), 0))
+            c = Vector((30, -2, 45))
+            ln = rnd.uniform(9, 14)
+            lock([tuple(c + d * 9), tuple(c + d * 14 + Vector((0, 0, -ln * 0.35))), tuple(c + d * 16.5 + Vector((0, 0, -ln)))], 5.4, fur, [(0, '#FFFFFF'), (0.6, '#FFF0F4'), (1, '#FFB4CC')], thick=0.6, n=12, normal=tuple(d))
+    with f.part('armL', (14, -8, 33)):
+        def arm():
+            K.loft([(17, -14, 30), (8, -21, 33), (-3, -21, 33)], [5.6, 5.0, 5.4], [5.6, 5.0, 5.4], fur, n=14)
+            ball(1, fur, at=(-5, -21.4, 33), scale=(6.8, 5.8, 6.4))
+            for k in (-1, 0, 1):
+                ball(2.9, fur, at=(-10, -23, 33 + k * 3.8), detail=4)
+        sculpt(arm, fur, coat, voxel=0.55, relax=3)
+    hx, hy, hz = 31, -8, 58
+    with f.part('head', (30, -2, 40)):
+        def skull():
+            ball(1, fur, at=(hx, hy, hz), scale=(24.5, 20, 21))
+            for s_ in (-1, 1):
+                ball(1, fur, at=(hx + s_ * 20, hy + 3, hz + 13.8), scale=(7.4, 4.8, 7.6), detail=4)
+        sculpt(skull, fur, coat, voxel=0.7, relax=5, ruffle=0.35)
+        for s_ in (-1, 1):
+            ball(1, pad, at=(hx + s_ * 20.6, hy - 1.2, hz + 14.0), scale=(4.0, 1.8, 4.4), detail=4)
+
+        def mask():
+            ball(1, fur, at=(hx, hy - 6.4, hz - 5), scale=(20.4, 15, 14.0))
+            for s_ in (-1, 1):
+                ball(1, fur, at=(hx + s_ * 9.6, hy - 9.6, hz + 5.4), scale=(9.6, 9.8, 10.6))
+                ball(1, fur, at=(hx + s_ * 5, hy - 18.4, hz - 7.8), scale=(7.4, 6.2, 6.0))
+                for dz, ln, a in ((0, 11, -4), (-6, 13, 14), (-12, 11, 34)):
+                    r = math.radians(a)
+                    K.loft([(hx + s_ * 14, hy - 7, hz + dz), (hx + s_ * 20, hy - 6, hz + dz - 1), (hx + s_ * (19 + ln * math.cos(r)), hy - 3, hz + dz - ln * math.sin(r))], [5.4, 4.4, 0.4], [4.6, 3.4, 0.4], fur, n=12, sides=12)
+        sculpt(mask, fur, lambda p, nr: tones(cream, 0.72 + 0.36 * nr.z - 0.14 * nr.y - 0.02 * max(0, abs(p.x - hx) - 20) * 1.2), voxel=0.6, relax=4, ruffle=0.35)
+        ball(1, rig.material('nose', '#8A1C48', rough=0.08, coat=1.0), at=(hx, hy - 24.6, hz - 3.2), scale=(4.6, 3.1, 3.4))
+        ball(0.9, fc.spark, at=(hx - 1.4, hy - 27.4, hz - 1.8), scale=(1.5, 0.6, 0.9), detail=3)
+        iris = rig.gem('iris', '#E0327C', glow=0.55)
+        for s_ in (-1, 1):
+            fc.eye(hx + s_ * 9.8, hy - 18.8, hz + 5.4, 7.5, 9.6, iris)
+            ball(1, fc.blush, at=(hx + s_ * 16.4, hy - 17.0, hz - 7.0), scale=(3.8, 1.6, 2.4))
+            fc.above(lambda s_=s_: tube([(hx + s_ * 3.4, hy - 20.4, hz + 15.4), (hx + s_ * 9, hy - 19.6, hz + 17.4), (hx + s_ * 16.0, hy - 16.6, hz + 14.6)], 1.5, rig.material('brow', '#C8407C', rough=0.3, coat=0.6), radii=[0.5, 1.1, 0.4]))
+        tube([(hx - 9.4, hy - 23.2, hz - 7.2), (hx - 7.2, hy - 24.6, hz - 10.8), (hx - 3.4, hy - 25.6, hz - 12.8), (hx, hy - 25.6, hz - 11.0), (hx + 3.4, hy - 25.6, hz - 12.8), (hx + 7.2, hy - 24.6, hz - 10.8), (hx + 9.4, hy - 23.2, hz - 7.2)],
+             1.0, fc.ink, radii=[0.5, 0.9, 1, 0.9, 1, 0.9, 0.5])
+        # a wreath of blossom, twigs and new leaves
+        tube([(hx + 21.4 * math.sin(math.radians(a)), hy + 2 - 9 * math.cos(math.radians(a)), hz + 10.4 + 9.6 * math.cos(math.radians(a))) for a in range(-84, 85, 14)], 1.6, bark)
+        for a, r, up in ((-76, 5.4, 0), (-50, 7.4, 1), (-24, 6.2, 1.5), (4, 9.4, 3), (32, 6.4, 1.6), (56, 7.6, 1), (80, 5.2, 0)):
+            q = math.radians(a)
+            blossom(r, (hx + 21.6 * math.sin(q), hy - 1 - 10 * math.cos(q), hz + 11 + up + 9.8 * math.cos(q)), (-12, a * 0.5, a * 0.3))
+        for a, t in ((-63, -30), (-37, -12), (-12, -28), (19, 26), (45, 20), (69, 40)):
+            q = math.radians(a)
+            ball(1, leaf, at=(hx + 23 * math.sin(q), hy - 3 * math.cos(q), hz + 18 + 9.6 * math.cos(q)), scale=(2.8, 1.1, 6.4), rot=(0, a * 0.6 + t * 0.5, 0), detail=3)
+    with f.part('lids', (31, -28, 72)):
+        for s_ in (-1, 1):
+            fc.lid(hx + s_ * 9.8, hy - 18.8, hz + 5.4, 7.5, 9.6, rig.material('lid', '#FFD6E4', rough=0.5, emit='#FFB0CC', emit_strength=0.2), rig.material('lash', '#7A1C48', rough=0.2, coat=1))
+    with f.part('grin', (31, -32, 48)):
+        fc.grin(hx, hy - 26.0, hz - 13, 5.8, 5.2)
+        for s_ in (-1, 1):
+            box(2.4, 1.6, 2.6, fc.white, at=(hx + s_ * 1.4, hy - 28.0, hz - 11.6), bevel=0.5)
+    with f.part('armR', (42, -8, 38)):
+        sculpt(lambda: K.loft([(39, -6, 32), (50, -15, 26), (59, -21, 32)], [6.2, 5.2, 5.0], [6.2, 5.2, 5.0], fur, n=16), fur, coat, voxel=0.6, relax=2)
+    ang = 34
+    ax, ay, az = 60, -23, 36
+    with f.part('icicle', (ax, ay, az)):
+        def twig():
+            tube([(0, 0, -14), (0.6, 0, 6), (-0.8, 0, 22), (0, 0, 41)], 1.7, bark, radii=[1.4, 1.2, 0.9, 0.4])
+            for x, z, dx, dz in ((0, 12, -7, 8), (0, 20, 8, 8), (-0.6, 28, -6, 7)):
+                tube([(x, 0, z), (x + dx * 0.6, -0.6, z + dz * 0.5), (x + dx, -1, z + dz)], 1.0, bark, radii=[1.1, 0.8, 0.5])
+            for x, z, r in ((-7.6, 20, 5.6), (8.6, 28.6, 6.2), (-7, 35.6, 5.0), (0.6, 41, 5.8), (1.8, 14, 4.4)):
+                blossom(r, (x, -3, z), (0, x * 4, 0))
+            for x, z, a in ((4.6, 21, 50), (-4, 28, -50), (4, 35, 40)):
+                ball(1, leaf, at=(x, -1, z), scale=(1.8, 0.8, 4.0), rot=(0, a, 0), detail=3)
+            torus(2.3, 0.9, gold, at=(0.4, 0, 4))
+            tube([(0.4, -2.6, 4), (4, -3, -2), (3, -3, -9)], 0.9, pad)
+        L.group(L.collect(twig), at=(ax, ay, az), rot=(0, ang, 0))
+    with f.part('hand', (59, -23, 34)):
+        def paw_():
+            ball(1, fur, at=(59.6, -24, 34.6), scale=(6.8, 6.2, 6.6))
+            for k in range(3):
+                ball(3.0, fur, at=(62.4 - k * 1.4, -29, 38 - k * 3.8), scale=(1.3, 1, 1), detail=4)
+        sculpt(paw_, fur, coat, voxel=0.5, relax=2)
+    with f.part('outfit', (31, -6, 42)):
+        # a festival cord with two gold bells
+        cord = worked('#8A1238', '#E0305C', '#FF7C98', '#FFD0DC', rough=0.5, coat=0.3, relief='pebble', strength=0.4, wear=0.2, dirt=0.6)
+        torus(1, 0.17, cord, at=(31, -5, 40), rot=(16, 0, 0), scale=(16.4, 14.4, 16))
+        for x, z in ((21, 33), (29, 30.4)):
+            ball(4.3, gold, at=(x, -21.6, z), detail=5)
+            tube([(x - 2.6, -25.2, z - 1.4), (x + 2.6, -25.2, z - 1.4)], 0.6, rig.material('slot', '#4A1808', rough=0.4))
+        for s_ in (-1, 1):
+            torus(3.6, 1.2, cord, at=(25 + s_ * 4.4, -21, 38.4), rot=(90, s_ * 24, 0), scale=(1.3, 1, 1))
+        ball(2.2, cord, at=(25, -22.6, 37.6), detail=4)
+    q = math.radians(ang)
+    f.point('tip', (ax + 44 * math.sin(q), ay, az + 44 * math.cos(q)))
+    return f
+
+
+PETALS = {'petalA': (-30, -118), 'petalB': (0, -130), 'petalC': (30, -118)}
+
+
+def blossom_extras(only=()):
+    want = lambda n: not only or n in only  # noqa: E731
+    for i, (n, at) in enumerate(PETALS.items()):
+        if want(n):
+            def petal(i=i):
+                m = K.fresnel(('#FF6E9C', '#FF9CBC', '#FFC4D6')[i], '#FFF4F8', emit=0.42, rough=0.4, metal_=0.0)
+                pts = soft([(0, -7), (4.6, -2), (5.6, 3.6), (3, 7), (0.2, 5), (-2.8, 7.2), (-5.4, 3.6), (-4.4, -2)], 2)
+                extrude(pts, 0.9, m, bevel=0.35, rot=((-10, 28, 46)[i], (0, 24, -14)[i], 0))
+            model('blossomkit_' + n, petal, at, line=0.5, px=4, at=at)
+    if want('bloom'):
+        model('blossomkit_bloom', lambda: blossom(22, (0, 0, 0)), (0, -60), px=4, line=1.0, at=(0, -60))
+
+
+CAST = {'solarfox': solarfox, 'stormwing': stormwing, 'aurorakit': aurorakit, 'lanternmoth': lanternmoth, 'nutcracker': nutcracker,
+        'conductor': conductor, 'blossomkit': blossomkit}
+EXTRAS = {'solarfox': solar_extras, 'stormwing': storm_extras, 'aurorakit': aurora_extras, 'lanternmoth': moth_extras, 'nutcracker': march_extras,
+          'conductor': conductor_extras, 'blossomkit': blossom_extras}
 LIGHTS = {'solarfox': fox_lights}
 B.CAST = CAST
 B.FACE = {k: 'head' for k in CAST}
