@@ -179,7 +179,7 @@ img.jp-peak-pic ~ .jp-peak-words { bottom: 17px; translate: calc(-50% + 26px) 0;
   .jp-card { width: 330px; height: auto; padding-top: 6px; box-shadow: -2px 0 0 var(--brass-mid), -8px 0 18px rgba(20, 8, 2, 0.4); }
   .jp-panel { left: 10px; right: 342px; bottom: 10px; width: auto; max-height: calc(100% - 20px); margin: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .jp-isle.is-here .jp-art, .jp-isle.is-next .jp-art, .jp-pin, .jp-pin::before, .jp-cloud, .jp-world > .jp-far { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .jp-light { display: none; } .jp-isle.is-here .jp-art, .jp-isle.is-next .jp-art, .jp-pin, .jp-pin::before, .jp-cloud, .jp-world > .jp-far { animation: none; } }
 
 /* ====================================================================== prestige */
 .sheet-prestige .sheet-body { display: flex; flex-direction: column; gap: 12px; }
