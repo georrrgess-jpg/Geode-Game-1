@@ -33,7 +33,7 @@ AGATE = {
     3: ['#9A3E28', '#F4C079', '#FFF0CC', '#D0603A', '#F7D592', '#B84A44', '#FFE2B0', '#E88C4E'],
     4: ['#5A4A78', '#D9C2EE', '#7A3CC0', '#F4E8FF', '#4A2288', '#B88CE0', '#FFFFFF', '#8E5AD0'],
     5: ['#2A5CA8', '#D8F2FF', '#3F9FE0', '#FFFFFF', '#1C4488', '#9AD8F6', '#EAFBFF', '#5AB0EA']}
-DRUSE = {1: ('#00A084', '#D8FFF2'), 2: ('#8E22DC', '#FFD6FF'), 3: ('#0A92B8', '#D4FAFF'), 4: ('#6A12D8', '#F2D0FF'), 5: ('#0A5CE4', '#E6FAFF')}
+DRUSE = {1: ('#00A084', '#D8FFF2'), 2: ('#8E22DC', '#FFD6FF'), 3: ('#0A92B8', '#D4FAFF'), 4: ('#6A12D8', '#F2D0FF'), 5: ('#0070FF', '#EAFCFF')}
 WARM = {5: '#58D8FF'}     # the light at the bottom of a hollow; ice has none that is warm
 RARE = ('#0F6CF0', '#D8F6FF')
 EPIC = ('#7412DC', '#F4C4FF')
@@ -406,7 +406,7 @@ def skin_frozen(b):
     # frost: thick where the snow comes from, thin feathers down the edges
     fray = fbm(p, 6, 4, 51)
     frost = smooth(0.52, 0.72, up + 0.38 * fray)
-    rim = smooth(0.08, 0.30, e + 0.08 * fray) * 0.95
+    rim = smooth(0.035, 0.12, e + 0.03 * fray) * 0.95
     breath = smooth(0.0, 0.5, fbm(p, 2.2, 4, 53)) * 0.16
     white = np.clip(np.maximum(np.maximum(frost, rim), breath), 0, 1)
     s.put(white, '#F2FBFF', rough=0.55)
@@ -414,10 +414,16 @@ def skin_frozen(b):
     s.high = 0.010 * frost + 0.004 * fbm(p, 14, 3, 54) * white + 0.004 * fbm(p, 3, 2, 55)
     s.put(smooth(0.15, 0.7, -e) * 0.5, '#2A78D8')
     s.moss = frost
+    # white cracks that run through the clear, and stars where it was struck
+    f1, f2, _ = cells(p + 0.05 * fbm(p, 3, 2, 57)[:, None], 1.9, 58)
+    crack = (1 - smooth(0.003, 0.016, f2 - f1)) * smooth(-0.15, 0.2, fbm(p, 2.1, 2, 59))
+    white = np.clip(np.maximum(white, crack * 0.8), 0, 1)
+    s.put(crack * 0.8, '#F2FBFF', rough=0.4)
+    s.grain = np.minimum(s.grain, 1 - crack * 0.75)
     # each face has its own depth of blue: bright where it looks to the lamp, deep below
     face = 0.62 * smooth(-0.3, 0.9, n @ norm((-0.62, -0.5, 0.6))) + 0.38 * smooth(-0.8, 0.9, p[:, 2])
     s.col = mix(mix(np.tile(col('#3E86E8'), (len(p), 1)), col('#D8F6FF'), smooth(0.1, 0.9, face)), s.col, white)
-    s.emit = mix(np.tile(col('#0A3CB0'), (len(p), 1)), col('#7FE0FF'), smooth(0.15, 0.95, face)) * (0.34 * (1 - white))[:, None] + col('#BFE6FF')[None] * (0.06 * white)[:, None]
+    s.emit = mix(np.tile(col('#0A3CB0'), (len(p), 1)), col('#7FE0FF'), smooth(0.25, 0.85, face)) * (0.42 * (1 - white))[:, None] + col('#BFE6FF')[None] * (0.06 * white)[:, None]
     return s
 
 
@@ -434,7 +440,7 @@ def grow_frozen(on, free=lambda p: True):
         t.col = old.two_tone(c.p, '#123A8C', '#1F5CB8', '#5AA4E8', 2.4, 3)
         g.mesh(c.p, c.f, t, g.surface(0.1, 0.2, ao=False))
     # old breaks, healed: thin silver sheets hanging in the clear
-    for j in range(7):
+    for j in range(11):
         w = norm(rs.normal(size=3) * (1, 0.5, 1))
         u, v, _ = g.basis(w)
         at = np.array([rs.uniform(-0.55, 0.55), rs.uniform(-0.55, -0.2), rs.uniform(-0.5, 0.45)])
@@ -450,7 +456,7 @@ def grow_frozen(on, free=lambda p: True):
             m.sheet(np.array([on.moved(i, q_) for i, q_ in zip(near, pts)]) if not on.whole else pts, np.array(f))
     # bubbles that were rising when the frost caught them
     P = []
-    for _ in range(26):
+    for _ in range(46):
         at = np.array([rs.uniform(-0.75, 0.75), rs.uniform(-0.7, -0.15), rs.uniform(-0.8, 0.3)])
         lean = np.array([rs.normal() * 0.12, 0, 1.0])
         for j in range(rs.randint(4, 11)):

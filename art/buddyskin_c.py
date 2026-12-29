@@ -1741,6 +1741,9 @@ def nutcracker():
                 tube([(s * 1.4, -r - 0.9, z), (s * w * 0.6, -r - 0.2, z + 0.9), (s * w, -r + 2.4, z + 0.5), (s * w * 1.04, -r + 2.4, z - 1.5), (s * w * 0.62, -r - 0.1, z - 0.9), (s * 1.4, -r - 0.8, z - 0.5)], 0.72, gold)
                 ball(1.35, gold, at=(s * w * 1.05, -r + 2.0, z - 0.4), detail=4)
             ball(1.9, gold, at=(0, -r - 1.4, z), detail=4)
+        lathe([(6, 58), (9.4, 59), (9.6, 63), (7, 64)], deep)
+        torus(9.6, 0.8, gold, at=(0, 0, 60.4))
+    with f.part('epaulets', (0, 0, 56)):
         # epaulettes with their fringe
         for s in (-1, 1):
             ball(1, gold, at=(s * 13.4, -1, 57.6), scale=(7.0, 7.4, 3.2), rot=(0, s * 14, 0))
@@ -1749,8 +1752,6 @@ def nutcracker():
                 a = math.radians(-190 + i * 200 / 12) if s > 0 else math.radians(-170 - i * 200 / 12 + 180)
                 x, y = s * 14.0 + 6.4 * math.cos(a), -1 + 6.4 * math.sin(a)
                 tube([(x, y, 56), (x + s * 0.8, y * 1.04, 50.6)], 0.95, gold, radii=[1, 1.15], res=4)
-        lathe([(6, 58), (9.4, 59), (9.6, 63), (7, 64)], deep)
-        torus(9.6, 0.8, gold, at=(0, 0, 60.4))
     hz = 76
     with f.part('head', (0, 0, 62)):
         lathe([(5, 61.4), (14.6, 62), (17.4, 65), (18.2, 74), (17.6, 85), (15, 89), (3, 90)], wood)
@@ -1890,13 +1891,9 @@ def march_extras(only=()):
                 q = noise.noise(Vector((x * 2.4, y * 2.4, z * 1.5)) * 1.3)
                 w = noise.noise(Vector((x * 6, y * 6, z * 3)))
                 k = 1 - 0.10 * abs(math.sin(q * 11)) ** 0.5 - 0.03 * w + 0.07 * math.exp(-(x / 0.07) ** 2) + 0.10 * max(0, z) ** 8
-                return (x * 42 * k, y * 42 * k, 48 + z * 49 * k), None
+                return (x * 42 * k, y * 42 * k, z * 49 * k), None
             K.surface(120, 110, f, g, wrap=False, caps=False)
-            # the velvet inside
-            ball(1, rig.material('velvet', '#8A0E2C', rough=0.8, emit='#FF5A2C', emit_strength=0.25), at=(-1.4, 3, 48), scale=(36, 34, 43))
-        def half():
-            shell_()
-        model('nutcracker_shell', half, (0, 0), px=3.8, quality=74, at=(0, 0))
+        model('nutcracker_shell', shell_, (0, 0), px=3.8, quality=74, at=(0, -50))
     if want('lamp'):
         def lamp():
             g = engraved()
