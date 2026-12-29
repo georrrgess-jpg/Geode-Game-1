@@ -1531,8 +1531,435 @@ def snowglobe_effects():
         alone('snowglobesprocket_' + which, lambda: flake(10), px=6.4, at=(0, -60), joint=(0, -60), line=1.4)
 
 
-CAST = {'phoenixpup': phoenixpup, 'voidfox': voidfox, 'worldturtle': worldturtle, 'crystalmole': crystalmole, 'snowglobesprocket': snowglobesprocket}
-HATCH = {'phoenixpup': (hatch_phoenixpup, ('ash', 'ember', 'wing', 'fire'), 8), 'voidfox': (hatch_voidfox, ('eyes',)), 'worldturtle': (hatch_worldturtle, ('sea', 'eyes')), 'crystalmole': (lambda n: boulder({'boulder': 0, 'open': 1}[n]), ('boulder', 'open'), 12), 'snowglobesprocket': (hatch_snowglobe, ('ball', 'town'), 10)}
+# ---------------------------------------------------------------- the comet pup
+COLD = ('#FFFFFF', '#D8FBFF', '#7CE4FF', '#2C9CFF', '#2A4CF0', '#4A1EC0')
+COLD_CORE = ('#FFFFFF', '#FFFFFF', '#E4FCFF', '#A8F0FF', '#5CC8FF')
+
+
+def tongues(path, w, mat, seed=1, n=6, y=0.0, side=1.0):
+    """Cold fire along a path: deep tongues behind, a white heart in front."""
+    rnd = random.Random(seed)
+    pts = [Vector(p) for p in path]
+    for i in range(n):
+        k = i / max(1, n - 1) * 2 - 1
+        reach = 1.0 - 0.34 * abs(k) + rnd.uniform(-0.06, 0.04)
+        q = []
+        for j, p in enumerate(pts):
+            a = pts[max(0, j - 1)]
+            b = pts[min(len(pts) - 1, j + 1)]
+            d = (b - a).normalized()
+            across = Vector((-d.z, 0, d.x)) * side
+            u = j / (len(pts) - 1)
+            o = pts[0].lerp(p, reach) + across * k * w * (0.35 + 1.0 * u) + across * math.sin(u * 5 + i * 1.7) * w * 0.14 * u
+            q.append((o.x, o.y + y + abs(k) * 2.5, o.z))
+        K.loft(q, [w * 0.55, w * 0.66, w * 0.42, 0.25], [w * 0.34, w * 0.4, w * 0.24, 0.25], mat, n=44, colors=list(COLD if abs(k) > 0.5 else COLD[:5]))
+    for i, (k, r) in enumerate(((-0.28, 0.62), (0.3, 0.7), (0.0, 0.8))):
+        q = []
+        for j, p in enumerate(pts):
+            a, b = pts[max(0, j - 1)], pts[min(len(pts) - 1, j + 1)]
+            d = (b - a).normalized()
+            across = Vector((-d.z, 0, d.x)) * side
+            u = j / (len(pts) - 1)
+            o = pts[0].lerp(p, r) + across * (k * w * (0.5 + u) + math.sin(u * 6 + i * 2) * w * 0.10)
+            q.append((o.x, o.y + y - w * 0.42 - i * 0.6, o.z))
+        K.loft(q, [w * 0.24, w * 0.28, w * 0.17, 0.2], [w * 0.15, w * 0.18, w * 0.1, 0.2], mat, n=36, colors=list(COLD_CORE))
+
+
+def star5(r, mat, at, rot=(0, 0, 0), deep=1.6, inner=0.5):
+    pts = [((r if i % 2 == 0 else r * inner) * math.sin(math.pi * i / 5), (r if i % 2 == 0 else r * inner) * math.cos(math.pi * i / 5)) for i in range(10)]
+    extrude(soft(pts, 2), deep, mat, at=at, rot=rot, bevel=0.5)
+
+
+def meteor(r, at, seed=1):
+    """A small rock that fell from very far: dark stone, ice in its cracks."""
+    stone = K.noisy(K.mat('#4A5A8A', rough=0.5), [(0.40, '#1C2450'), (0.52, '#3C4C8C'), (0.585, '#5C70B8'), (0.60, '#7CF0FF'), (0.64, '#D8FFFF'), (0.665, '#5C70B8'), (0.8, '#8CA0DC')], scale=0.32 * 9 / r, detail=4, distort=0.7, bump=0.5, emit=0.22)
+    hewn(r, r * 0.92, r * 0.96, stone, at=at, n=130, seed=seed, rough=0.10, bevel=0.3)
+    pale = worked('#4A5C9C', '#8CA0DC', '#D0DCFF', rough=0.5, coat=0.2, wear=0.4, dirt=0.4)
+    ice = rig.gem('ice', '#8CF0FF', glow=0.9)
+    for x, z, k in ((-0.34, 0.22, 0.34), (0.42, -0.34, 0.20), (0.46, 0.36, 0.12)):
+        d = 0.9 * math.sqrt(max(0, 1 - x * x - z * z)) * 0.95
+        turn = (90 - math.degrees(z), 0, math.degrees(x))
+        torus(r * k, r * k * 0.26, pale, at=(at[0] + x * r, at[1] - d * r, at[2] + z * r), rot=turn)
+        ball(1, ice, at=(at[0] + x * r, at[1] - d * r + r * 0.03, at[2] + z * r), scale=(r * k * 0.8, r * k * 0.8, r * k * 0.3), rot=turn, detail=4)
+
+
+def cometpup():
+    f = start(17)
+    fc = Face()
+    cold = K.vcol(rough=0.3, coat=0.4, emit=0.62, rim='#E8FCFF')
+    pale = brass(0.09, 0.2)
+    under = worked('#0E1E66', '#2450C8', '#4C8CF0', rough=0.6, coat=0, wear=0, dirt=0.2)
+    hair = worked('#1C3CA8', '#3C82F0', '#9CD8FF', rough=0.5, coat=0.2, wear=0, dirt=0.12)
+    creamu = rig.material('snowu', '#E4F4FF', rough=0.6, emit='#8CC4FF', emit_strength=0.16)
+    cream = rig.material('snowfur', '#FFFFFF', rough=0.55, emit='#A8D8FF', emit_strength=0.20)
+    band = enamel('#4A22C8', '#1C0A6A', '#A88CFF', 0.35)
+    iris = K.fresnel('#2A5CFF', '#A8F4FF', emit=0.6, rough=0.06, metal_=0.1, blend=0.5, mid='#38B8FF')
+    gold = rig.material('starlight', '#FFE88A', rough=0.25, coat=0.6, emit='#FFD84A', emit_strength=0.55)
+    ice = rig.gem('ice2', '#7CE8FF', glow=0.6)
+
+    for name, path, w, seed in (('tailC', [(4, 28, 30), (-20, 34, 48), (-32, 35, 80), (-26, 32, 116)], 8.6, 5),
+                                ('tailB', [(2, 25, 26), (-32, 30, 32), (-58, 32, 62), (-62, 30, 104)], 10.0, 6),
+                                ('tailA', [(0, 22, 20), (-32, 25, 16), (-64, 26, 32), (-82, 24, 66)], 9.0, 7)):
+        with f.part(name, (-8, 18, 26)):
+            tongues(path, w, cold, seed=seed)
+    for s, n in ((-1, 'legC'), (1, 'legD')):
+        with f.part(n, (s * 17, 14, 24)):
+            fur(ball(14.6, under, at=(s * 18, 12, 20), scale=(0.96, 1.0, 1.06)), 620, 2.6, hair, seed=s + 3)
+            fur(ball(8.8, creamu, at=(s * 21, 2, 6.4), scale=(1.12, 1.5, 0.8)), 400, 1.9, cream, seed=s + 9)
+            for k in (-1, 0, 1):
+                ball(1, ice, at=(s * 21 + k * 5.4, -11.4, 4.6), scale=(1.6, 2.2, 1.6), detail=3)
+            star5(3.4, gold, (s * 27, -1.6, 25), rot=(0, 0, s * 38))
+    with f.part('body', (0, 0, 22)):
+        fur(ball(24.6, under, at=(0, 4, 33), scale=(1.06, 1.0, 0.95)), 1700, 2.7, hair, seed=2)
+        fur(ball(17, creamu, at=(0, -8.4, 33), scale=(0.94, 0.94, 1.08)), 980, 2.6, cream, seed=5)
+        for x, z, r in ((-20, 38, 2.4), (20.6, 35, 2.8), (-21, 27, 1.8), (18.8, 44, 1.7)):
+            star5(r, gold, (x, -14.4 + abs(x) * 0.12, z), rot=(0, 0, x * 1.9))
+        torus(17.6, 3.0, band, at=(0, -4, 53), rot=(14, 0, 0))
+        for z, r in ((55.6, 17.2), (50.4, 18.2)):
+            torus(r, 0.8, pale, at=(0, -4.2, z), rot=(14, 0, 0))
+        for a in range(-80, 81, 20):
+            if a:
+                g = math.radians(a)
+                x, y = 20.6 * math.sin(g), -4 - 20.6 * math.cos(g)
+                star5(1.9, gold, (x, y, 53 + (y + 4) * 0.25), rot=(0, 0, a), deep=1.0)
+    with f.part('heart', (0, -27, 47)):
+        # the little meteor on his collar, still burning
+        torus(2.4, 0.8, pale, at=(0, -26.4, 49.6), rot=(90, 0, 0))
+        for x, l, w in ((-8.6, 11, 3.4), (8.6, 10, 3.4), (-5, 17, 3.4), (5.4, 16, 3.4)):
+            K.loft([(x * 0.9, -25, 41), (x * 1.5, -25, 41 + l * 0.6), (x * 1.3 + 2, -25, 41 + l)], [w, w * 0.8, 0.2], [1.6, 1.4, 0.2], cold, n=20, colors=['#E8FCFF', '#6CDCFF', '#2C7CFF'])
+        meteor(8.4, (0, -28.4, 40), seed=4)
+    for s, n in ((-1, 'legA'), (1, 'legB')):
+        with f.part(n, (s * 15, -10, 28)):
+            fur(ball(8.8, under, at=(s * 19, -7, 28), scale=(1, 1, 1.15)), 460, 2.2, hair, seed=s + 21)
+            fur(K.loft([(s * 19, -8, 28), (s * 19.8, -12, 18), (s * 19.8, -14, 9)], [8.4, 7.6, 7], [8.4, 7.6, 7], under), 620, 2.1, hair, seed=s + 41)
+            fur(ball(8.8, creamu, at=(s * 20, -18, 7.2), scale=(1.18, 1.3, 0.8)), 460, 1.9, cream, seed=s + 25)
+            for k in (-1, 0, 1):
+                ball(1, ice, at=(s * 20 + k * 5.4, -29.2 + abs(k), 5.0), scale=(1.6, 2.2, 1.6), detail=3)
+            star5(3.0, gold, (s * 21.4, -20.6, 21), rot=(0, 0, s * 12))
+    # ears: soft ones that end in cold fire and stream back
+    for s, n in ((-1, 'earA'), (1, 'earB')):
+        with f.part(n, (s * 17, -8, 82)):
+            tongues([(s * 14, 1, 82), (s * 25, 2, 98), (s * 39, 4, 108), (s * 58, 5, 110)], 7.4, cold, seed=60 + s, n=5, y=1, side=s)
+            fur(K.loft([(s * 11, -4, 82), (s * 20, -5, 95), (s * 30, -4, 103), (s * 39, -2, 106)], [8.4, 9.4, 6.4, 1.6], [4.6, 5, 3.6, 1.2], under, n=34), 900, 2.3, hair, seed=70 + s)
+            K.loft([(s * 13.6, -9, 84), (s * 21, -10.2, 94.6), (s * 30, -8.2, 101.6)], [4.6, 5.2, 0.6], [1.4, 1.6, 0.5], worked('#6C8CF0', '#B8D0FF', '#E8F2FF', rough=0.5, coat=0.2, wear=0, dirt=0.1), n=24)
+    hx, hy, hz = 0, -13, 71
+    with f.part('head', (0, -10, 52)):
+        fur(ball(23.8, under, at=(hx, hy, hz), scale=(1.12, 0.93, 0.88)), 2400, 2.3, hair, seed=11)
+        for s in (-1, 1):
+            for j, (x, z, a, l) in enumerate(((22, -4, 96, 11), (21, -9, 114, 11), (17, -14, 134, 9))):
+                r = math.radians(a)
+                K.loft([(s * x, hy - 5, hz + z), (s * (x + l * 0.5 * math.sin(r)), hy - 6, hz + z + l * 0.5 * math.cos(r) - 1), (s * (x + l * math.sin(r)), hy - 4, hz + z + l * math.cos(r) + 2)], [3.8, 2.8, 0.3], [2.4, 1.8, 0.3], cold, n=20, colors=['#FFFFFF', '#B8F0FF', '#4CB0FF'])
+        # a forelock of cold fire
+        for x, dx, h, w in ((-5, -9, 15, 4.0), (5, 10, 14, 4.0), (0, 3, 21, 5.0)):
+            K.loft([(x, hy - 7, hz + 17), (x + dx * 0.3, hy - 11, hz + 17 + h * 0.5), (x + dx, hy - 8, hz + 17 + h)], [w, w * 0.8, 0.25], [w * 0.7, w * 0.6, 0.25], cold, n=26, colors=['#FFFFFF', '#A8F0FF', '#3C9CFF', '#3A3CE0'])
+        fur(ball(10, creamu, at=(0, hy - 13, hz + 5), scale=(0.52, 0.9, 1.3)), 420, 1.8, cream, seed=31)
+        for s in (-1, 1):
+            fur(ball(7.6, creamu, at=(s * 11.6, hy - 9.6, hz + 13), scale=(1.15, 0.8, 0.6)), 330, 1.7, cream, seed=33 + s)
+            fur(ball(8.8, creamu, at=(s * 13, hy - 12.6, hz - 9), scale=(1.14, 0.86, 0.86)), 380, 1.8, cream, seed=36 + s)
+            fc.eye(s * 10.8, hy - 19.4, hz + 4.6, 8.8, 11.0, iris, 0.14)
+            tube([(s * 17.4, hy - 22, hz + 11.8), (s * 20.8, hy - 20.6, hz + 13.6), (s * 23.4, hy - 18, hz + 17.2)], 1.1, fc.ink, radii=[1.1, 0.9, 0.25])
+            # his freckles are stars
+            for x, z, r in ((16.0, -7.4, 1.9), (20.4, -5.2, 1.5), (19.0, -10.4, 1.4)):
+                star5(r, gold, (s * x, hy - 21.6 + (x - 16) * 0.9, hz + z), rot=(0, 0, s * 26 + x), deep=1.2)
+        star5(4.8, gold, (0, hy - 23.6, hz + 15.6), rot=(-16, 0, 0), deep=2.2)
+    with f.part('tongue', (-3.4, hy - 30, hz - 13)):
+        ball(1, fc.tongue, at=(-3.4, hy - 31.0, hz - 16.6), scale=(3.9, 1.8, 5.2), rot=(0, 8, 0))
+        tube([(-3.4, hy - 32.8, hz - 14.6), (-3.8, hy - 32.9, hz - 18.4)], 0.5, rig.material('fold', '#B02840', rough=0.5), radii=[1, 0.4])
+    with f.part('muzzle', (0, hy - 24, hz - 8)):
+        for s in (-1, 1):
+            fur(ball(7.4, creamu, at=(s * 5.8, hy - 22.4, hz - 9), scale=(1.12, 1.04, 0.94)), 420, 1.5, cream, seed=44 + s)
+        ball(1, rig.material('nose', '#1A1C5C', rough=0.15, coat=1), at=(0, hy - 30.4, hz - 3.6), scale=(5.4, 3.6, 3.9))
+        ball(1.2, fc.spark, at=(-1.8, hy - 33.8, hz - 1.8), scale=(1.5, 0.6, 0.8), detail=3)
+        tube([(0, hy - 32, hz - 7), (0, hy - 32.4, hz - 11)], 0.8, fc.ink)
+        for s in (-1, 1):
+            tube([(0, hy - 32.6, hz - 11.4), (s * 4.6, hy - 32.6, hz - 13.6), (s * 9.6, hy - 30, hz - 11.4), (s * 12.6, hy - 26, hz - 7.6)], 1.15, fc.ink, radii=[1, 1.1, 1, 0.4])
+    with f.part('lids', (0, -36, 84)):
+        for s in (-1, 1):
+            fc.lid(s * 10.8, hy - 19.4, hz + 4.6, 8.8, 11.0, cream, None, 1.8)
+    with f.part('grin', (0, -46, 58)):
+        extrude(soft([(-9.0, 3.6), (0, 5.0), (9.0, 3.6), (7.6, -4), (3.6, -8.4), (-3.6, -8.4), (-7.6, -4)], 2), 4, fc.ink, at=(0, hy - 31.2, hz - 15), bevel=1)
+        ball(1, fc.tongue, at=(0, hy - 33.6, hz - 20), scale=(5.0, 1.8, 3.4))
+        for x in (-5.2, 5.2):
+            crystal(3.8, 1.5, fc.white, at=(x, hy - 33.6, hz - 11.4), rot=(180, 0, 0), sides=8, tip=0.8)
+    with f.part('outfit', (0, -8, 50)):
+        silk = enamel('#3C2CC0', '#140A5A', '#8CB0FF', 0.3)
+        K.loft([(-24, -8, 52), (-15, -24, 47), (0, -29, 45), (15, -24, 47), (24, -8, 52)], [3.4, 5, 4.4, 5, 3.4], [2, 2.6, 2.4, 2.6, 2], silk, n=40, normal=(0, 0, 1), cross=lambda u, a: (1 + 0.1 * math.sin(a * 3 + u * 30),) * 2)
+        for s in (-1, 1):
+            star5(3.6, gold, (s * 15, -28.4, 47), rot=(0, 0, s * 30))
+    f.point('tip', (0, hy - 34, hz - 14))
+    return f
+
+
+def hatch_comet(which):
+    meteor(33, (0, 0, 0), seed=9)
+    ice = rig.gem('ice3', '#8CF0FF', glow=0.8)
+    for i, (q, l) in enumerate(((0.5, 15), (1.3, 20), (2.2, 16), (3.4, 12), (5.6, 13))):
+        crystal(l, 4.0, ice, at=(27 * math.cos(q), 2, 27 * math.sin(q)), rot=(0, 90 - math.degrees(q), 0), sides=6, tip=0.5)
+
+
+def comet_effects():
+    B.painted('cometpup_halo', rays(260, ((190, 246, 255), (60, 90, 255)), 7, inner=0.45, seed=4, top=170), Q.about(-2, -62, 184, 184), (0, -54), 62)
+    for k, spots in (('starsA', ((0.3, 0.8, 0.16), (0.7, 0.62, 0.11), (0.42, 0.36, 0.09), (0.66, 0.16, 0.07))), ('starsB', ((0.68, 0.82, 0.13), (0.28, 0.55, 0.12), (0.6, 0.33, 0.1), (0.36, 0.12, 0.06)))):
+        B.painted(f'cometpup_{k}', Q.twinkle(140, spots, (255, 255, 255), (90, 200, 255)), Q.about(0, -30, 44, 60), (0, -30), 66)
+    cold = K.vcol(rough=0.3, coat=0.3, emit=0.8, rim='#FFFFFF')
+    gold = lambda: rig.material('starlight', '#FFE88A', rough=0.25, coat=0.6, emit='#FFD84A', emit_strength=0.6)  # noqa: E731
+
+    def small():
+        # a shooting star: its head at 0, its tail to the left
+        cold = K.vcol(rough=0.3, coat=0.3, emit=0.8, rim='#FFFFFF')
+        for z, l, w in ((-3.4, 26, 2.6), (3.4, 28, 2.6), (0, 38, 4.0)):
+            K.loft([(0, 2, z), (-l * 0.45, 2, z * 1.5), (-l, 2, z * 1.2 + 1)], [w, w * 0.8, 0.2], [1.6, 1.4, 0.2], cold, n=30, colors=['#FFFFFF', '#A8F0FF', '#4CA8FF', '#4A3CE8'])
+        star5(8, gold(), (0, -3, 0), rot=(0, 14, 0), deep=3)
+    alone('cometpup_star', small, px=4.4, at=(0, -60), joint=(0, -60), line=1.3)
+
+
+# ---------------------------------------------------------------- the moon miner
+def moonrock(r, at, seed=1, glow_=True):
+    tones = ((0.34, '#1E9CB0'), (0.44, '#5CE8E0'), (0.52, '#C8FFF0'), (0.62, '#FFFFFF')) if glow_ else ((0.34, '#6A6E88'), (0.5, '#A8ACC4'), (0.66, '#E4E6F4'))
+    m = K.noisy(K.mat('#A8F4E8', rough=0.4), list(tones), scale=0.45 * 6 / r, detail=4, distort=0.6, emit=0.42 if glow_ else 0.0, bump=0.7)
+    hewn(r, r * 0.9, r * 0.92, m, at=at, rot=(seed * 31 % 50, seed * 17 % 60, seed * 47 % 90), n=20, seed=seed, bevel=0.4)
+
+
+def moonminer():
+    f = start(17)
+    fc = Face()
+    gold, pale = brass(0.13, 0.4), brass(0.09, 0.2)
+    suit = worked('#8E96B8', '#EEF1FB', '#FFFFFF', rough=0.5, coat=0.25, wear=0.05, dirt=0.35)
+    shell = worked('#A4ACCC', '#F8FAFF', '#FFFFFF', rough=0.2, coat=0.9, wear=0.05, dirt=0.15)
+    trim = enamel('#FF7A1E', '#B03A04', '#FFC48A', 0.35)
+    navy = enamel('#20408C', '#0A1844', '#6C9CF0', 0.35)
+    rubber = worked('#1E2440', '#3C4670', '#7484B4', rough=0.6, coat=0.1, wear=0.2, dirt=0.3)
+    foil = worked('#A8640A', '#FFC030', '#FFE890', '#FFFFFF', rough=0.2, coat=0.6, wear=0.3, dirt=0.4, relief='pebble', strength=0.5)
+    coat_ = worked('#5A3C44', '#96686C', '#C49C98', rough=0.7, coat=0, wear=0, dirt=0.2)
+    hair = worked('#7A5458', '#BC8C88', '#F0C8BC', rough=0.5, coat=0.2, wear=0, dirt=0.15)
+    cream = worked('#B08458', '#F6DCB4', '#FFF2DA', rough=0.6, coat=0.1, wear=0, dirt=0.15)
+    pink = worked('#C06A78', '#F6A8A8', '#FFD0C8', '#FFE8E4', rough=0.4, coat=0.4, wear=0.3, dirt=0.4)
+    iris = K.fresnel('#0A7CA8', '#A8FFF0', emit=0.55, rough=0.05, metal_=0.1, blend=0.6, mid='#1EC8D0')
+    lamp = L.ember_glow('#F4FFFF', '#5CF0E0', 1.2)
+
+    def ring(at, r, w, m, rot):
+        torus(r, w, m, at=at, rot=rot)
+
+    with f.part('pack', (0, 16, 46)):
+        # what he breathes: a white pack with two gold bottles and an aerial
+        box(58, 16, 40, shell, at=(0, 24, 44), bevel=6)
+        for s in (-1, 1):
+            smooth_lathe([(0, -20), (6, -19), (7.4, -15), (7.4, 14), (5, 19), (2.4, 21), (2.4, 24), (0, 24)], foil, at=(s * 33, 20, 42))
+            torus(7.6, 1.1, navy, at=(s * 33, 20, 48))
+            torus(7.6, 1.1, navy, at=(s * 33, 20, 34))
+        tube([(-27, 22, 62), (-33, 22, 88), (-35, 22, 104)], 1.0, pale, smooth=False)
+        ball(3.4, lamp, at=(-35.2, 22, 106.6))
+    with f.part('tails', (-20, 12, 14)):
+        K.loft([(-18, 12, 14), (-30, 14, 9), (-40, 12, 11), (-46, 10, 18)], [6, 5.2, 4.2, 2.6], [6, 5.2, 4.2, 2.6], suit, n=30)
+        for i in range(4):
+            torus(5.6 - i * 0.6, 1.0, trim if i % 2 == 0 else rubber, at=(-25 - i * 4.6, 13.4, 11.4 - (i > 1) * 0.4 + (i == 3) * 2), rot=(0, 86 + i * 9, 0))
+    for s, n in ((-1, 'legL'), (1, 'legR')):
+        with f.part(n, (s * 15, 0, 14)):
+            ball(12, suit, at=(s * 16, 0, 13), scale=(1.05, 1, 1))
+            ring((s * 16.4, -1, 10), 12.2, 1.6, trim, (0, 0, 0))
+            ball(1, shell, at=(s * 18, -8, 5.4), scale=(13, 16.4, 7))
+            box(25, 32, 4, rubber, at=(s * 18, -8, 1.6), bevel=1.6)
+            for x in (-8, 0, 8):
+                box(4.6, 3, 4.6, rubber, at=(s * 18 + x, -23, 2.6), bevel=1)
+            star5(3.4, gold, (s * 18.6, -22.6, 9), rot=(-34, 0, s * 6))
+    with f.part('body', (0, 0, 14)):
+        ball(32, suit, at=(0, 2, 34), scale=(1.12, 0.88, 0.94))
+        for z, r in ((20, 34.4), (24.5, 35.6)):
+            torus(1, 0.028, rubber, at=(0, 2, z), scale=(r, r * 0.79, 34))
+        torus(1, 0.05, trim, at=(0, 2, 16.4), scale=(33, 26.6, 36))
+        # the box on his breast, with a round screen and three keys
+        box(26, 7, 17, shell, at=(1, -26.4, 35), rot=(-8, 0, 0), bevel=2.6)
+        torus(5.2, 1.1, gold, at=(-5.4, -30.6, 36), rot=(82, 0, 0))
+        L.jewel(4.8, 4.8, lamp, at=(-5.4, -30.6, 36), sides=12)
+        for i, c in enumerate(('#FF4A5C', '#FFC82E', '#3CE08C')):
+            ball(2.0, rig.material('key%d' % i, c, rough=0.2, coat=1, emit=c, emit_strength=0.35), at=(3.4 + i * 4.2, -30.4, 38.6))
+        for i in range(3):
+            box(10.6 - i * 2.4, 1.4, 1.3, navy, at=(7.4 - i * 1.2, -30.6, 33.6 - i * 2.4), bevel=0.4)
+        # patches: a moon, and a star over a hill
+        for s, c in ((-1, navy), (1, trim)):
+            a = math.radians(s * 50)
+            x, y = 34.4 * math.sin(a), 2 - 27.6 * math.cos(a)
+            def patch():
+                smooth_lathe([(0, 0), (6.4, 0), (6.8, 0.6), (6.4, 1.2), (0, 1.4)], c)
+                torus(6.4, 0.8, gold, at=(0, 0, 0.8))
+            L.group(L.collect(patch), at=(x, y - 0.6, 33), rot=(90, 0, s * 50))
+            if s > 0:
+                star5(4.2, rig.material('w', '#FFFFFF', rough=0.4), (x + 0.6, y - 2.4, 33), rot=(0, 0, 50), deep=1.2)
+            else:
+                ball(1, rig.material('m', '#FFF0B0', rough=0.4, emit='#FFE27A', emit_strength=0.3), at=(x - 0.6, y - 1.6, 33.4), scale=(3.8, 1.4, 3.8), rot=(0, 0, -50))
+                ball(1, navy, at=(x + 1.0, y - 3.0, 34.8), scale=(3.0, 1.2, 3.0), rot=(0, 0, -50))
+        torus(26, 3.6, shell, at=(1, -3, 53), scale=(1.12, 0.96, 1))
+        torus(28.0, 1.2, gold, at=(1, -3, 51), scale=(1.12, 0.96, 1))
+        for a in range(-75, 76, 30):
+            g = math.radians(a)
+            ball(1.6, gold, at=(1 + 32.4 * math.sin(g), -3 - 28 * math.cos(g), 53.4))
+    with f.part('armL', (-26, -6, 46)):
+        ball(10, suit, at=(-33, -7, 43), scale=(1.12, 1, 1))
+        ball(8.4, suit, at=(-39, -11, 38.6))
+        ring((-36.4, -9, 41), 8.8, 1.3, trim, (0, 52, 20))
+        ring((-43, -13.6, 38.6), 7.8, 2.0, navy, (0, 64, 20))
+        ball(1, shell, at=(-49.4, -16, 42), scale=(7.4, 6.6, 8.2), rot=(0, -28, 0))
+        for i in range(3):
+            K.loft([(-49 + (i - 1) * 4.6, -19, 46), (-50.6 + (i - 1) * 5.6, -20.4, 52), (-51 + (i - 1) * 6, -21, 55)], [2.9, 2.7, 1.4], [2.9, 2.6, 1.4], trim, n=12)
+        K.loft([(-44.6, -20, 41), (-41, -21, 45.6)], [2.9, 1.7], [2.7, 1.6], trim, n=10)
+    with f.part('shell', (0, 0, 52)):
+        # the back of the helmet, white, with a red band and two ear cups
+        ball(1, shell, at=(1, 8, 67), scale=(38.4, 27, 37.4))
+        for s in (-1, 1):
+            cyl(9.4, 8, shell, at=(1 + s * 37, 0, 64), rot=(0, 90, 0), bevel=2)
+            torus(8.2, 1.4, trim, at=(1 + s * 40.6, 0, 64), rot=(0, 90, 0))
+            ball(4, lamp, at=(1 + s * 41, -1, 64), scale=(0.6, 1, 1))
+        ball(1, rig.material('inside', '#1C3C74', rough=0.5, emit='#1C4C9C', emit_strength=0.25), at=(1, -1.6, 66), scale=(35.4, 26, 34.4))
+    with f.part('head', (0, 0, 52), under=()):
+        k = 0.92
+        fur(ball(24.6, coat_, at=(1, -4, 63), scale=(1.12, 0.92, 0.9)), 1700, 2.0, hair, seed=11)
+        fur(ball(14, cream, at=(1, -13.4, 60.4), scale=(1.45, 0.86, 0.96)), 860, 1.5, cream, seed=12)
+        for s in (-1, 1):
+            fur(ball(8.0, cream, at=(1 + s * 8.4, -24.4, 50.6), scale=(1.1, 0.9, 0.84)), 360, 1.6, cream, seed=13 + s)
+            fc.eye(1 + s * 11.0, -24.6, 65.4, 9.0, 10.4, iris, look=0.12)
+            tube([(1 + s * 5.4, -27.4, 79.0), (1 + s * 11, -27.4, 81.0), (1 + s * 16.6, -24.6, 79.2)], 1.3, fc.ink, radii=[0.7, 1.1, 0.4])
+            ball(1, fc.blush, at=(1 + s * 18.4, -25.0, 54.6), scale=(3.6, 1.6, 2.2))
+        ball(1, cream, at=(1, -28, 53.6), scale=(8.0, 8.6, 5.8))
+        ball(1, worked('#C8304A', '#FF6E7C', '#FFA6A4', '#FFFFFF', rough=0.16, coat=1, wear=0.1, dirt=0.2), at=(1, -37.4, 57), scale=(6.2, 5.0, 5.0))
+        ball(1.3, fc.spark, at=(-1.4, -41.6, 59.4), detail=3)
+        fc.smile(1, -34.0, 48.4, 5.4, 1.2)
+        for s in (-1, 1):
+            box(3.0, 1.6, 3.6, fc.white, at=(1 + s * 1.6, -33.8, 45.4), bevel=0.8)
+    with f.part('lids', (1, -27, 78)):
+        lidskin = worked('#C89C74', '#F6DCB4', '#FFF2DA', rough=0.6, coat=0.1, wear=0.1, dirt=0.2)
+        for s in (-1, 1):
+            fc.lid(1 + s * 11.0, -24.4, 65.4, 9.0, 10.4, lidskin)
+    with f.part('grin', (1, -33, 46)):
+        fc.grin(1, -35.0, 46.8, 6.2, 5.6)
+        for s in (-1, 1):
+            box(3.0, 1.4, 3.2, fc.white, at=(1 + s * 1.6, -37.0, 48.2), bevel=0.7)
+    with f.part('cap', (1, -4, 100)):
+        # over the glass: a gold rim, and a lamp on top
+        pts = [(1 + 37.6 * math.cos(math.radians(a)), -6, 67 + 36.6 * math.sin(math.radians(a))) for a in range(-32, 213, 7)]
+        tube(pts, 2.6, shell, smooth=False)
+        tube([(x, y - 2.4, z) for x, y, z in pts], 0.9, gold, smooth=False)
+        box(17, 12, 8, trim, at=(1, -7, 105), bevel=2.6)
+        cyl(6.8, 7, shell, at=(1, -14, 106), rot=(90, 0, 0), bevel=1.4)
+        torus(6.2, 1.2, gold, at=(1, -17.6, 106), rot=(90, 0, 0))
+        ball(1, lamp, at=(1, -17, 106), scale=(5.4, 2.6, 5.4))
+    with f.part('drill', (44, -24, 40), flat=True):
+        def bit():
+            smooth_lathe([(9.4, 0), (10.4, 2), (9.2, 5), (7.8, 12), (5.0, 24), (1.2, 37), (0, 39)], steel())
+            pts = K.helix(3.5, 34, 9.6, 2.2, n=70)
+            k = len(pts)
+            tube([(x * (1 - 0.82 * i / k), y * (1 - 0.82 * i / k), z) for i, (x, y, z) in enumerate(pts)], 1.7, gold, radii=[1.3 - 0.7 * i / k for i in range(k)])
+            smooth_lathe([(4, -22), (9.6, -20), (11, -14), (10.6, -6), (11.4, -2), (9.4, 1)], shell)
+            for z, m in ((-17, trim), (-4, navy)):
+                torus(10.8, 1.3, m, at=(0, 0, z))
+            tube([(0, 0, -20), (0, 0, -31)], 2.4, rubber, smooth=False)
+            torus(4.4, 1.6, trim, at=(0, 0, -35), rot=(90, 0, 0))
+            L.jewel(4.0, 4.0, lamp, at=(0, -10.8, -10.6), sides=10)
+        L.group(L.collect(bit), at=(47, -26, 36), rot=(0, 62, 0))
+    with f.part('armR', (27, -8, 46)):
+        ball(10, suit, at=(32, -10, 41), scale=(1.12, 1, 1))
+        ball(8.4, suit, at=(35.6, -17, 35.4))
+        ring((34, -13.6, 38), 8.8, 1.3, trim, (20, 60, -30))
+        ring((37, -21, 34.6), 7.8, 2.0, navy, (0, 70, -30))
+        ball(1, shell, at=(41, -27, 34), scale=(9, 7.4, 9))
+        for i in range(3):
+            z = 40 - i * 5.8
+            ball(1, trim, at=(44.4, -35, z), scale=(6.4, 3.8, 3.3), rot=(0, 24, 20), detail=4)
+    with f.part('cartgems', (-58, -26, 24), flat=True):
+        rnd = random.Random(12)
+        for lay, (n, z, w) in enumerate(((5, 25, 18), (4, 32, 12.6), (2, 39.4, 6))):
+            for i in range(n):
+                moonrock(rnd.uniform(6.4, 8.2), (-60 + w * (2 * (i + 0.5) / n - 1) * 1.12 + rnd.uniform(-1, 1), -26 - rnd.uniform(0, 4) + lay * 1.4, z), seed=lay * 10 + i + 2, glow_=(i + lay) % 3 != 1)
+        crystal(15, 3.4, rig.gem('luna', '#7CFFF0', glow=0.9), at=(-70, -24, 28), rot=(0, -26, 0), sides=6, tip=0.5)
+        crystal(18, 3.8, rig.gem('luna2', '#B8A0FF', glow=0.9), at=(-51, -22, 30), rot=(0, 20, 0), sides=6, tip=0.5)
+    with f.part('cart', (-60, -24, 8), flat=True):
+        # a little moon car: gold foil, white rails, a lamp in front
+        extrude([(-79, 9), (-41, 9), (-37, 25), (-83, 25)], 19, foil, at=(0, -26, 0), bevel=1.6)
+        box(48, 22, 3.4, shell, at=(-60, -26, 25.6), bevel=1.4)
+        box(40, 21, 3.0, navy, at=(-60, -26, 9.4), bevel=1.2)
+        for s in (-1, 1):
+            tube([(-60 + s * 19, -36.6, 10), (-60 + s * 22, -37.4, 25)], 1.4, shell, smooth=False)
+        cyl(5.2, 3, shell, at=(-60, -37, 17), rot=(90, 0, 0), bevel=0.8)
+        ball(1, rig.material('m2', '#FFF0B0', rough=0.4, emit='#FFE27A', emit_strength=0.4), at=(-60, -38.4, 17), scale=(3.9, 1.0, 3.9))
+        ball(1, shell, at=(-58.4, -39.4, 18.2), scale=(3.1, 0.9, 3.1))
+    for s, n in ((-1, 'wheelA'), (1, 'wheelB')):
+        with f.part(n, (-60 + s * 12.5, -40, 7), flat=True):
+            L.group(L.collect(lambda: (torus(6.2, 2.0, rubber, rot=(90, 0, 0)), [box(2.4, 5, 2, rubber, at=(8.0 * math.cos(q), 0, 8.0 * math.sin(q)), rot=(0, 90 - math.degrees(q), 0), bevel=0.4) for q in np.arange(10) * math.tau / 10],
+                                       [tube([(0, -0.6, 0), (5.4 * math.cos(q), -0.6, 5.4 * math.sin(q))], 1.0, pale, smooth=False) for q in np.arange(5) * math.tau / 5], ball(2.4, trim, at=(0, -1.6, 0)))), at=(-60 + s * 12.5, -39, 7))
+    with f.part('outfit', (0, 0, 46)):
+        silk = enamel('#C81E50', '#5A0424', '#FF8AA0', 0.3)
+        K.loft([(-31, -14, 47), (-20, -29, 45), (1, -36, 43), (22, -29, 45), (33, -14, 47)], [3, 4.4, 4.2, 4.4, 3], [2, 2.6, 2.4, 2.6, 2], silk, n=40, normal=(0, 0, 1), cross=lambda u, a: (1 + 0.1 * math.sin(a * 3 + u * 30),) * 2)
+        star5(5, gold, (1, -40, 43), rot=(-8, 0, 0))
+    a = math.radians(62)
+    f.point('tip', (47 + 40 * math.sin(a), -26, 36 + 40 * math.cos(a)), flat=True)
+    f.point('globe', (1, -6, 67))
+    return f
+
+
+def hatch_moon(which):
+    shell = worked('#A4ACCC', '#F8FAFF', '#FFFFFF', rough=0.2, coat=0.8, wear=0.05, dirt=0.2)
+    trim = enamel('#FF7A1E', '#B03A04', '#FFC48A', 0.35)
+    gold = brass(0.12, 0.35)
+    foil = worked('#A8640A', '#FFC030', '#FFE890', '#FFFFFF', rough=0.2, coat=0.6, wear=0.3, dirt=0.4, relief='pebble', strength=0.5)
+    lamp = L.ember_glow('#F4FFFF', '#5CF0E0', 1.2)
+    if which == 'lander':
+        # his ship: a round white bell on gold legs, with one window
+        smooth_lathe([(24, -18), (31, -14), (33, -2), (30, 14), (22, 28), (10, 37), (0, 40)], shell)
+        torus(32.6, 1.8, trim, at=(0, 0, -5))
+        torus(22.6, 1.4, trim, at=(0, 0, 27.4))
+        smooth_lathe([(0, -30), (13, -30), (10, -22), (22, -20), (29, -16), (24, -13)], foil)
+        torus(11, 2.6, gold, at=(0, -29.6, 8), rot=(80, 0, 0))
+        ball(1, lamp, at=(0, -28.6, 8), scale=(9.8, 3, 9.8))
+        for s in (-1, 1):
+            tube([(s * 24, -4, -14), (s * 41, -8, -30), (s * 44, -8, -36)], 2.2, gold, smooth=False)
+            tube([(s * 14, -4, -22), (s * 42, -8, -31)], 1.5, gold, smooth=False)
+            smooth_lathe([(0, 0), (8, 0), (8.6, 1.6), (4, 3.6), (0, 4)], foil, at=(s * 44, -8, -39))
+        tube([(0, 0, 38), (0, 0, 50)], 1.2, gold, smooth=False)
+        ball(3, lamp, at=(0, 0, 51))
+        return
+    # a whole blue world, far away: seas, green lands of nobody's map, and white clouds
+    sea = K.noisy(K.mat('#1E6CE0', rough=0.3), [(0.44, '#1448C0'), (0.505, '#2C90F0'), (0.515, '#3CC078'), (0.60, '#1E8C50'), (0.7, '#E8D890')], scale=0.9, detail=6, distort=0.5, emit=0.16)
+    ball(30, sea, at=(0, 0, 0))
+    cloud = rig.material('cloud', '#FFFFFF', rough=0.7, emit='#FFFFFF', emit_strength=0.2)
+    rnd = random.Random(8)
+    for i, (z0, a0, n, w) in enumerate(((20, -0.9, 9, 2.6), (13, 0.1, 7, 2.0), (4, -1.2, 8, 2.4), (-3, 0.0, 9, 3.0), (-13, -0.8, 7, 2.2), (-20, -0.1, 8, 2.6))):
+        pts = []
+        for j in range(n):
+            a, z = a0 + j * 0.13, z0 + 1.8 * math.sin(j * 0.9 + i)
+            r = math.sqrt(30.3 ** 2 - z * z)
+            pts.append((r * math.sin(a), -r * math.cos(a), z))
+        K.loft(pts, [0.5] + [w * (0.7 + 0.45 * abs(math.sin(j * 1.9 + i))) for j in range(1, n - 1)] + [0.4], [0.5] * n, cloud, n=50, normal=(0, -1, 0))
+
+
+def moon_effects():
+    pts = __import__('json').load(open(B.BOXES))['moonminer.points']
+    gx, gy = pts.get('points', pts)['globe']
+    n = 330
+    y, x = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1
+    x, y = x * 1.04, y * 1.04
+    rr, aa = np.hypot(x, y), np.arctan2(y, x)
+    inside = np.clip((1 - rr) / 0.012, 0, 1)
+    def arc(r0, w, a0, wa):
+        d = np.angle(np.exp(1j * (aa - a0)))
+        return np.exp(-((rr - r0) / w) ** 2) * np.clip(1 - (np.abs(d) / wa) ** 3, 0, 1)
+    glare = arc(0.83, 0.05, -2.35, 0.55) * 0.95 + arc(0.83, 0.04, -1.5, 0.12) * 0.8 + arc(0.88, 0.03, 0.7, 0.5) * 0.55
+    rim = np.clip(rr, 0, 1) ** 9 * 0.6 + np.clip(rr, 0, 1) ** 3 * 0.10
+    sheen = np.clip(1 - np.hypot((x + 0.3) / 0.6, (y + 0.55) / 0.34), 0, 1) * 0.22
+    k = np.clip(rim + glare + sheen, 0, 1) * inside * np.clip((0.74 - y) / 0.05, 0, 1)
+    w = np.clip(glare * 1.4 + sheen, 0, 1)[..., None]
+    B.painted('moonminer_shineglass', Image.fromarray(np.dstack([rgb('#8CE4FF') * (1 - w) + 255 * w, k * 255]).astype('uint8'), 'RGBA'), Q.about(gx, gy, 76, 74), (gx, gy), 72)
+    B.painted('moonminer_halo', rays(260, ((214, 255, 250), (90, 130, 255)), 11, inner=0.55, seed=2, top=130), Q.about(0, -60, 188, 188), (0, -60), 62)
+    B.painted('moonminer_starsglint', Q.twinkle(96, ((0.5, 0.5, 0.5),), (255, 255, 255), (110, 240, 230)), Q.about(0, -50, 30, 30), (0, -50), 66)
+    alone('moonminer_rock', lambda: moonrock(8.4, (0, 0, 0), seed=5), px=5, at=(-52, -40), joint=(-52, -40), line=1.3)
+    m = 260
+    y, x = np.mgrid[0:m, 0:m] / (m - 1) * 2 - 1
+    rr, aa = np.hypot(x, y), np.arctan2(y, x)
+    d = rr - 0.78 - 0.03 * np.sin(aa * 11)
+    k = np.where(d > 0, np.clip(1 - d / 0.16, 0, 1), np.clip(1 + d / 0.24, 0, 1)) ** 1.4
+    B.painted('moonminer_glowring', Image.fromarray(np.dstack([rgb('#5CD8E8') * (1 - k[..., None]) + 255 * k[..., None], k * 225]).astype('uint8'), 'RGBA'), Q.about(0, -6, 124, 34), (0, -6), 66)
+
+
+CAST = {'phoenixpup': phoenixpup, 'voidfox': voidfox, 'worldturtle': worldturtle, 'crystalmole': crystalmole, 'snowglobesprocket': snowglobesprocket, 'cometpup': cometpup, 'moonminer': moonminer}
+HATCH = {'phoenixpup': (hatch_phoenixpup, ('ash', 'ember', 'wing', 'fire'), 8), 'voidfox': (hatch_voidfox, ('eyes',)), 'worldturtle': (hatch_worldturtle, ('sea', 'eyes')), 'crystalmole': (lambda n: boulder({'boulder': 0, 'open': 1}[n]), ('boulder', 'open'), 12), 'snowglobesprocket': (hatch_snowglobe, ('ball', 'town'), 10), 'cometpup': (hatch_comet, ('rock',), 10), 'moonminer': (hatch_moon, ('lander', 'world'), 10)}
 
 
 def rays(n, rgb, count, inner=0.3, seed=1, top=200):
@@ -1651,6 +2078,10 @@ def effects():
         worldturtle_effects()
     if which == 'crystalmole':
         crystalmole_effects()
+    if which == 'cometpup':
+        comet_effects()
+    if which == 'moonminer':
+        moon_effects()
     if which == 'snowglobesprocket':
         snowglobe_effects()
     if which == 'phoenixpup':
@@ -1713,7 +2144,7 @@ def pack(who, budget):
 if __name__ == '__main__':
     first_save, B.save = B.save, master
     B.EXTRA |= {'tongue', 'sunF', 'sunS', 'moonF', 'fallA', 'fallB'} if sys.argv[1] == 'still' else set()
-    B.FACE.update(phoenixpup='head', voidfox='head', worldturtle='head', crystalmole='head', snowglobesprocket='head')
+    B.FACE.update(phoenixpup='head', voidfox='head', worldturtle='head', crystalmole='head', snowglobesprocket='head', cometpup='head', moonminer='head')
     was = B.start
 
     def start_fast(turn):

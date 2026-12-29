@@ -2,6 +2,14 @@
 
 /* ====================================================================== Goals: work orders on the walnut */
 .sheet-goals { --row: 84px; }
+/* felt: a weave of fine threads over its colour; brass: a frame that catches the light at two corners */
+.gw-row, .gw-first { --felt: #0f5a50; --felt-deep: #062f2c; }
+.gw-list.is-tasks { --felt: #6b1a35; --felt-deep: #360a1b; }
+.gw-list.is-tasks > .gw-row { --felt: inherit; --felt-deep: inherit; }
+.gw-face, .gw-first {
+  --weave: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 3px), repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.07) 0 1px, transparent 1px 3px);
+  --brass: linear-gradient(135deg, #fff3bd, #ffc94f 14%, #a8620c 38%, #7a430a 55%, #e9a937 78%, #fff0b4);
+}
 #hud .sheet-body.is-goals { padding: 8px 13px calc(10px + env(safe-area-inset-bottom, 0px)); }
 .gw-now[hidden], .gw-now [hidden] { display: none; }
 #hud .sheet-body.is-goals > * + * { margin-top: 0; }
@@ -24,11 +32,12 @@
   align-items: center;
   gap: 11px;
   height: 100%;
-  padding: 0 8px 0 12px;
+  padding: 0 6px 0 9px;
+  border: 3px solid transparent;
   border-radius: var(--r-card);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.75), transparent 9%), linear-gradient(180deg, #fff4dc, #f3d9ab);
-  box-shadow: inset 0 -3px 0 rgba(168, 98, 12, 0.32), 0 0 0 1.5px var(--line), 0 4px 7px 1px rgba(20, 8, 2, 0.5);
-  color: var(--parchment-ink);
+  background: var(--weave) padding-box, radial-gradient(90% 130% at 30% 0%, var(--felt), var(--felt-deep)) padding-box, var(--brass) border-box;
+  box-shadow: inset 0 0 0 1.5px rgba(20, 8, 2, 0.65), inset 0 5px 9px rgba(0, 0, 0, 0.4), 0 0 0 1.5px var(--line), 0 5px 8px 1px rgba(20, 8, 2, 0.55);
+  color: var(--cream);
 }
 .gw-row:has(> .is-down) > .gw-face { transform: scale(0.97); transition: transform 0.08s; }
 
@@ -65,12 +74,16 @@
 }
 
 .gw-body { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
-.gw-body h3 { margin: 0; font-family: var(--display); font-weight: 400; font-size: var(--t16); line-height: 1.12; text-wrap: balance; }
+.gw-body h3 { margin: 0; font-family: var(--display); font-weight: 400; font-size: var(--t16); line-height: 1.12; text-wrap: balance; text-shadow: 0 1.5px 0 rgba(10, 4, 0, 0.75); }
 .gw-list.is-tasks .gw-body { gap: 7px; }
 .gw-line { display: flex; align-items: center; gap: 9px; }
-/* a groove in walnut, filled with warm light */
-.gw-bar { display: block; flex: 1; min-width: 30px; height: 8px; overflow: hidden; border-radius: 4px; background: linear-gradient(180deg, #3a1b0b, #6d3a1a); box-shadow: 0 0 0 1px rgba(42, 19, 12, 0.7), 0 1.5px 0 1px rgba(255, 255, 255, 0.6); }
-.gw-bar i { display: block; width: 100%; height: 100%; border-radius: 4px; background: linear-gradient(180deg, #fff0b4, #ffc53f 45%, #f08a1c); box-shadow: 1px 0 0 #a83a08; transition: transform 0.25s ease-out; }
+/* a glass tube between two brass caps: light runs in, and its front edge glows */
+.gw-bar { position: relative; display: block; flex: 1; min-width: 30px; height: 14px; overflow: hidden; border-radius: 7px; background: linear-gradient(180deg, #050f10, #14302f 70%, #2a5450); box-shadow: 0 0 0 1.5px #1c0c05, 0 0 0 3px #c98a2c, 0 0 0 4px rgba(28, 12, 5, 0.7); }
+.gw-bar i { position: relative; display: block; width: 100%; height: 100%; border-radius: 7px; background: linear-gradient(90deg, transparent calc(100% - 16px), rgba(255, 255, 255, 0.95)), linear-gradient(180deg, #ffe07a, #ffb52e 45%, #f07a14); transition: transform 0.35s cubic-bezier(.2, .8, .3, 1); }
+/* the shine of the glass lies over the light */
+.gw-bar::after { content: ''; position: absolute; left: 4px; right: 4px; top: 2px; height: 4px; border-radius: 2px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.12)); }
+.is-tasks .gw-bar { height: 12px; }
+.is-tasks .gw-bar i { background: linear-gradient(90deg, transparent calc(100% - 16px), rgba(255, 255, 255, 0.95)), linear-gradient(180deg, #a5fff0, #2ed3bd 45%, #0e8f86); }
 .gw-line small { flex: none; font-size: var(--t13); font-weight: 800; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .gw-line small:empty { display: none; }
 
@@ -85,8 +98,8 @@
   height: calc(var(--row) - 16px);
   padding: 0 7px;
   border-radius: var(--r-chip);
-  background: radial-gradient(80% 60% at 50% 30%, #1fa297, #0c5a5c 80%);
-  box-shadow: inset 0 2px 4px rgba(3, 30, 32, 0.6), inset 0 0 0 1.5px rgba(3, 40, 42, 0.55), 0 1.5px 0 rgba(255, 255, 255, 0.6);
+  background: radial-gradient(70% 55% at 50% 34%, rgba(255, 214, 120, 0.42), transparent), linear-gradient(180deg, #1b0b06, #3b1c0e);
+  box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.7), 0 0 0 1.5px #c98a2c, 0 0 0 2.5px rgba(28, 12, 5, 0.7);
   color: var(--cream);
 }
 .gw-prize > span { display: grid; place-items: center; width: 34px; height: 34px; }
@@ -100,15 +113,17 @@
 #hud .gw-hit { position: absolute; inset: 0; z-index: 2; border-radius: var(--r-card); background: none; }
 #hud .gw-hit:focus-visible { outline: 3px solid var(--cream); outline-offset: 2px; }
 .gw-row.is-ready > .gw-face {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.8), transparent 12%), linear-gradient(180deg, #ffe08a, #ffbd35 60%, #f39a1e);
-  box-shadow: inset 0 -3px 0 #c06f0c, 0 0 0 1.5px var(--line), 0 0 0 3.5px #fff0b4, 0 0 14px 6px rgba(255, 190, 60, 0.55);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.8), transparent 12%) padding-box, linear-gradient(180deg, #ffe08a, #ffbd35 60%, #f39a1e) padding-box, linear-gradient(135deg, #fff, #fff0b4 40%, #e9a937 70%, #fff) border-box;
+  box-shadow: inset 0 -3px 0 #c06f0c, 0 0 0 1.5px var(--line), 0 0 14px 7px rgba(255, 190, 60, 0.55);
+  color: var(--parchment-ink);
 }
+.is-ready h3 { text-shadow: none; }
 /* one glint passes over it, now and then */
 .gw-hit::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.75) 50%, transparent 62%) no-repeat; opacity: 0; animation: gw-glint 2.8s ease-in-out infinite; }
 .gw-hit { overflow: hidden; overflow: clip; }
 @keyframes gw-glint { 0%, 62% { transform: translateX(-70%); opacity: 0; } 66% { opacity: 1; } 88% { opacity: 1; } 92%, 100% { transform: translateX(70%); opacity: 0; } }
 /* collected: a tick, and out of the way */
-.gw-row.is-done > .gw-face { background: linear-gradient(180deg, #cba676, #b98f5d); box-shadow: inset 0 0 0 1.5px rgba(60, 28, 10, 0.4), 0 0 0 1.5px var(--line); }
+.gw-row.is-done > .gw-face { background: var(--weave) padding-box, linear-gradient(180deg, #46212a, #2a1218) padding-box, linear-gradient(135deg, #a88350, #6a451c 50%, #a88350) border-box; box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.35), 0 0 0 1.5px var(--line); color: #f2d9b0; }
 .is-done .gw-line, .is-done .gw-prize { visibility: hidden; }
 .is-done .gw-body { gap: 0; }
 .is-done .gw-line { display: none; }
@@ -120,9 +135,9 @@
 /* in a new game one of the two comes first: it takes the whole row */
 .gw-door[hidden] + .gw-door:nth-child(2), .gw-door:first-child:has(+ .gw-door[hidden]), .gw-door:nth-child(3) { grid-column: 1 / -1; }
 .gw-titan, .gw-titan > .tt-face { display: block; width: 100%; height: 100%; }
-#hud .gw-door { display: grid; grid-template-columns: 50px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; height: 62px; padding: 0 8px; border-radius: var(--r-card); background: linear-gradient(180deg, #17908a, #0a5558); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.35), 0 0 0 1.5px var(--line), 0 3px 5px rgba(20, 8, 2, 0.45); color: var(--cream); text-align: left; }
+#hud .gw-door { display: grid; grid-template-columns: 50px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; height: 64px; padding: 0 6px; border: 3px solid transparent; border-radius: var(--r-card); background: radial-gradient(90% 130% at 30% 0%, #1b4f86, #0a2246) padding-box, linear-gradient(135deg, #fff3bd, #ffc94f 14%, #a8620c 38%, #7a430a 55%, #e9a937 78%, #fff0b4) border-box; box-shadow: inset 0 0 0 1.5px rgba(20, 8, 2, 0.6), 0 0 0 1.5px var(--line), 0 3px 5px rgba(20, 8, 2, 0.45); color: var(--cream); text-align: left; }
 #hud .gw-door:focus-visible { outline: 3px solid var(--cream); outline-offset: 2px; }
-#hud .gw-door.is-ready { background: linear-gradient(180deg, #ffe48c, #ffc53f 45%, #f0941f); color: var(--parchment-ink); }
+#hud .gw-door.is-ready { background: linear-gradient(180deg, #ffe48c, #ffc53f 45%, #f0941f) padding-box, linear-gradient(135deg, #fff, #fff0b4 40%, #e9a937 70%, #fff) border-box; color: var(--parchment-ink); }
 .gw-door-pic { position: relative; width: 50px; height: 50px; }
 .gw-door-pic > :is(.rs-still, .rs-parcel) { position: absolute; inset: 0; }
 .has-key .gw-door-pic::after { content: ''; position: absolute; left: 38%; top: 64%; width: 37%; height: 37%; border-radius: 50%; background: radial-gradient(closest-side, #fff 0 18%, rgba(255, 226, 120, 0.9) 34%, rgba(255, 180, 40, 0.35) 62%, transparent); }
@@ -132,7 +147,7 @@
 .gw-door small::first-letter { text-transform: uppercase; }
 
 /* the first ten goals: one, large, with a hand */
-.gw-first { position: relative; display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 14px; height: 120px; padding: 0 16px 0 10px; border-radius: var(--r-card); background: linear-gradient(180deg, rgba(255, 255, 255, 0.75), transparent 7%), linear-gradient(180deg, #fff4dc, #f3d9ab); box-shadow: inset 0 -3px 0 rgba(168, 98, 12, 0.32), 0 0 0 1.5px var(--line), 0 4px 7px 1px rgba(20, 8, 2, 0.5); color: var(--parchment-ink); }
+.gw-first { position: relative; display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 14px; height: 120px; padding: 0 14px 0 8px; border: 3px solid transparent; border-radius: var(--r-card); background: var(--weave) padding-box, radial-gradient(90% 130% at 30% 0%, var(--felt), var(--felt-deep)) padding-box, var(--brass) border-box; box-shadow: inset 0 0 0 1.5px rgba(20, 8, 2, 0.65), inset 0 5px 9px rgba(0, 0, 0, 0.4), 0 0 0 1.5px var(--line), 0 5px 8px 1px rgba(20, 8, 2, 0.55); color: var(--cream); }
 .gw-show { position: relative; display: grid; place-items: center; width: 104px; height: 100px; border-radius: var(--r-chip); background: radial-gradient(70% 65% at 50% 40%, #1fa297, #0c5a5c 85%); box-shadow: inset 0 2px 5px rgba(3, 30, 32, 0.6); }
 .gw-show > .ico { width: 78px; height: 78px; margin: -8px 14px 0 0; filter: drop-shadow(0 4px 3px rgba(3, 20, 20, 0.55)); }
 .gw-show > i { position: absolute; right: 7px; bottom: 3px; width: 38px; height: 48px; transform-origin: 40% 10%; animation: gw-tap 1.6s ease-in-out infinite; }
@@ -159,6 +174,12 @@
 .gm-prizes > span { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .gm-prizes .ico { width: calc(104px - var(--n) * 12px); height: calc(104px - var(--n) * 12px); filter: drop-shadow(0 5px 3px rgba(10, 4, 0, 0.6)); }
 .gm-prizes b { font-family: var(--display); font-weight: 400; font-size: calc(32px - var(--n) * 4px); line-height: 1.05; white-space: nowrap; text-shadow: var(--outline); }
+
+/* the counters a prize flies to: they hang from the top while it is paid, and count it in */
+.gm-counters { position: absolute; z-index: 41; left: 0; right: 0; top: calc(14px + env(safe-area-inset-top, 0px)); display: flex; justify-content: center; gap: 12px; pointer-events: none; }
+.gm-counters > span { display: flex; align-items: center; gap: 7px; height: 46px; padding: 0 18px 0 8px; border: 3px solid transparent; border-radius: 23px; background: linear-gradient(180deg, #1b0b06, #43210f) padding-box, linear-gradient(135deg, #fff3bd, #ffc94f 20%, #a8620c 50%, #ffe08a) border-box; box-shadow: 0 0 0 1.5px var(--line), 0 5px 10px rgba(10, 4, 0, 0.6); color: var(--cream); }
+.gm-counters .ico { width: 32px; height: 32px; }
+.gm-counters b { font-family: var(--display); font-weight: 400; font-size: var(--t20); line-height: 1; font-variant-numeric: tabular-nums; text-shadow: var(--outline-sm); }
 
 @container shell (max-width: 344px) {
   .gw-face { grid-template-columns: 46px minmax(0, 1fr) auto; gap: 8px; padding: 0 6px 0 8px; }
@@ -271,3 +292,6 @@
   .st-eq i, .reset-btn.is-armed { animation: none; }
   .st-switch em b { transition: none; }
 }
+
+.gm-fly, .gm-fly > .ico { display: block; width: 44px; height: 44px; }
+.gm-fly { margin: -11px; }

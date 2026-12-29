@@ -196,15 +196,26 @@ export function paintHousing(ctx: Ctx, w: number, h: number): void {
   capsule(ctx, fx, fy, fw, fh, FRAME_ROUND);
   ctx.fillStyle = brass(ctx, fy, fy + fh);
   ctx.fill();
-  capsule(ctx, fx + 1.9, fy + 1.9, fw - 3.8, fh - 3.8, FRAME_ROUND - 1.9);
-  ctx.fillStyle = '#06212E';
+  // polished: the lamps of the workshop stand in it as soft bright places
+  ctx.save();
+  capsule(ctx, fx, fy, fw, fh, FRAME_ROUND);
+  ctx.clip();
+  for (const [at, wide, a] of [[0.12, 0.1, 0.75], [0.33, 0.05, 0.5], [0.72, 0.13, 0.7], [0.9, 0.04, 0.5]] as const) {
+    const sx = fx + fw * at;
+    const sw = fw * wide;
+    ctx.fillStyle = blend(ctx.createLinearGradient(sx - sw, 0, sx + sw, 0), [[0, 'rgba(255,255,235,0)'], [0.5, `rgba(255,255,235,${a})`], [1, 'rgba(255,255,235,0)']]);
+    ctx.fillRect(sx - sw, fy, sw * 2, fh);
+  }
+  ctx.restore();
+  // one fine line of enamel let into it
+  capsule(ctx, fx + 3.1, fy + 3.1, fw - 6.2, fh - 6.2, FRAME_ROUND - 3.1);
+  ctx.fillStyle = '#4A2202';
   ctx.fill();
-  capsule(ctx, fx + 2.4, fy + 2.4, fw - 4.8, fh - 4.8, FRAME_ROUND - 2.4);
+  capsule(ctx, fx + 3.6, fy + 3.6, fw - 7.2, fh - 7.2, FRAME_ROUND - 3.6);
   ctx.fillStyle = enamel(ctx, fy + 2, fy + fh - 2);
   ctx.fill();
-  // the lamp's line along the wet enamel
-  ctx.fillStyle = 'rgba(255,255,255,0.6)';
-  capsule(ctx, fx + 10, fy + 2.9, fw - 20, 0.9);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  capsule(ctx, fx + 10, fy + 0.9, fw - 20, 0.9);
   ctx.fill();
 
   // the lip turns inwards: dark above, bright below, so the channel lies deep
@@ -417,6 +428,36 @@ export function paintWindow(ctx: Ctx, w: number, h: number, z: Zones, travel: nu
   ctx.fillStyle = lamp;
   ctx.fillRect(-1, -1, 2, 2);
   ctx.restore();
+  // cut like an emerald on both sides of the gold: a table in the middle, its slopes catch the light
+  const heart = Math.max(7, z.jackpotHalf * travel * 2) / 2 + 1.6;
+  for (const side of [-1, 1]) {
+    const a = mid + side * heart;
+    const b = side < 0 ? x : x + w;
+    const c = Math.min(Math.abs(b - a) * 0.3, 7);
+    if (c < 2) continue;
+    const ia = a + side * c;
+    const ib = b - side * c;
+    const top = y + 1;
+    const foot = y + tall - 1;
+    const it = top + 7.5;
+    const f = foot - 7.5;
+    for (const [fill, pts] of [
+      ['rgba(240,255,170,0.62)', [a, top, b, top, ib, it, ia, it]],
+      ['rgba(0,84,26,0.42)', [a, foot, b, foot, ib, f, ia, f]],
+      [side < 0 ? 'rgba(226,255,190,0.4)' : 'rgba(0,74,30,0.34)', [b, top, b, foot, ib, f, ib, it]],
+      [side < 0 ? 'rgba(0,74,30,0.26)' : 'rgba(226,255,190,0.34)', [a, top, a, foot, ia, f, ia, it]],
+      ['rgba(255,255,255,0.2)', [ia, it, ia + (ib - ia) * 0.62, it, ia + (ib - ia) * 0.2, f, ia, f]],
+    ] as ReadonlyArray<readonly [string, readonly number[]]>) {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i += 2) ctx.lineTo(pts[i]!, pts[i + 1]!);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(244,255,210,0.75)';
+    ctx.lineWidth = 0.8;
+    ctx.strokeRect(Math.min(ia, ib), it, Math.abs(ib - ia), f - it);
+  }
   // cut edges: light on the left, dark on the right
   ctx.fillStyle = 'rgba(255,255,255,0.5)';
   ctx.fillRect(x, y, 1.6, tall);
@@ -592,16 +633,16 @@ export const TRAIL_H = 32;
 export function paintTrail(ctx: Ctx): void {
   const mid = TRAIL_H / 2;
   ctx.fillStyle = blend(ctx.createLinearGradient(0, 0, TRAIL_W, 0), [
-    [0, 'rgba(255,255,255,0.95)'], [0.25, 'rgba(255,226,190,0.6)'], [0.6, 'rgba(255,140,110,0.28)'], [1, 'rgba(255,90,80,0)'],
+    [0, 'rgba(255,255,255,1)'], [0.12, 'rgba(255,240,190,0.95)'], [0.4, 'rgba(255,150,70,0.62)'], [0.72, 'rgba(255,60,90,0.3)'], [1, 'rgba(210,40,160,0)'],
   ]);
   // nested wedges give a soft edge without a blur
-  for (const [half, a] of [[15, 0.4], [10, 0.55], [5, 0.8]] as const) {
+  for (const [half, a] of [[15, 0.42], [10, 0.6], [4.5, 0.95]] as const) {
     ctx.globalAlpha = a;
     ctx.beginPath();
     ctx.moveTo(0, mid - half);
-    ctx.quadraticCurveTo(24, mid - half * 0.5, TRAIL_W, mid - 1);
+    ctx.quadraticCurveTo(26, mid - half * 0.86, TRAIL_W, mid - 1);
     ctx.lineTo(TRAIL_W, mid + 1);
-    ctx.quadraticCurveTo(24, mid + half * 0.5, 0, mid + half);
+    ctx.quadraticCurveTo(26, mid + half * 0.86, 0, mid + half);
     ctx.closePath();
     ctx.fill();
   }
@@ -658,4 +699,46 @@ export function capPip(rect: { x: number; y: number; w: number; h: number }, i: 
   const a = ((i / (CAP_PIPS - 1)) * 2 - 1) * 1.12;
   const tall = rect.h / 2 + bezelOf(rect.h);
   return { x: rect.x + rect.w + EDGE - 5 + Math.cos(a) * 15, y: rect.y + rect.h / 2 + Math.sin(a) * tall * 0.98, size: 12 };
+}
+
+/** The stars that count a streak: one row of pictures, first the empty socket, then lit in the colour of each step. */
+export const STUD = 22;
+export const STUD_COLORS = [
+  ['#FFF6B8', '#FFC52E', '#C46A00'], ['#FFE2A8', '#FF8A1E', '#B83200'], ['#FFC9B0', '#FF4A32', '#9C0A1E'],
+  ['#FFC4F2', '#F03CB4', '#8A0A74'], ['#E0CCFF', '#9A5CFF', '#43139C'], ['#E8FFFF', '#4CD8FF', '#0A5CA8'],
+] as const;
+
+export function paintStuds(ctx: Ctx): void {
+  const star = (cx: number, r: number, round: number): void => {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const q = i % 2 ? r * round : r;
+      ctx.lineTo(cx + Math.cos(a) * q, STUD / 2 + 0.5 + Math.sin(a) * q);
+    }
+    ctx.closePath();
+  };
+  ctx.lineJoin = 'round';
+  for (let i = 0; i <= STUD_COLORS.length; i++) {
+    const cx = STUD * (i + 0.5);
+    star(cx, 7.4, 0.52);
+    ctx.strokeStyle = '#2A1203';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = down(ctx, 2, STUD - 2, [[0, '#FFF0B0'], [0.5, '#E0A02A'], [1, '#7A4406']]);
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+    if (!i) {
+      ctx.fillStyle = down(ctx, 3, STUD - 3, [[0, '#1C0B02'], [1, '#5A3410']]);
+      ctx.fill();
+      continue;
+    }
+    const [light, main, deep] = STUD_COLORS[i - 1]!;
+    ctx.fillStyle = down(ctx, 3, STUD - 3, [[0, light], [0.45, main], [1, deep]]);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.beginPath();
+    ctx.ellipse(cx - 1.4, STUD / 2 - 2.4, 1.9, 1.2, -0.5, 0, TAU);
+    ctx.fill();
+  }
 }

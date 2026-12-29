@@ -1,5 +1,5 @@
 /* The still of every skin, taken from the living skin itself, sharp enough for the large cards on a phone.
-   node tools/v9/skin-stills.cjs, then node tools/v8/skin-bounds.cjs   -> src/assets/skins/stills_<id>.webp */
+   node tools/v9/skin-stills.cjs [id ...], then node tools/v8/skin-bounds.cjs   -> src/assets/skins/stills_<id>.webp */
 const fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 const SIZE = 460;
@@ -12,7 +12,8 @@ const SIZE = 460;
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 745 }, reducedMotion: 'reduce' });
     await page.goto(server.resolvedUrls.local[0]);
-    const ids = await page.evaluate(async () => Object.keys((await import('/src/vault/skins/index.ts')).SKIN_MODULES));
+    const all = await page.evaluate(async () => Object.keys((await import('/src/vault/skins/index.ts')).SKIN_MODULES));
+    const some = process.argv.slice(2), ids = some.length ? all.filter((id) => some.includes(id)) : all;
     let sum = 0;
     for (const id of ids) {
       const url = await page.evaluate(async ([id, SIZE]) => {

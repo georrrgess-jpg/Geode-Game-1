@@ -26,6 +26,9 @@ const ROW_HEIGHT = 306;
 /** Rows that are there in the first picture of the page; the rest follow between frames. */
 const AT_ONCE = 3;
 const TONGS_MS = 700;
+/** A full cabinet lights up niche by niche, then its ribbon unrolls. */
+const LIGHT_STEP = 150;
+const RIBBON_MS = 3000;
 
 /** A ratio as percent, without float noise. */
 const percent = (ratio: number): string => `+${Math.round(ratio * 1000) / 10}%`;
@@ -62,6 +65,99 @@ export const shelfSheet: SheetFactory = (ctx) => {
     const share = rarityOdds(s.luckLevel, s.equippedHammer)[c.rarity] / inTier(c.tier).filter((x) => x.rarity === c.rarity).length;
     return Math.max(1, Math.round(1 / Math.max(1e-4, share)));
   };
+
+  // ---------------------------------------------------------------- what is new since the last visit
+  /** New since the page was last open: their niches carry a tag while it stays open. */
+  const arrived = new Set<string>();
+  /** Those whose moment is still to come: they stand further down the list. */
+  const waiting = new Set<string>();
+  /** Places completed by one of them, and not yet celebrated. */
+  const completed = new Set<number>();
+  /** Places that had their ribbon in this visit. */
+  const feted = new Set<number>();
+  const timers: number[] = [];
+  const later = (ms: number, act: () => void): void => {
+    timers.push(window.setTimeout(act, ms));
+  };
+  ctx.onDrop(() => timers.forEach((t) => window.clearTimeout(t)));
+
+  /** The lamp of a niche flares up once. */
+  const glow = (seat: HTMLElement, colour: string): void => {
+    const flare = el('i', 'cb-flare');
+    flare.style.setProperty('--gem', colour);
+    seat.appendChild(flare);
+    const an = animate(flare, [{ opacity: 0 }, { opacity: 1, offset: 0.16 }, { opacity: 0.75, offset: 0.4 }, { opacity: 0 }], { duration: 1300, easing: 'ease-out' });
+    if (an) an.onfinish = an.oncancel = () => flare.remove();
+    else flare.remove();
+  };
+  const arrive = (seat: HTMLElement, c: CrystalDef): void => {
+    glow(seat, c.color);
+    ctx.sparkle(seat, ['#FFF4DC', '#FFD23F', c.color]);
+    sound.ui('starLand');
+    if (!seat.querySelector('.cb-new')) {
+      const tag = el('i', 'cb-new', 'New');
+      seat.appendChild(tag);
+      animate(tag, [{ transform: 'scale(0)' }, { transform: 'scale(1.2)', offset: 0.6 }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
+    }
+  };
+
+  /** A place's set is complete: its niches light up one after another and a ribbon unrolls across the cabinet. */
+  const celebrate = (row: HTMLElement, tier: number): void => {
+    completed.delete(tier);
+    if (reducedMotion()) return;
+    const seats = [...row.querySelectorAll<HTMLElement>('.cb-seat')];
+    seats.forEach((seat, i) => later(i * LIGHT_STEP, () => {
+      if (!seat.isConnected) return;
+      glow(seat, '#FFD23F');
+      animate(seat.querySelector('.cb-pic')!, [{ transform: 'none' }, { transform: 'translateY(-9px) scale(1.07)', offset: 0.4 }, { transform: 'none' }], { duration: 420, easing: 'ease-in-out' });
+      sound.ui('sealStep');
+    }));
+    later(seats.length * LIGHT_STEP + 80, () => {
+      if (!row.isConnected) return;
+      const ribbon = el('div', 'cb-ribbon', `<i class="cb-tail"></i><i class="cb-tail is-right"></i><div class="cb-band"><b>${getTier(tier).place} complete</b></div>`);
+      row.appendChild(ribbon);
+      sound.ui('placeSeal');
+      const o = { duration: RIBBON_MS, fill: 'both' as const };
+      const roll = 'cubic-bezier(.2,.8,.3,1)';
+      const shut = 'inset(-4px 50% -8px 50%)';
+      const wide = 'inset(-4px 0% -8px 0%)';
+      const an = animate(ribbon, [
+        { clipPath: shut, easing: roll }, { clipPath: wide, offset: 0.16 }, { clipPath: wide, offset: 0.88, easing: 'ease-in' }, { clipPath: shut },
+      ], o);
+      later(260, () => ctx.sparkle(ribbon, ['#FFD23F', '#FFF4DC', '#FF8A4C', '#2FE6C8']));
+      if (an) an.onfinish = an.oncancel = () => ribbon.remove();
+      else ribbon.remove();
+    });
+  };
+
+  /** Further down the list a new crystal has its moment when its shelf comes into sight, and so has a full cabinet. */
+  let eye: IntersectionObserver | null = null;
+  const watch = (row: HTMLElement): void => {
+    if (typeof IntersectionObserver === 'undefined') return;
+    eye ??= new IntersectionObserver((seen) => {
+      for (const e of seen) {
+        if (!e.isIntersecting) continue;
+        eye?.unobserve(e.target);
+        const node = e.target as HTMLElement;
+        const seats = [...node.querySelectorAll<HTMLElement>('.cb-seat[data-id]')].filter((b) => waiting.delete(b.dataset.id!));
+        seats.forEach((seat, i) => {
+          const pic = seat.querySelector('.cb-pic');
+          const from = 120 + i * 220;
+          if (pic) {
+            animate(pic, [
+              { transform: 'translateY(-70px) scale(1.25)', opacity: 0, easing: 'cubic-bezier(.4,0,.8,1)' },
+              { transform: 'none', opacity: 1, offset: 0.7 }, { transform: 'translateY(-4px)', offset: 0.85 }, { transform: 'none' },
+            ], { duration: 520, delay: from, fill: 'backwards' });
+          }
+          later(from + 360, () => seat.isConnected && arrive(seat, getCrystal(seat.dataset.id!)));
+        });
+        const tier = Number(node.dataset.tier);
+        if (completed.has(tier)) later(seats.length ? seats.length * 220 + 900 : 200, () => node.isConnected && celebrate(node, tier));
+      }
+    }, { root: ctx.page.body, threshold: 0.75 });
+    eye.observe(row);
+  };
+  ctx.onDrop(() => eye?.disconnect());
 
   // ---------------------------------------------------------------- the card
   let card: HTMLElement | null = null;
@@ -121,6 +217,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
       const stage = el('div', 'cb-stage', '<i class="cb-beam"></i>');
       const piece = turningCrystal(c, have);
       stage.appendChild(piece.node);
+      if (arrived.has(c.id)) stage.appendChild(el('i', 'cb-stamp', 'New for<br>your shelf'));
       for (const [d, name] of [[-1, 'Crystal before'], [1, 'Next crystal']] as const) {
         const b = press(`cb-step ${d < 0 ? 'is-prev' : 'is-next'}`, toIcon(), d < 0 ? 'crystal-prev' : 'crystal-next', () => {
           sound.ui('pageTurn');
@@ -231,6 +328,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
     const w = wanted()?.crystal.id;
     node.className = `cb-row${full ? ' is-full' : ''}${away ? ' is-away' : ''}`;
     node.dataset.testid = `shelf-row-${tier}`;
+    node.dataset.tier = String(tier);
     const head = el('header', 'cb-head', `<h3>${place.place}</h3>`);
     head.appendChild(full && claimed(tier) ? el('p', 'cb-plate', `${percent(SHELF_BONUS)}<small>coins</small>`) : el('p', 'cb-next', away ? 'Next' : ''));
     const bay = el('div', 'cb-bay');
@@ -253,6 +351,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
         b.appendChild(glint);
       }
       if (c.id === w) b.appendChild(el('i', 'cb-tag', keyIcon()));
+      if (arrived.has(c.id) && !waiting.has(c.id)) b.appendChild(el('i', 'cb-new', 'New'));
       b.setAttribute('aria-label', n
         ? `${c.name}, ${RARITY_LABEL[c.rarity]}, found ${times(n)}, ${FRAMES[won - 1]} frame`
         : `${RARITY_LABEL[c.rarity]} crystal, not found yet`);
@@ -270,6 +369,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
     // (an empty place shows nothing: no "0/6")
     } else head.appendChild(el('span', 'cb-hole', away ? lockIcon() : found ? `<b>${found}/${all.length}</b>` : ''));
     node.replaceChildren(bay, head);
+    if (completed.has(tier) || all.some((c) => waiting.has(c.id))) watch(node);
   };
 
   /** The places still to come: a closed door for each, its rarest crystal a dark shape behind the glass. */
@@ -297,6 +397,12 @@ export const shelfSheet: SheetFactory = (ctx) => {
         if (!engine.claimShelf(tier)) return;
         sound.ui('claim');
         ctx.refresh();
+        // a shelf that had no ribbon yet (full since long ago) gets it now
+        const row = ctx.page.body.querySelector<HTMLElement>(`[data-testid="shelf-row-${tier}"]`);
+        if (row && !feted.has(tier)) {
+          feted.add(tier);
+          celebrate(row, tier);
+        }
         const lamp = ctx.page.body.querySelector(`[data-testid="shelf-row-${tier}"] .cb-head`);
         if (lamp && from) ctx.sparkle(lamp, ['#FFD23F', '#FFF4DC', '#FF8A4C', '#2FE6C8']);
       },
@@ -308,12 +414,21 @@ export const shelfSheet: SheetFactory = (ctx) => {
   /** New finds come to their shelf in the smith's tongs, once. */
   const setDown = (root: HTMLElement): void => {
     const fresh = freshFinds(CRYSTALS.filter((c) => count(c.id) > 0).map((c) => c.id));
-    if (!fresh.size || reducedMotion()) return;
+    if (!fresh.size) return;
+    for (const id of fresh) arrived.add(id);
+    if (reducedMotion()) return;
+    for (const id of fresh) waiting.add(id);
+    for (const tier of shown) {
+      if (!isFull(tier) || !inTier(tier).some((c) => fresh.has(c.id))) continue;
+      completed.add(tier);
+      feted.add(tier);
+    }
     const view = root.getBoundingClientRect();
     const seats = [...root.querySelectorAll<HTMLElement>('.cb-seat[data-id]')].filter((b) => {
       const r = b.getBoundingClientRect();
       return fresh.has(b.dataset.id!) && r.top >= view.top && r.bottom <= view.bottom;
     }).slice(0, 3);
+    for (const seat of seats) waiting.delete(seat.dataset.id!);
     seats.forEach((seat, i) => {
       const pic = seat.querySelector('.cb-pic');
       if (!pic) return;
@@ -341,7 +456,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
         { transform: 'translateY(0) scaleX(1.16)', opacity: 1, offset: 0.68, easing: 'ease-in' },
         { transform: 'translateY(-52px) scaleX(1.16)', opacity: 0 },
       ], o);
-      window.setTimeout(() => sound.ui('tick'), o.delay + TONGS_MS * 0.56);
+      later(o.delay + TONGS_MS * 0.6, () => seat.isConnected && arrive(seat, getCrystal(seat.dataset.id!)));
       const still = new AbortController();
       const done = (): void => {
         still.abort();
@@ -355,6 +470,11 @@ export const shelfSheet: SheetFactory = (ctx) => {
         ctx.onDrop(done);
       } else done();
     });
+    // the rest when their shelf comes into sight; a set they completed after the last has landed
+    const landed = seats.length ? 160 + seats.length * 260 + TONGS_MS : 0;
+    later(landed, () => root.querySelectorAll<HTMLElement>('.cb-row').forEach((row) => {
+      if (completed.has(Number(row.dataset.tier)) || [...row.querySelectorAll<HTMLElement>('.cb-seat')].some((b) => waiting.has(b.dataset.id!))) watch(row);
+    }));
   };
 
   return {

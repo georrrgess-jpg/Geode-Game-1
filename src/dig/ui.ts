@@ -4,14 +4,14 @@
  * the hammer lands.
  */
 import './dig.css';
-import { loadPack, preloadSprites, spriteUrl } from '../render/sprites';
+import { loadPack, preloadSprites, sprite, spriteUrl } from '../render/sprites';
 import { formatNum } from '../shared/theme';
 import { animate, button, el, pop, reducedMotion, setClass, setText, type UiContext } from '../ui/dom';
 import { crossIcon } from '../ui/icons';
 import { button as kitButton, slideIn } from '../ui/kit';
 import { BOSS_CELLS, BOSS_HEART, colOf, distance } from './data';
 import {
-  digImg, digUrl, haulHtml, hammerLook, hammerUrl, MOODS, moodOf, relicImg, VEIN_COLORS, VEIN_CRYSTALS, type Mood,
+  digImg, digUrl, haulHtml, hammerLook, hammerUrl, MOODS, moodOf, relicArt, relicImg, VEIN_COLORS, VEIN_CRYSTALS, type Mood,
 } from './uiArt';
 import { createBoard } from './uiBoard';
 import { renderCamp, type CampState } from './uiCamp';
@@ -84,7 +84,9 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
 
   // takes the goal's place on a boss floor, at the same height, so the blocks never move; its trick is on the plate below
   const bossBar = el('div', 'dg-bossbar',
-    '<span><b></b><em></em></span><i class="dg-bosshp"><i class="is-ghost"></i><i class="is-fill"></i><u></u><u></u></i>', 'dig-boss');
+    '<span><b></b><em></em></span><i class="dg-bosshp"><i class="is-ghost"></i><i class="is-fill"></i><i class="is-edge"></i><u></u><u></u></i>', 'dig-boss');
+  const bossHp = bossBar.querySelector<HTMLElement>('.dg-bosshp')!;
+  const bossEdge = bossBar.querySelector<HTMLElement>('.is-edge')!;
   const bossGhost = bossBar.querySelector<HTMLElement>('.is-ghost')!;
   const bossName = bossBar.querySelector('b')!;
   const bossState = bossBar.querySelector('em')!;
@@ -248,6 +250,10 @@ export function createDigScreen(layer: HTMLElement, ui: UiContext, blocked: () =
     walls[1 - front]!.classList.remove('is-on');
     screen.style.setProperty('--glow', mood.glow);
     screen.dataset.mood = mood.key;
+    // the pieces of a broken block are cut from these: have them decoded before the first blow
+    for (const n of ['b00', 'b01', 'b10', 'b11', 'b20', 'b21']) sprite(`dig/${mood.key}_${n}`);
+    sprite('dig/fx_crack1');
+    sprite('dig/fx_crack2');
   }
   function fit(): void {
     const w = screen.clientWidth;
@@ -518,6 +524,12 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
     for (const t of due) t.run();
   }
 
+  /** The counter a find belongs to; the whole pill while it does not count that yet. */
+  function counter(name: string): Element {
+    const cls = name.includes('gem') ? 'is-gems' : name.includes('ore') ? 'is-ore' : 'is-coins';
+    return haulPill.querySelector(`.${cls} > :first-child`) ?? haulPill;
+  }
+
   /** A find flies from a block to where it is kept. */
   function fly(
     from: Spot, name: string, to: Spot, gain: Partial<DigHaul>, count: number, delay: number, big = 0, hero = false,
@@ -532,7 +544,14 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
       fx.loot(from, to, name, size * (k ? 0.75 : 1), delay + k * 0.05, () => {
         inFlight = { coins: inFlight.coins - share.coins, gems: inFlight.gems - share.gems, ore: inFlight.ore - share.ore };
         flying--;
-        if (k === 0) pop(haulPill, 1.12, 240);
+        if (k === 0) {
+          pop(haulPill, 1.1, 240);
+          // its own number answers, once the pill has counted it
+          later(performance.now() + 30, () => {
+            const own = counter(name);
+            if (own !== haulPill && own.parentElement) animate(own.parentElement, [{ scale: '1' }, { scale: '1.4', offset: 0.3 }, { scale: '1' }], { duration: 340, easing: 'ease-out' });
+          });
+        }
         fx.star(to, 15, '#fff3c0');
         sound.pickup(share.gems || name.includes('gem') ? 'gem' : 'coin');
       }, hero);
@@ -585,7 +604,14 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
       const late = at > start && gain.coins + gain.gems + gain.ore > 0;
       if (late) reserve(gain, 1);
       later(at, () => {
-        if (e.type === 'break') board.release(e.cell);
+        if (e.type === 'break') {
+          // its pieces are cut from the picture it wore until now
+          const was = board.look(e.cell);
+          if (was.tile && !was.tile.endsWith('_pit')) {
+            fx.shatter(cellSpot(e.cell), `dig/${was.tile}`, `dig/${was.crack || 'fx_crack2'}`, cellSize + 3, e.blast ? 420 : 300, e.blast);
+          }
+          board.release(e.cell);
+        }
         if (late) reserve(gain, -1);
         react(e, mood);
       });
@@ -627,6 +653,7 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
         fx.crumble(at, mood.key, e.kind, s, e.blast ? 420 : 290);
         // earth leaves a cloud, stone a puff, hard rock a ring and sparks of its metal
         fx.dust(at, color, e.kind === 0 ? 5 : e.kind === 1 ? 3 : 1, s * (e.kind === 0 ? 0.95 : 0.7));
+        if (!e.blast) fx.roll({ x: at.x, y: at.y + s * 0.34 }, color, 6, s, s * 0.5);
         if (e.kind === 2) {
           fx.flash(at, s * 0.9, mood.glow, 0.5);
           fx.ring(at, s * 0.95, mood.glow);
@@ -636,7 +663,7 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
           sound.ui('mineBreak');
           if (e.kind === 2) thud(6);
         }
-        const haul = spotOf(haulPill);
+        const haul = spotOf(counter(e.find === 'gem' ? 'gem' : e.find === 'ore' ? 'ore' : 'coin'));
         const delay = e.blast ? 0.05 : 0.02;
         if (e.find === 'coins') {
           fly(at, 'icon/coin', haul, { coins: e.coins }, 4, delay);
@@ -762,7 +789,12 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
       }
       case 'boss-hit': {
         const at = cellSpot(e.cell);
-        board.bossHit(e.strong);
+        board.bossHit(e.strong, e.cell);
+        // the bar feels it too: a jolt, and a white edge where the health stops now
+        animate(bossHp, [{ translate: '0 0' }, { translate: '-4px 1px' }, { translate: '3px -1px' }, { translate: '0 0' }], { duration: 180 });
+        bossEdge.style.left = `${((e.hp / e.max) * 100).toFixed(1)}%`;
+        animate(bossEdge, [{ opacity: 1, transform: 'scaleX(1.6)' }, { opacity: 0, transform: 'scaleX(0.4)' }], { duration: 520, easing: 'ease-out' });
+        fx.sparks(at, e.strong ? '#ffd23f' : '#fff0c8', e.strong ? 18 : 9, e.strong ? 480 : 340);
         if (!bossNow) {
           const mid = cellSpot(BOSS_HEART);
           // over its head, clear of its face; the number itself leaps from where it was hit
@@ -1097,7 +1129,7 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
     play(inbox.splice(0), performance.now(), moodOf(engine.dig.view().save.run?.floor ?? 1));
   }
 
-  const RIDE = 720;
+  const RIDE = 860;
   /** Down the shaft, with the next floor's number filling it on the way. */
   function ride(floor: number): void {
     const boss = floor % 5 === 0;
@@ -1107,27 +1139,49 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
       animate(w, [{ transform: 'translateY(0)' }, { transform: `translateY(-${tile})` }],
         { duration: RIDE, easing: 'cubic-bezier(.5,.05,.3,1)' });
     }
+    // the ground gives way, the shaft rushes past, and the next floor stops the fall with a jolt
+    const LAND = 0.6;
     animate(board.node, [
-      { transform: 'translateY(0)', opacity: 1 },
-      { transform: 'translateY(-55%)', opacity: 0, offset: 0.4 },
-      { transform: 'translateY(60%)', opacity: 0, offset: 0.46 },
-      { transform: 'translateY(-3%)', opacity: 1, offset: 0.86 },
-      { transform: 'translateY(0)', opacity: 1 },
-    ], { duration: RIDE, easing: 'cubic-bezier(.4,0,.3,1)' });
-    domFx.querySelectorAll('.dg-ride').forEach((n) => n.remove());
+      { transform: 'translateY(0) scale(1)', opacity: 1, easing: 'ease-in' },
+      { transform: 'translateY(2.5%) scale(0.985)', opacity: 1, offset: 0.1, easing: 'cubic-bezier(.6,0,.9,.5)' },
+      { transform: 'translateY(-75%) scale(1.04)', opacity: 0, offset: 0.36 },
+      { transform: 'translateY(80%) scale(0.98)', opacity: 0, offset: 0.42, easing: 'cubic-bezier(.3,.2,.7,1)' },
+      { transform: 'translateY(0) scale(1)', opacity: 1, offset: LAND, easing: 'ease-out' },
+      { transform: 'translateY(2.6%) scale(1.02, 0.955)', opacity: 1, offset: 0.7, easing: 'ease-in-out' },
+      { transform: 'translateY(-0.8%) scale(0.995, 1.012)', opacity: 1, offset: 0.84 },
+      { transform: 'translateY(0) scale(1)', opacity: 1 },
+    ], { duration: RIDE });
+    domFx.querySelectorAll('.dg-shaft').forEach((n) => n.remove());
     if (!reducedMotion()) {
-      const t = el('div', `dg-ride${boss ? ' is-boss' : ''}`, `<b>Floor ${floor}</b><small>${boss ? 'Something big is waiting' : record ? 'Deeper than ever' : moodOf(floor).name}</small>`);
+      const mood = moodOf(floor);
+      fx.trickle(mood.glow, 9);
+      later(performance.now() + RIDE * LAND, () => {
+        const box = boxOf(wrap);
+        const under = { x: (box.left + box.right) / 2, y: centre().y + cellSize * 3 };
+        thud(9);
+        fx.roll(under, mood.chips[1]!, 18, cellSize * 5, cellSize * 1.05);
+        for (const side of [-1, 1]) fx.chips({ x: under.x + side * cellSize * 2.2, y: under.y }, mood.key, 1, 5, 230, cellSize * 0.2);
+      });
+      const t = el('div', `dg-ride${boss ? ' is-boss' : ''}`, `<div><b>Floor ${floor}</b><small>${boss ? 'Something big is waiting' : record ? 'Deeper than ever' : mood.name}</small></div>`);
       const c = centre();
-      t.style.cssText = `left:${c.x}px;top:${c.y}px`;
-      domFx.appendChild(t);
+      // it comes out from behind the beam over the floor: the numbers above stay free
+      const top = boxOf(wrap).top;
+      const shaft = el('div', 'dg-shaft');
+      shaft.style.top = `${top}px`;
+      t.style.cssText = `left:${c.x}px;top:${c.y - cellSize * 0.6 - top}px`;
+      shaft.appendChild(t);
+      domFx.appendChild(shaft);
+      // the floor's plate drops in on its chains, swings out and is pulled up again
       const an = animate(t, [
-        { transform: 'translate(-50%,40%) scale(0.8)', opacity: 0 },
-        { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: 0.35 },
-        { transform: 'translate(-50%,-55%) scale(1)', opacity: 1, offset: 0.7 },
-        { transform: 'translate(-50%,-140%) scale(0.9)', opacity: 0 },
-      ], { duration: RIDE + 350, easing: 'ease-out' });
-      if (an) an.onfinish = () => t.remove();
-      else t.remove();
+        { transform: 'translate(-50%,-420%) rotate(-7deg)', opacity: 1, easing: 'cubic-bezier(.4,0,.8,.6)' },
+        { transform: 'translate(-50%,-50%) rotate(4deg)', opacity: 1, offset: 0.26, easing: 'ease-out' },
+        { transform: 'translate(-50%,-66%) rotate(-3deg)', opacity: 1, offset: 0.37, easing: 'ease-in' },
+        { transform: 'translate(-50%,-50%) rotate(1.5deg)', opacity: 1, offset: 0.48, easing: 'ease-in-out' },
+        { transform: 'translate(-50%,-50%) rotate(0)', opacity: 1, offset: 0.76, easing: 'ease-in' },
+        { transform: 'translate(-50%,-420%) rotate(2deg)', opacity: 1 },
+      ], { duration: RIDE + 300 });
+      if (an) an.onfinish = () => shaft.remove();
+      else shaft.remove();
     }
     holdFor(RIDE);
     sound.ui(boss ? 'mineBoss' : 'step');
@@ -1218,6 +1272,7 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
           fx.sparks(spotOf(b), '#ffe08a', 30, 460);
           holdFor(380);
           later(performance.now() + (reducedMotion() ? 0 : 340), () => {
+            const from = spotOf(b.querySelector('.dg-relicart') ?? b);
             inbox = [];
             if (!v.save.relicsSeen.includes(id)) tally.relics++;
             engine.dig.pickRelic(id);
@@ -1228,6 +1283,19 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
             // a cart start may owe another draft: it opens by itself
             board.releaseAll();
             play(events, performance.now(), moodOf(run.floor));
+            // the relic itself goes to its place among the others, which stays empty until it is there
+            syncHud(engine.dig.view());
+            const place = relicRow.lastElementChild;
+            const art = relicArt(id);
+            if (place && !reducedMotion() && sprite(art)) {
+              const wait = animate(place, [{ opacity: 0 }, { opacity: 0 }], { duration: 2000 });
+              fx.loot(from, spotOf(place), art, cellSize * 1.15, 0, () => {
+                wait?.cancel();
+                pop(place, 1.4, 380);
+                fx.sparks(spotOf(place), '#ffe08a', 12, 260);
+                sound.pickup('gem');
+              }, true);
+            }
             if (combo) say(`Combo: ${combo.name}`, combo.text, 3000, 'is-found');
             else say(r.name, r.text, 2600, 'is-found');
           });

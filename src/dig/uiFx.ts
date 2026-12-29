@@ -26,6 +26,10 @@ export interface Fx {
   chips(at: Spot, mood: string, kind: number, count: number, power: number, size: number): void;
   /** The block comes apart by what it is made of: earth crumbles, stone splits, hard rock splinters. */
   crumble(at: Spot, mood: string, kind: number, size: number, power: number): void;
+  /** The block's own picture (cracks and all) breaks along jagged lines; its pieces lift, turn and drop. */
+  shatter(at: Spot, tile: string, crack: string, size: number, power: number, few: boolean): void;
+  /** A low cloud that rolls out along the ground, both ways. */
+  roll(at: Spot, color: string, count: number, wide: number, size: number): void;
   /** Splinters of a vein's crystal, ringing away from it. */
   splinters(at: Spot, tint: number, count: number, power: number, size: number): void;
   /** Make the glows of these colours ahead of time, one a frame, and the white flash of this hammer, so no blow has to. */
@@ -69,7 +73,7 @@ const SWING_LIFE = 0.4;
 const BITE = 0.05;
 const MAX_PARTS = 240;
 interface Part {
-  kind: 'bit' | 'boulder' | 'blast' | 'scorch' | 'star' | 'trail' | 'dust' | 'spark' | 'flash' | 'ring' | 'gather' | 'beam' | 'loot' | 'num' | 'word';
+  kind: 'bit' | 'shard' | 'boulder' | 'blast' | 'scorch' | 'star' | 'trail' | 'dust' | 'spark' | 'flash' | 'ring' | 'gather' | 'beam' | 'loot' | 'num' | 'word';
   x: number;
   y: number;
   vx: number;
@@ -89,10 +93,28 @@ interface Part {
   arrive?: () => void;
   hero?: boolean;
   rank?: number;
+  /** A shard: its outline in the block's own measure, 0 to 1, and the box round it. */
+  cut?: readonly number[];
+  box?: readonly number[];
   sub?: string;
   /** How wide its text is, measured once. */
   wide?: number;
 }
+
+/** Two ways a block falls apart: five pieces round a point off its middle, as outlines in the block's own measure. */
+const CUTS: ReadonlyArray<readonly number[][]> = [
+  [[0, 0, 0.46, 0, 0.4, 0.22, 0.5, 0.44, 0.2, 0.5, 0, 0.42], [0.46, 0, 1, 0, 1, 0.36, 0.76, 0.34, 0.5, 0.44, 0.4, 0.22],
+    [1, 0.36, 1, 1, 0.7, 1, 0.66, 0.74, 0.5, 0.44, 0.76, 0.34], [0.7, 1, 0.24, 1, 0.34, 0.72, 0.5, 0.44, 0.66, 0.74],
+    [0.24, 1, 0, 1, 0, 0.42, 0.2, 0.5, 0.5, 0.44, 0.34, 0.72]],
+  [[0, 0, 0.3, 0, 0.36, 0.26, 0.54, 0.54, 0.26, 0.48, 0, 0.6], [0.3, 0, 0.8, 0, 0.66, 0.24, 0.54, 0.54, 0.36, 0.26],
+    [0.8, 0, 1, 0, 1, 0.66, 0.78, 0.52, 0.54, 0.54, 0.66, 0.24], [1, 0.66, 1, 1, 0.48, 1, 0.6, 0.76, 0.54, 0.54, 0.78, 0.52],
+    [0.48, 1, 0, 1, 0, 0.6, 0.26, 0.48, 0.54, 0.54, 0.6, 0.76]],
+];
+const BOXES = CUTS.map((cut) => cut.map((c) => {
+  const xs = c.filter((_, i) => !(i % 2));
+  const ys = c.filter((_, i) => i % 2);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] as const;
+}));
 
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 const ease = (t: number): number => t * t * (3 - 2 * t);
@@ -245,6 +267,16 @@ export function createFx(): Fx {
     g.fill();
   }
 
+  /** The way home of a find: out to the side, then up in one long curve to its counter. */
+  function route(p: Part, u: number): Spot {
+    const sx = p.x + p.vx;
+    const sy = p.y - Math.sin(Math.PI * 0.72) * p.size * p.vy;
+    const side = p.to!.x > sx ? 1 : -1;
+    const cx = sx - side * (26 + Math.abs(p.vx) * 3);
+    const cy = sy + (p.to!.y - sy) * 0.62;
+    return { x: (1 - u) * (1 - u) * sx + 2 * u * (1 - u) * cx + u * u * p.to!.x, y: (1 - u) * (1 - u) * sy + 2 * u * (1 - u) * cy + u * u * p.to!.y };
+  }
+
   function draw(g: CanvasRenderingContext2D, p: Part): void {
     const k = p.t / p.life;
     switch (p.kind) {
@@ -257,6 +289,45 @@ export function createFx(): Fx {
         g.setTransform(c, s, -s, c, p.x * dpr, p.y * dpr);
         g.drawImage(img, -p.size / 2, -p.size / 2, p.size, p.size);
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        break;
+      }
+      case 'shard': {
+        const img = sprite(p.name!);
+        if (!img) return;
+        const [l, t, r, b] = p.box as [number, number, number, number];
+        const cx = (l + r) / 2;
+        const cy = (t + b) / 2;
+        const cut = p.cut!;
+        // comes forward as it is thrown, then shrinks into the hole
+        const w = p.size * (1 + 0.16 * Math.sin(Math.min(1, k * 2) * Math.PI)) * (k > 0.7 ? 1 - (k - 0.7) * 1.2 : 1);
+        g.save();
+        g.globalAlpha = k > 0.8 ? (1 - k) / 0.2 : 1;
+        g.translate(p.x, p.y);
+        g.rotate(p.angle);
+        g.beginPath();
+        for (let i = 0; i < cut.length; i += 2) g.lineTo((cut[i]! - cx) * w, (cut[i + 1]! - cy) * w);
+        g.closePath();
+        g.save();
+        g.clip();
+        for (const pic of [img, p.sub ? sprite(p.sub) : null]) {
+          if (!pic) continue;
+          const iw = pic.naturalWidth;
+          const ih = pic.naturalHeight;
+          g.drawImage(pic, l * iw, t * ih, (r - l) * iw, (b - t) * ih, (l - cx) * w, (t - cy) * w, (r - l) * w, (b - t) * w);
+        }
+        g.restore();
+        // the broken edge is dark below and catches the light above
+        g.lineJoin = 'round';
+        g.lineWidth = Math.max(1, w * 0.022);
+        g.strokeStyle = 'rgba(44, 20, 8, 0.8)';
+        g.stroke();
+        g.lineWidth = Math.max(0.75, w * 0.014);
+        g.strokeStyle = 'rgba(255, 236, 200, 0.75)';
+        g.translate(0, w * 0.022);
+        g.beginPath();
+        for (let i = 0; i < 6; i += 2) g.lineTo((cut[i]! - cx) * w * 0.94, (cut[i + 1]! - cy) * w * 0.94);
+        g.stroke();
+        g.restore();
         break;
       }
       case 'boulder': {
@@ -409,14 +480,7 @@ export function createFx(): Fx {
           size = p.size * (u < 0.3 ? 0.4 + u * 3 : 1.3 - Math.min(0.3, (u - 0.3)));
         } else {
           const u = ease((k - hang) / (1 - hang));
-          const sx = p.x + p.vx;
-          const sy = p.y - Math.sin(Math.PI * 0.72) * p.size * p.vy;
-          // out to the side, then up in one long curve to the pill
-          const side = p.to!.x > sx ? 1 : -1;
-          const cx = sx - side * (26 + Math.abs(p.vx) * 3);
-          const cy = sy + (p.to!.y - sy) * 0.62;
-          x = (1 - u) * (1 - u) * sx + 2 * u * (1 - u) * cx + u * u * p.to!.x;
-          y = (1 - u) * (1 - u) * sy + 2 * u * (1 - u) * cy + u * u * p.to!.y;
+          ({ x, y } = route(p, u));
           // small before it crosses the numbers above the floor
           size = p.size + (Math.min(p.size, 24) - p.size) * Math.min(1, u * 2.6);
         }
@@ -430,13 +494,32 @@ export function createFx(): Fx {
           rays(g, x, y, size * 1.05, p.color, k < hang ? Math.min(1, k * 8) : 1 - (k - hang) / 0.08);
           g.restore();
         }
+        // on its way it draws a tail of its own light
+        if (k > hang) {
+          g.globalCompositeOperation = 'lighter';
+          for (let i = 1; i <= 4; i++) {
+            const u = ease(Math.max(0, (k - i * 0.035 - hang) / (1 - hang)));
+            const q = route(p, u);
+            const d = size * (0.95 - i * 0.17);
+            g.globalAlpha = 0.42 - i * 0.08;
+            g.drawImage(soft(p.color), q.x - d / 2, q.y - d / 2, d, d);
+          }
+        }
         g.globalAlpha = 0.6;
         g.globalCompositeOperation = 'lighter';
         g.drawImage(soft(p.color), x - size * 0.8, y - size * 0.8, size * 1.6, size * 1.6);
         g.globalCompositeOperation = 'source-over';
         g.globalAlpha = 1;
         const ratio = img.naturalHeight / img.naturalWidth || 1;
-        g.drawImage(img, x - size / 2, y - (size * ratio) / 2, size, size * ratio);
+        // coins turn in the air; everything else rocks a little
+        const coin = p.name === 'icon/coin';
+        const turn = coin ? Math.max(0.24, Math.abs(Math.cos(p.t * 11 + p.x))) : 1;
+        g.save();
+        g.translate(x, y);
+        if (!coin) g.rotate(Math.sin(p.t * 13 + p.x) * (p.hero ? 0.08 : 0.2));
+        g.scale(turn, 1);
+        g.drawImage(img, -size / 2, -(size * ratio) / 2, size, size * ratio);
+        g.restore();
         if (p.hero && k < hang) {
           const u = k / hang;
           glint(g, x - size * 0.22, y - size * 0.26, size * 0.24 * Math.sin(Math.min(1, u * 1.6) * Math.PI));
@@ -534,6 +617,11 @@ export function createFx(): Fx {
             p.spin *= p.rests ? 0 : 0.4;
             p.rests = true;
           }
+        } else if (p.kind === 'shard') {
+          p.vy += 1500 * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.angle += p.spin * dt;
         } else if (p.kind === 'boulder') {
           if (p.rests) p.spin += dt;
           else {
@@ -552,8 +640,9 @@ export function createFx(): Fx {
         } else if (p.kind === 'dust') {
           p.x += p.vx * dt;
           p.y += p.vy * dt;
-          p.vx *= 0.9;
-          p.vy *= 0.9;
+          const slow = 0.0018 ** dt;
+          p.vx *= slow;
+          p.vy *= slow;
         } else if (p.kind === 'spark') {
           p.vy += 500 * dt;
           p.x += p.vx * dt;
@@ -637,6 +726,31 @@ export function createFx(): Fx {
             life: rnd(0.5, 0.8), spin: rnd(-9, 9), angle: a + Math.PI / 2, floor: at.y + size * rnd(0.5, 1.1),
           });
         }
+      }
+    },
+    shatter(at, tile, crack, size, power, few) {
+      if (reducedMotion() || !sprite(tile)) return;
+      const n = Math.random() < 0.5 ? 0 : 1;
+      CUTS[n]!.forEach((cut, i) => {
+        if (few && i % 2) return;
+        const box = BOXES[n]![i]!;
+        const dx = (box[0] + box[2]) / 2 - 0.5;
+        const dy = (box[1] + box[3]) / 2 - 0.5;
+        push({
+          kind: 'shard', name: tile, sub: crack || undefined, cut, box, size, x: at.x + dx * size, y: at.y + dy * size,
+          vx: dx * power * rnd(1.7, 2.5), vy: dy * power * 1.1 - power * rnd(0.75, 1.1), spin: (dx < 0 ? -1 : 1) * rnd(2, 6), life: rnd(0.5, 0.64),
+        });
+      });
+    },
+    roll(at, color, count, wide, size) {
+      if (reducedMotion()) return;
+      for (let i = 0; i < count; i++) {
+        const side = i % 2 ? 1 : -1;
+        const far = (Math.floor(i / 2) + 0.5) / (count / 2);
+        push({
+          kind: 'dust', x: at.x + side * far * wide * 0.4, y: at.y + rnd(-4, 6), color, vx: side * rnd(120, 260) * (0.5 + far), vy: rnd(-80, -10),
+          size: size * rnd(0.8, 1.35), life: rnd(0.45, 0.8), t: -far * 0.05,
+        });
       }
     },
     splinters(at, tint, count, power, size) {

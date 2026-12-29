@@ -255,7 +255,7 @@ export class Actor {
   }
 }
 export const TOSS_TIME = 0.72;
-const DROP_TIME = 2.6;
+export const DROP_TIME = 2.6;
 
 // ---------------------------------------------------------------- shown off on a sheet
 
