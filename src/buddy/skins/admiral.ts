@@ -3,6 +3,7 @@ import {
   acting, at, B, breath, chance, clamp, easeInOut, easeOutBack, easeOutCubic, FOLDED, habit, hold, jolt, partsOf, play, put, row, size, smooth, span, starPath,
   TAU, type Hatch, type Row,
 } from './_kitB';
+import { isles, roomOf, staged } from './_roomsB';
 import type { BuddyModule, Pose, SetPart } from '../types';
 import type { BuddySkin } from './types';
 
@@ -236,6 +237,7 @@ const debut: BuddyModule['hatch'] = {
     };
     const seas = [water('#4C78F0', '#22389C'), water('#58A8FF', '#2446B4'), water('#7CDCFF', '#2C5CD0')];
     const own2 = fleet();
+    const room = roomOf(s);
     let now = 0;
     let round = 0;
     const hatRow = row(0);
@@ -286,13 +288,13 @@ const debut: BuddyModule['hatch'] = {
         }] as const),
         [CALL, (h) => (h.stage.sound('buddyCall'), h.burst('spark', 20, 0, -96, 140, 70, 5, 1.2, 0, 120))],
       ],
-      draw(h, t) {
+      draw: staged(s, { from: HAT + 0.1, to: HAT + 0.8, zoom: 1.32, tall: 124, wide: 74, dx: -5 }, () => {}, (h, t) => {
         now = t;
         const was = ctx.globalAlpha;
         const night = easeInOut(span(t, 0, 0.35));
         ctx.globalAlpha = was * 0.96 * night;
         ctx.fillStyle = sky;
-        ctx.fillRect(-half, top, half * 2, low - top);
+        ctx.fillRect(-half, top, half * 2, low - top + 70);
         for (let i = 0; i < 44; i++) {
           const on = clamp(span(t, 0.1, 0.9) * 1.6 - chance(i, 71) * 0.6, 0, 1);
           ctx.globalAlpha = was * on * (0.55 + 0.4 * Math.sin(t * (1.4 + 2 * chance(i, 72)) + i));
@@ -318,17 +320,18 @@ const debut: BuddyModule['hatch'] = {
           ctx.fill();
         }
         ctx.globalAlpha = was;
+        isles(ctx, room, t);
         const wave = (n: number): void => {
           ctx.globalAlpha = was * night;
           ctx.fillStyle = seas[n]!;
           const drop = 50 * (1 - sea);
           ctx.beginPath();
-          ctx.moveTo(-half, low);
+          ctx.moveTo(-half, low + 70);
           for (let i = 0; i <= 16; i++) {
             const x = -half + (2 * half * i) / 16;
             ctx.lineTo(x, swell(x, n, t) + drop);
           }
-          ctx.lineTo(half, low);
+          ctx.lineTo(half, low + 70);
           ctx.fill();
           // light runs along the crests
           for (let i = 0; i < 7; i++) {
@@ -422,7 +425,7 @@ const debut: BuddyModule['hatch'] = {
         wave(2);
         ctx.restore();
         s.light(0.22 * GUNS.reduce((n, g) => n + (t >= g ? 1 - span(t, g, g + 0.16) : 0), 0));
-      },
+      }),
     });
   },
 };

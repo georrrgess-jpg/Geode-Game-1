@@ -625,7 +625,7 @@ def turn(name, frames, samples=20):
 SHEET = (384, 512)    # a frame in the game: what the stage of the Hammers page shows; rendered larger and brought down, it is crisper
 
 
-def sheet(name, limit=400_000):
+def sheet(name, limit=230_000):
     paths = [os.path.join(table.frames_dir(name), '%02d.png' % i) for i in range(table.FRAMES)]
     if not all(os.path.exists(p) for p in paths):
         return
@@ -634,11 +634,12 @@ def sheet(name, limit=400_000):
     for i, p in enumerate(paths):
         page.paste(trim(Image.open(p).convert('RGBA'), GLOW.get(name, 0), True).resize(SHEET, Image.LANCZOS), (i % 4 * w, i // 4 * h))
     out = os.path.join(rig.ASSETS, 'hammer', name + '_turn.webp')
-    for quality in (76, 70, 64, 58, 52):
-        page.save(out, 'WEBP', quality=quality, alpha_quality=72, method=6)
+    # a fine alpha keeps soft glows free of steps; the busiest hammers need the weight for their colours
+    for quality, alpha in [(q, 70) for q in range(80, 39, -4)] + [(q, 40) for q in range(44, 19, -4)]:
+        page.save(out, 'WEBP', quality=quality, alpha_quality=alpha, method=6)
         if os.path.getsize(out) <= limit:
             break
-    print('SHEET', name, 'quality', quality, os.path.getsize(out), flush=True)
+    print('SHEET', name, 'quality', quality, alpha, os.path.getsize(out), flush=True)
 
 
 def dress(samples=28):

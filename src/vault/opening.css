@@ -57,7 +57,7 @@
   -webkit-mask: radial-gradient(circle at 50% 48.5%, transparent calc(121 * var(--u)), #000 calc(122 * var(--u)) calc(290 * var(--u)), transparent calc(408 * var(--u)));
   mask: radial-gradient(circle at 50% 48.5%, transparent calc(121 * var(--u)), #000 calc(122 * var(--u)) calc(290 * var(--u)), transparent calc(408 * var(--u)));
 }
-.vo.is-wide .vo-room {
+.vo.is-wide :is(.vo-room, .vo-floor) {
   -webkit-mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
   mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
 }
