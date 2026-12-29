@@ -54,7 +54,8 @@ Read this first when picking the work up. The rules for working beside other cha
   buddies, skins, hammers, vault and upgrades reached 137 of 144 tests with **one failure**: buddies.spec.ts:217 "early on the Buddy card leads to the page, and closing it
   lets the pictures go", 95.58 where less than 95.38 is allowed (line 239). Some new pictures are kept after the page closes, perhaps the Vault's that are now
   unpacked early, or the new looks; find which, never raise the limit. Geode, goals, rewards, journey, skills, saves and most of titan reached 112 of 123 with no
-  failure; dig did not run there (dig.spec passed for its team). The layout files of the final commit had not reported by 23:50 UTC.
+  failure; dig did not run there (dig.spec passed for its team). The layout files (layout-gate, shelf, newcomer, scroll, overlap up to the evening at place 5; aims, intro and missing not confirmed) reached
+  100 of 114 at the usual sizes with no failure.
 
 ## Open, for the next round
 - **Reduced motion on the bench**: a crack still plays the whole swing, the shards, the streaks of light, and on a golden rock a dark frame and then a
