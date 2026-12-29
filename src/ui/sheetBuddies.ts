@@ -174,7 +174,8 @@ export const buddiesSheet: SheetFactory = (ctx) => {
         if (pedestal.hidden) drawCushion(c, w / 2, y, size / 100);
         else if (seat !== `${wide}|${w}|${y}`) {
           seat = `${wide}|${w}|${y}`;
-          Object.assign(pedestal.style, { width: `${wide}px`, left: `${(w - wide) / 2}px`, top: `${y - wide * 0.082}px` });
+          Object.assign(pedestal.style, { width: `${wide}px`, left: `${(w - wide) / 2}px`, top: `${y - wide * 0.082}px`,
+            height: `${Math.min(wide * 0.7, h - y + wide * 0.082)}px` }); // (its foot ends with the stage)
         }
         figure.draw(c, w / 2, y + 2, size, dt);
       });
