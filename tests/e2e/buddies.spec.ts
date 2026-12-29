@@ -297,7 +297,7 @@ for (const [w, h] of [[320, 568], [390, 745], [430, 932]] as const) {
 
 for (const [w, h] of [[320, 568], [390, 745], [844, 390]] as Array<[number, number]>) {
   test(`the wardrobe: a look is tried on, won and worn at ${w}x${h}`, async ({ page }) => {
-    const errors = await boot(page, { owned: everybody(500) }, [w, h]);
+    const errors = await boot(page, { owned: everybody(500) }, [w, h], { tips: ['vault-intro'] });
     await toPage(page);
     const [look] = await page.evaluate(() => window.__GEODE_DEBUG__!.listLooks().filter((l) => l.rarity !== 'PRIMORDIAL'));
     await press(page, `buddy-${look!.buddy}`);
@@ -338,7 +338,7 @@ for (const [w, h] of [[320, 568], [390, 745], [844, 390]] as Array<[number, numb
 }
 
 test('a full buddy capsule: three looks, one is kept, shown and worn', async ({ page }) => {
-  const errors = await boot(page, { owned: everybody(150) }, [320, 568]);
+  const errors = await boot(page, { owned: everybody(150) }, [320, 568], { tips: ['vault-intro'] });
   await page.evaluate(() => window.__GEODE_DEBUG__!.grantCapsule(5));
   await toPage(page);
   await page.getByTestId('buddy-part-looks').click();

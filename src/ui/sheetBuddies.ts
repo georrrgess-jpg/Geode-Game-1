@@ -6,7 +6,7 @@
  * no module yet is shown by his egg and promised to nobody.
  */
 import { castIds, buddyModule, moduleOf } from '../buddy/cast';
-import { warmHatch } from '../buddy/hatch';
+import { drawCushion, warmHatch } from '../buddy/hatch';
 import { buddySkin, lookOf, skinsOf, wornLook, type BuddySkin } from '../buddy/skins';
 import { CRACK_AT, EGG_ODDS, EPIC_SURE_AFTER, FEATS, featProgress, isReady, nestEgg, rocksToEgg } from '../buddy/eggs';
 import { lender, MASTERY_AT, masteryProgress, perkAmount, perkShare, perkText } from '../buddy/mastery';
@@ -17,7 +17,7 @@ import { TITANS } from '../titan/data';
 import { preloadSprites, spriteUrl } from '../render/sprites';
 import { formatNum } from '../shared/theme';
 import { SKIN_FEATS } from '../vault/capsule';
-import { drawPedestal, warmCapsule } from '../vault/capsuleShow';
+import { warmCapsule } from '../vault/capsuleShow';
 import { seeCapsule, seeDebut, seeHatchAgain } from './celebrate';
 import { animate, button, el, pop, reducedMotion, setClass, setText } from './dom';
 import type { SheetFactory } from './drawers';
@@ -130,12 +130,14 @@ export const buddiesSheet: SheetFactory = (ctx) => {
 
       // ---------- the stage ----------
       const stage = el('div', 'bd-stage');
-      const room = el('div', 'bd-room', '<img alt="">');
-      const wall = room.firstElementChild as HTMLImageElement;
+      const room = el('div', 'bd-room', '<img alt=""><img class="bd-pedestal" alt="">');
+      const [wall, pedestal] = [...room.children] as [HTMLImageElement, HTMLImageElement];
       const hang = (): void => {
-        const url = spriteUrl('wardrobe/set_room');
-        if (url && wall.src !== url) wall.src = url;
-        wall.hidden = !url;
+        for (const [img, name] of [[wall, 'room'], [pedestal, 'pedestal']] as const) {
+          const url = spriteUrl(`wardrobe/set_${name}`);
+          if (url && img.src !== url) img.src = url;
+          img.hidden = !url;
+        }
       };
       hang();
       void warmCapsule().then(hang);
@@ -155,6 +157,7 @@ export const buddiesSheet: SheetFactory = (ctx) => {
       let size = 0;
       let below = 58;
       let sizedFor = '';
+      let seat = '';
       const canvas = ctx.canvas('bd-canvas', (c, _t, w, h, age) => {
         const dt = Math.min(0.05, Math.max(0, age - was));
         was = age;
@@ -166,7 +169,13 @@ export const buddiesSheet: SheetFactory = (ctx) => {
           size = fitFigure(chosen, w - 40, h - below - (h < 200 ? 6 : 26), 320, masteryProgress(save().owned[chosen]?.rocks ?? 0).step >= TRICK_FROM, looked()?.id ?? null);
         }
         const y = h - below;
-        drawPedestal(c, w / 2, y, Math.min(w * 0.66, Math.max(size, h * 0.6) * 1.2) / 103);
+        // (it never moves, so it is a picture of its own; without it he stands on his cushion)
+        const wide = Math.round(Math.min(w * 0.66, Math.max(size, h * 0.6) * 1.2));
+        if (pedestal.hidden) drawCushion(c, w / 2, y, size / 100);
+        else if (seat !== `${wide}|${w}|${y}`) {
+          seat = `${wide}|${w}|${y}`;
+          Object.assign(pedestal.style, { width: `${wide}px`, left: `${(w - wide) / 2}px`, top: `${y - wide * 0.082}px` });
+        }
         figure.draw(c, w / 2, y + 2, size, dt);
       });
       const spots = ([1, 2] as const).map((slot) => {

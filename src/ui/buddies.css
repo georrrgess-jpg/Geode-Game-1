@@ -84,6 +84,8 @@
 .bd-stage > :is(.bd-room, .bd-light, .bd-rays, .bd-shape, .bd-canvas, .bd-flash) { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; }
 .bd-room { overflow: hidden; }
 .bd-room img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 86%; }
+.bd-room .bd-pedestal { inset: auto; height: auto; object-fit: fill; }
+.is-missing .bd-pedestal { visibility: hidden; }
 .bd-room::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20, 6, 8, 0.72), rgba(20, 6, 8, 0.15) 34%, transparent 60%, rgba(16, 6, 4, 0.82)); }
 .bd-rays { display: none; overflow: hidden; -webkit-mask: radial-gradient(closest-side at 50% 52%, #000 30%, transparent 96%); mask: radial-gradient(closest-side at 50% 52%, #000 30%, transparent 96%); }
 .bd-stage:is([data-rarity='LEGENDARY'], [data-rarity='CELESTIAL'], [data-rarity='PRIMORDIAL']) .bd-rays { display: block; }
