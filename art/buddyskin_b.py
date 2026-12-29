@@ -227,9 +227,9 @@ def dragonsmith():
         torus(8.0, 1.5, br, at=(-24, -11.4, 27.6), rot=(38, 0, 0))
         mitt(leath, (-24, -19, 17.6), 6.8, 1)
         # a shoulder of dragon hide
-        ball(1, cr[1], at=(-15.6, -4, 36), scale=(8.6, 8.4, 7.4))
-        scaled((-15.6, -4, 36), (8.4, 8.2, 7.2), (-14, 16, 46), (-100, 60), 3.5, cr, seed=8)
-        turned(lambda: crystal(10, 3, shine, sides=6, tip=0.7), at=(-20, -5, 41), rot=(0, -46, 0))
+        ball(1, cr[1], at=(-18.4, -5, 34), scale=(6.8, 6.8, 5.8))
+        scaled((-18.4, -5, 34), (6.6, 6.6, 5.6), (-14, 18, 50), (-100, 60), 3.1, cr, seed=8)
+        turned(lambda: crystal(10, 3, shine, sides=6, tip=0.7), at=(-22, -6, 37), rot=(0, -58, 0))
     with f.part('hammer', (33, -20, 34)):
         def hammer():
             shaft = worked('#2A1008', '#6E3418', '#A85C2E', '#E0A060', grain='z', rough=0.4, coat=0.4, wear=0.8, dirt=0.6)
@@ -254,9 +254,9 @@ def dragonsmith():
         turned(hammer, at=(33, -20, 34), rot=(0, 14, 0))
     with f.part('armR', (15, -2, 36)):
         limb(coat, [(14, -3, 36), (24, -9, 30), (31, -16, 32)], 5.0)
-        ball(1, cr[1], at=(16, -4, 36), scale=(8.4, 8.4, 7.4))
-        scaled((16, -4, 36), (8.2, 8.2, 7.2), (-14, 16, 46), (-60, 100), 3.5, cr, seed=9)
-        turned(lambda: crystal(10, 3, shine, sides=6, tip=0.7), at=(20, -5, 41), rot=(0, 46, 0))
+        ball(1, cr[1], at=(18.8, -5, 34), scale=(6.8, 6.8, 5.8))
+        scaled((18.8, -5, 34), (6.6, 6.6, 5.6), (-14, 18, 50), (-60, 100), 3.1, cr, seed=9)
+        turned(lambda: crystal(10, 3, shine, sides=6, tip=0.7), at=(22.4, -6, 37), rot=(0, 58, 0))
         turned(lambda: (smooth_lathe([(5.6, -4), (7.0, 0), (7.8, 5)], leath), torus(7.7, 1.5, br, at=(0, 0, 5))), at=(29.4, -14.6, 31.6), rot=(40, -52, 0))
     with f.part('hand', (33, -22, 34)):
         mitt(leath, (33, -23.4, 33.6), 6.8, -1)
@@ -327,7 +327,7 @@ def dragonsmith_extra(only):
                    colors=['#FFFCE0', '#FFEE90', '#FFC23A', '#FF7A12', '#E03208'])
 
     def mote():
-        ball(1, L.ember_glow('#FFFFE0', '#FF7A10', 2.0), at=(0, 0, 90), scale=(1.7, 1.7, 2.6), rot=(0, 24, 0), detail=3)
+        ball(1, L.ember_glow('#FFD25A', '#FF6A10', 1.1), at=(0, 0, 90), scale=(1.7, 1.7, 2.6), rot=(0, 24, 0), detail=3)
 
     def sparks():
         rnd = random.Random(7)
