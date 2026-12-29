@@ -5,6 +5,7 @@ import { loadPack, spriteUrl } from '../render/sprites';
 import { button, el, type UiContext } from '../ui/dom';
 import { skinById, SKINS } from './catalog';
 import { BOLTS, DOOR, DOOR_PACK, type DoorPartName } from './doorParts';
+import { createCapsuleBadge } from './capsuleBadge';
 import { art, dustImg, gemSvg, img, keyImg, rarityClass, skinPic } from './uiArt';
 import { whenStills } from './skinArt';
 import { CRAFT_COST, KEY_WAYS, PITY, SKIN_RARITY, type VaultView } from './types';
@@ -40,7 +41,7 @@ function buildDoor(): HTMLElement {
     pic.style.transform = `translate(-50%, -50%) rotate(${BOLTS.first + i * BOLTS.step}deg) translateX(${(BOLTS.out / DOOR.bolt.wide) * 100}%)`;
     return pic;
   });
-  door.append(el('i', 'vd-halo'), el('i', 'vd-light'), part('hoard'), part('leaf'), ...bolts, part('rim'), part('jamb'), el('i', 'vd-seam'),
+  door.append(el('i', 'vd-halo'), el('i', 'vd-light'), part('hoard'), part('leaf'), el('i', 'vd-gap'), ...bolts, part('rim'), part('jamb'), el('i', 'vd-seam'),
     part('ringa', 'is-turning'), part('core'), part('ringb', 'is-turning'), part('wheel'), part('keyhole'), el('i', 'vd-gleam'),
     ...Array.from({ length: 6 }, () => el('i', 'vd-spark')));
   return door;
@@ -77,7 +78,7 @@ export function keysBody(v: VaultView): HTMLElement {
 }
 
 export function createOpenPage(
-  ui: UiContext, hooks: { open(count: 1 | 10, from: HTMLElement): void; place(tier: number): void; ask(title: string, body: HTMLElement, testid: string): void },
+  ui: UiContext, hooks: { open(count: 1 | 10, from: HTMLElement): void; say(text: string): void; place(tier: number): void; ask(title: string, body: HTMLElement, testid: string): void },
 ): OpenPage {
   const { engine } = ui;
   const node = el('div', 'vp vp-open', '', 'vault-page-open');
@@ -94,8 +95,16 @@ export function createOpenPage(
   const stage = el('div', 'vd-stage');
   /** Left of the door: the seat of the buddy capsule. */
   const seat = el('div', 'vd-seat', '', 'vault-seat');
-  // YOUR SKINS: the way to the hammer room, where they are looked at, crafted and put on (hud.ts listens)
-  const looks = button('vd-skins', '<span class="vd-medal"><img alt=""></span><b>Your skins</b>', 'vault-skins-btn', () => ui.root.dispatchEvent(new CustomEvent('go-skins')));
+  const capsule = createCapsuleBadge(ui);
+  seat.append(capsule.node);
+  // its line of words has no room beside the door: a tap says it
+  capsule.node.addEventListener('click', () => {
+    if (!engine.wardrobe.capsule().ready) hooks.say(`Buddy capsule: ${capsule.node.querySelector('small')!.textContent!}`);
+  });
+  const looks = button('vd-skins', '<span class="vd-medal"><img alt=""></span><b>Your skins</b>', 'vault-skins-btn', () => {
+    // they are looked at, crafted and put on in the hammer room (hud.ts listens)
+    ui.root.dispatchEvent(new CustomEvent('go-skins'));
+  });
   const look = looks.querySelector('img')!;
   stage.append(seat, looks);
 
@@ -148,6 +157,7 @@ export function createOpenPage(
         node.classList.toggle('is-awake', v.keys > 0);
         rail.setAttribute('aria-label', `${v.keys} ${v.keys === 1 ? 'key' : 'keys'}`);
       }
+      capsule.paint();
       const shown = v.worn ?? Object.keys(v.owned)[0];
       if (look.dataset.skin !== (shown ?? '')) {
         look.dataset.skin = shown ?? '';

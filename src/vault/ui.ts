@@ -95,7 +95,7 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     head.append(el('h1', '', 'Vault'), dust, keys, close);
 
     const door = createOpenPage(ui, {
-      open: (count, from) => void start(count, from), ask: facts,
+      open: (count, from) => void start(count, from), ask: facts, say: (text) => say(text),
       place: (tier) => {
         api.hide();
         ui.root.dispatchEvent(new CustomEvent('go-place', { detail: tier }));

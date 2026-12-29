@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bpy  # noqa: E402  (must come before bmesh)
 import bmesh  # noqa: E402
-from PIL import Image, ImageChops, ImageFilter  # noqa: E402
+from PIL import Image, ImageChops, ImageDraw, ImageFilter  # noqa: E402
 
 import rig  # noqa: E402
 import hammers_lib as L  # noqa: E402
@@ -79,15 +79,15 @@ def stone(color, density=1.0, ior=1.75):
     m.use_nodes = True
     n, l = m.node_tree.nodes, m.node_tree.links
     p = n['Principled BSDF']
-    p.inputs['Base Color'].default_value = tuple(0.25 + 0.75 * c for c in rig.linear(color)[:3]) + (1,)
+    p.inputs['Base Color'].default_value = tuple(0.12 + 0.88 * c for c in rig.linear(color)[:3]) + (1,)
     p.inputs['Transmission Weight'].default_value = 1.0
     p.inputs['Roughness'].default_value = 0.0
     p.inputs['IOR'].default_value = ior
     p.inputs['Emission Color'].default_value = rig.linear(color)
-    p.inputs['Emission Strength'].default_value = 0.34
+    p.inputs['Emission Strength'].default_value = 0.03
     v = n.new('ShaderNodeVolumeAbsorption')
     v.inputs['Color'].default_value = rig.linear(color)
-    v.inputs['Density'].default_value = 3.4 * density
+    v.inputs['Density'].default_value = 7.0 * density
     l.new(v.outputs[0], n['Material Output'].inputs['Volume'])
     return m
 
@@ -109,10 +109,10 @@ class Mats:
         p.inputs['Coat Roughness'].default_value = 0.03
         b = rig.material('blue', '#0B1E4A', metal=0.8, rough=0.24, coat=1.0)
         self.blue, _ = polar(b, 48, 40, 0.4)
-        self.ruby = stone('#FF1030')
-        self.emerald = stone('#10E070')
-        self.sapphire = stone('#0A50FF', 1.3)
-        self.amber = stone('#FF9A10', 0.8)
+        self.ruby = stone('#FF0A28')
+        self.emerald = stone('#06E060')
+        self.sapphire = stone('#0C48FF')
+        self.amber = stone('#FFA310', 0.7)
         self.violet = stone('#A030FF')
         self.diamond = stone('#C8F0FF', 0.3, 2.2)
 
@@ -165,6 +165,15 @@ def rope(r, w, mat, y, turns=60):
         tube(pts, w, mat, closed=True, smooth=False, res=5)
 
 
+def lit_foil(mat, foil, power):
+    """Bright foil that also glows in the stone's own colour, so that its heart is never grey."""
+    m = rig.material('foil', foil, metal=1.0, rough=0.05)
+    p = m.node_tree.nodes['Principled BSDF']
+    p.inputs['Emission Color'].default_value = mat.node_tree.nodes['Principled BSDF'].inputs['Emission Color'].default_value
+    p.inputs['Emission Strength'].default_value = power
+    return m
+
+
 def gem(rx, rz, mat, bezel, x, z, y=0.0, turn=0.0, sides=8, claws=6, foil='#FFF2D0'):
     """A brilliant in its setting: table, two rows of facets, pavilion, and a bright foil under it."""
     parts = []
@@ -175,17 +184,28 @@ def gem(rx, rz, mat, bezel, x, z, y=0.0, turn=0.0, sides=8, claws=6, foil='#FFF2
 
         def row(k, up, off):
             return [bm.verts.new(V(rx * k * cos(TAU * (i + off) / sides), -up * h, rz * k * sin(TAU * (i + off) / sides))) for i in range(sides)]
-        table, mid, girdle = row(0.5, 0.74, 0.5), row(0.8, 0.5, 0), row(1.0, 0.04, 0.5)
-        culet = bm.verts.new(V(0, 0.75 * h, 0))
+        table, mid, girdle, sole = row(0.52, 0.5, 0.5), row(0.82, 0.32, 0), row(1.0, 0.0, 0.5), row(0.99, -0.06, 0.5)
         bm.faces.new(table)
+        bm.faces.new(sole)
         for i in range(sides):
             j = (i + 1) % sides
-            for f in ((table[i], mid[j], table[j]), (table[i], mid[i], mid[j]), (mid[j], mid[i], girdle[i]), (mid[j], girdle[i], girdle[j]), (girdle[j], girdle[i], culet)):
+            for f in ((table[i], mid[j], table[j]), (table[i], mid[i], mid[j]), (mid[j], mid[i], girdle[i]), (mid[j], girdle[i], girdle[j]), (girdle[i], sole[i], sole[j], girdle[j])):
                 bm.faces.new(f)
         L.mesh_obj('gem', bm, mat, False)
-        # a dark bed with a small bright spot: the facets break it into sparks
-        cyl(max(rx, rz) * 1.05, 0.6, rig.material('bed', '#2A1808', metal=0.6, rough=0.4), at=(0, 1.0 * h, 0), rot=(90, 0, 0), bevel=0, sides=32)
-        cyl(h * 0.66, 0.6, glow(foil, 2.6, base=foil), at=(0.2 * h, 0.9 * h, -0.24 * h), rot=(90, 0, 0), bevel=0, sides=20)
+        # under the clear crown a pavilion of bright foil: each facet catches another part of the hall
+        bm = bmesh.new()
+        n = sides * 2
+        outer = [bm.verts.new(V(rx * 0.98 * cos(TAU * i / n), 0.08 * h, rz * 0.98 * sin(TAU * i / n))) for i in range(n)]
+        inner = [bm.verts.new(V(rx * 0.5 * cos(TAU * (i + 0.5) / sides), (0.4 if i % 2 else 0.3) * h, rz * 0.5 * sin(TAU * (i + 0.5) / sides))) for i in range(sides)]
+        culet = bm.verts.new(V(0.06 * rx, 0.5 * h, -0.05 * rz))
+        for i in range(sides):
+            a, b, c = outer[2 * i], outer[2 * i + 1], outer[(2 * i + 2) % n]
+            p, q = inner[i - 1], inner[i]
+            for k, f in enumerate(((a, b, q), (b, c, q), (a, q, p), (p, q, culet))):
+                bm.faces.new(f).material_index = (0, 1, 2, i % 2)[k]
+        o = L.mesh_obj('foil', bm, lit_foil(mat, foil, 1.0), False)
+        for power in (0.1, 0.4):
+            o.data.materials.append(lit_foil(mat, foil, power))
         torus(rx + 0.9, 1.25, bezel, rot=(90, 0, 0), scale=(1, (rz + 0.9) / (rx + 0.9), 1))
         torus(rx + 2.4, 0.7, bezel, at=(0, 0.9, 0), rot=(90, 0, 0), scale=(1, (rz + 2.4) / (rx + 2.4), 1))
         for i in range(claws):
@@ -280,11 +300,23 @@ def edge(img, line, shade=0.0, drop=0.0):
     return out
 
 
-def part(name, size, share, build, samples=24, line=1.4, shade=0.0, drop=0.0, quality=82):
+def clear(img, share, inside=0.0, outside=0.0):
+    """Takes the soft shadow away nearer to the axis than `inside`, or farther than `outside`: the gap at the rim stays bright."""
+    k = img.width / (200 * share)
+    big = Image.new('L', (img.width * 2, img.height * 2), 255 if inside else 0)
+    r = (inside or outside) * k * 2
+    ImageDraw.Draw(big).ellipse([img.width - r, img.height - r, img.width + r, img.height + r], fill=0 if inside else 255)
+    out = img.copy()
+    out.putalpha(ImageChops.multiply(img.getchannel('A'), big.resize(img.size, Image.LANCZOS)))
+    return out
+
+
+def part(name, size, share, build, samples=24, line=1.4, shade=0.0, drop=0.0, quality=82, **keep):
     """One part of the door: `share` = its picture's width over the door's (200 units)."""
     scene = studio(200 * share, samples)
     build(Mats())
-    save(edge(snap(scene, size, size), line if not DRAFT else line / 2, shade, drop), 'door9_' + name, quality)
+    img = edge(snap(scene, size, size), line if not DRAFT else line / 2, shade, drop)
+    save(clear(img, share, **keep) if keep else img, 'door9_' + name, quality)
 
 
 # ---------------------------------------------------------------- the door, from the outside in (radius 100)
@@ -324,7 +356,7 @@ def leaf(m):
     def rosette(i, x, z, a):
         big = i % 2 == 0
         k = 1 if big else 0.8
-        dish([(0, 2), (9.2 * k, 2), (10 * k, 1), (10 * k, -3)], m.copper, 64, at=(x, -2.4, z))
+        dish([(5 * k, 1.4), (6.4 * k, 2), (9.2 * k, 2), (10 * k, 1), (10 * k, -3)], m.copper, 64, at=(x, -2.4, z))
         around(12, 1, lambda j, px, pz, b: petal(x + px * 6.5 * k, z + pz * 6.5 * k, b, 5.4 * k, 1.9 * k, m.gold, 4), a)
         gem(6 * k, 6 * k, stones[i % 4], m.gold, x, z, 6.4, turn=a)
         for s in (-1, 1):
@@ -379,7 +411,7 @@ def ringa(m):
         tube([(cos(a + w * (1 - t)) * r, -2.4, sin(a + w * (1 - t)) * r) for t, r in ((0.08, 45), (0.16, 49), (0.34, 50.8), (0.5, 51.8))], 1.0, m.steel)
         ball(1.35, m.gold, at=(cos(a + w / 2) * 48.6, -3, sin(a + w / 2) * 48.6), detail=3)
         if i % 2 == 0:
-            gem(2.9, 2.9, (m.sapphire, m.ruby)[i // 2 % 2], m.gold, cos(a) * 46.6, sin(a) * 46.6, 5, sides=10, claws=4)
+            gem(2.9, 2.9, (m.sapphire, m.ruby)[i // 2 % 2], m.gold, cos(a) * 46.6, sin(a) * 46.6, 6.2, sides=8, claws=4)
         else:
             around(6, 2.2, lambda j, px, pz, b: ball(0.95, m.gold, at=(cos(a) * 46.6 + px, -4.6, sin(a) * 46.6 + pz), detail=3))
             ball(1.3, m.pale, at=(cos(a) * 46.6, -5, sin(a) * 46.6), detail=3)
@@ -711,9 +743,9 @@ def hoard(m):
 
 
 PARTS = dict(
-    jamb=(1000, 1.30, jamb, dict(shade=0.3, drop=6)),
+    jamb=(1000, 1.30, jamb, dict(shade=0.45, drop=6, inside=104.3)),
     leaf=(800, 1.02, leaf, dict(line=0)),
-    rim=(820, 1.04, rim, dict(shade=0.5, drop=4)),
+    rim=(820, 1.04, rim, dict(shade=0.5, drop=4, outside=101.1)),
     bolt=(200, 0.27, bolt, dict(shade=0.45, line=1.2)),
     ringa=(480, 0.62, ringa, dict(shade=0.45, line=1.0)),
     ringb=(320, 0.40, ringb, dict(shade=0.45, line=1.0)),
@@ -728,7 +760,15 @@ ROOMS = dict(
     front=(1200, 1260, 400, 30, front, False, 78, 0.6),
 )
 
+def gems(m):
+    dish([(0, 0), (90, 0)], m.gun)
+    for i, j in enumerate((m.ruby, m.emerald, m.sapphire, m.amber, m.violet, m.diamond)):
+        gem(6, 6, j, m.gold, -45 + i * 18, 14, 6)
+        gem(6, 7.5, j, m.gold, -45 + i * 18, -14, 6, claws=4, turn=0.3)
+
+
 DESK = dict(
+    gems=(900, 500, 110, gems),
     panel=(480, 480, 240, panel),
     tray=(480, 200, 240, tray),
     medal=(260, 260, 100, medal),
