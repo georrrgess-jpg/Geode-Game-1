@@ -1283,7 +1283,7 @@ def make_scars(tier, meta):
         out = whole.copy()
         out[..., 3] *= np.clip(m * 1.2 - 0.1, 0, 1)
         out[out[..., 3] < 1] = 0
-        g.Image.fromarray(out.astype(np.uint8), 'RGBA').save(os.path.join(folder, f'{tier}-scar{i + 1}.webp'), 'WEBP', quality=82, alpha_quality=80, method=6)
+        g.Image.fromarray(out.astype(np.uint8), 'RGBA').save(os.path.join(folder, f'{tier}-scar{i + 1}.webp'), 'WEBP', quality=76, alpha_quality=80, method=6)
 
 
 for name in ('common', 'rare', 'epic', 'mythic', 'golden', 'half', 'bowl', 'scars'):
@@ -1310,7 +1310,7 @@ def shoot(tier, kind, meta, size, samples):
     if kind == 'scars':
         return
     bloom = {'common': 0.4 if tier in (6, 8) else 0.0, 'rare': 0.85 if tier == 8 else 0.6, 'epic': 0.45, 'mythic': 0.5}.get(kind, 0.0)
-    g.photograph(f'{tier}-{kind}', bloom=bloom, quality=QUALITY.get(kind, 82), ink=6.5 if kind == 'golden' else 4.0, bright=1.05 if kind in ('half', 'bowl') and tier in (6, 8) else 1.0)
+    g.photograph(f'{tier}-{kind}', bloom=bloom, quality=QUALITY.get(kind, 77), ink=6.5 if kind == 'golden' else 4.0, bright=1.05 if kind in ('half', 'bowl') and tier in (6, 8) else 1.0)
 
 
 QUALITY = {'golden': 74}
