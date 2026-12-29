@@ -166,6 +166,8 @@ const LATE: Partial<SaveState> = {
   unlockedTier: 9, selectedTier: 8, artisanLevel: 46, totalCracks: 9500, rockCount: 9500, tierCracks: [900, 900, 1100, 1200, 1300, 1300, 1400, 1100, 300],
   ownedHammers: ['magnet', 'guard', 'fever', 'prism', 'lucky', 'cosmic'], equippedHammer: 'cosmic', chestsReady: 2,
   tips: [...TIPS, ...Array.from({ length: 9 }, (_, n) => `arrive-${n + 1}`)],
+  // the look all nine places earn is had already: its show would play over everything measured here
+  wardrobe: { ...defaultSave().wardrobe, owned: ['worldturtle'], feats: ['places9'] },
 };
 
 async function begin(page: Page, save: Partial<SaveState>, title = false): Promise<void> {
