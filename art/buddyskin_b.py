@@ -1464,11 +1464,471 @@ def admiral_extra(only):
             shot_('admiral', n, star, px=4, line=0, joint=(0, -60))
 
 
-CAST = {'dragonsmith': dragonsmith, 'moonballerina': moonballerina, 'phantomquill': phantomquill, 'mushroomking': mushroomking, 'admiral': admiral}
-EXTRAS = {'dragonsmith': dragonsmith_extra, 'moonballerina': moonballerina_extra, 'phantomquill': phantomquill_extra, 'mushroomking': mushroomking_extra, 'admiral': admiral_extra}
+# ---------------------------------------------------------------- the lighthouse keeper: barnaby, with the lamp itself for a hat
+def gull(up=None):
+    """Middle of the body at the origin, looking right. `up`: wings high (1), low (-1), or folded (None)."""
+    w = worked('#A8B4CC', '#FAFCFF', '#FFFFFF', '#FFFFFF', rough=0.5, coat=0.2, wear=0.1, dirt=0.3, soot='#38405C')
+    g = worked('#4C5C80', '#8CA0C4', '#B4C4E0', '#F0F6FF', rough=0.5, coat=0.2, wear=0.2, dirt=0.3)
+    ink = rig.material('gink', '#141A2C', rough=0.3)
+    y = enamel('#FFB42E', '#B8640C', '#FFE28A', 0.25)
+    K.loft([(-14, 0, -1.4), (-7, 0, -0.6), (0, 0, 0), (6, 0, 2.6), (9, 0, 6)], [0.8, 4.4, 6, 5, 3.6], [1.4, 4.2, 5.6, 4.6, 3.6], w, n=30, sides=18)
+    ball(5.2, w, at=(9.4, 0, 7.6))
+    K.loft([(13, 0, 7.4), (17, 0, 7.0), (20, 0, 5.4)], [2.0, 1.5, 0.3], [1.9, 1.3, 0.3], y, n=14, sides=10)
+    ball(1.35, ink, at=(11.2, -4.6, 8.8), detail=3)
+    ball(0.45, glow('#FFFFFF', 1.4), at=(11.6, -5.8, 9.4), detail=2)
+    for i in (-1, 0, 1):
+        K.loft([(-12, i * 1.6, -1), (-20, i * 3, -1.6 + i)], [1.6, 1.2], [0.6, 0.4], w, n=8, sides=8)
+    if up is None:
+        K.loft([(5, -4.6, 2), (-3, -6, 1.2), (-12, -4.6, -0.6), (-19, -2, -1.4)], [3.2, 4.6, 3.0, 0.4], [1.4, 1.8, 1.4, 0.3], g, n=24, sides=12)
+        K.loft([(-13, -4.4, -1.2), (-18, -2.6, -1.8), (-23, -1, -1.8)], [2.0, 1.5, 0.3], [1.2, 1, 0.3], ink, n=10, sides=8)
+        for x in (-1, 3):
+            tube([(x, -1.6, -5), (x, -1.6, -10), (x + 2.6, -2.6, -10.4)], 0.6, y)
+        return
+    for s in (-1, 1):
+        tip_ = (-8 + 3 * s, s * -9, 21 if up > 0 else -13)
+        mid = (0 + 3 * s, s * -9, 13 if up > 0 else 1)
+        K.loft([(3, s * -3, 2.6), mid, tip_], [5.4, 4.8, 1.6], [1.2, 1, 0.5], g if s > 0 else w, n=24, sides=12)
+        K.loft([tuple(a + (b - a) * 0.72 for a, b in zip(mid, tip_)), tuple(a + (b - a) * 1.32 for a, b in zip(mid, tip_))], [2.8, 0.4], [0.9, 0.3], ink, n=10, sides=8)
 
 
-PLACED = {'admiral_shipA': (-20, -8)}
+def lighthouse():
+    f = start(-22)
+    fc = Face()
+    gold = sailor()['gold']
+    oil = worked('#A04E02', '#FFA60A', '#FFC83A', '#FFEFA0', rough=0.22, coat=0.9, relief='fine', strength=0.08, wear=0.35, dirt=0.45, soot='#5A2A04')
+    rope = worked('#8A5C30', '#F0D4A0', '#FFECC8', '#FFFFFF', rough=0.8, relief='brushed', strength=0.6, wear=0.4, dirt=0.6, soot='#4A2C14')
+    white = worked('#A8B0CC', '#FAFBFF', '#FFFFFF', '#FFFFFF', rough=0.45, coat=0.4, relief='fine', strength=0.15, wear=0.1, dirt=0.4, soot='#2A3050')
+    red = worked('#780A16', '#E22A30', '#FF625A', '#FFC4B4', rough=0.16, coat=1.0, wear=0.35, dirt=0.4, soot='#3C040C')
+    boot = worked('#0C3040', '#1C6C84', '#3CA4B8', '#B0F0F8', rough=0.2, coat=0.9, wear=0.4, dirt=0.4)
+    skin = hide('#7FA05A', '#33501E', '#C4E08C')
+    cream = hide('#EDE2B0', '#A0904C', '#FFFCDC')
+    iris = rig.gem('iris', '#2E8CF0', glow=0.7)
+    lit = glow('#FFF2B0', 1.5)
+    deep = K.noisy(K.mat('#0E6C84', rough=0.12, coat=1.0, metal=0.05), [(0.3, '#06384C'), (0.46, '#0E7488'), (0.6, '#1CA8A8'), (0.74, '#5CE0CC'), (0.86, '#D8FFF0')], scale=0.9, detail=5, emit=0.14)
+    C, RX, RY, RZ = (-7, 0, 38), 37, 28, 36
+
+    def on(a, e, k=1.0):
+        a, e = math.radians(a), math.radians(e)
+        return (C[0] + RX * k * math.cos(e) * math.cos(a), C[1] + RY * k * math.cos(e) * math.sin(a), C[2] + RZ * k * math.sin(e))
+
+    def twine(pts, r, closed=False):
+        """A rope: two strands about each other."""
+        n = len(pts)
+        for s in (0, math.pi):
+            tube([(x + r * 0.55 * math.cos(i * 1.15 + s), y + r * 0.3 * math.sin(i * 1.15 + s), z + r * 0.55 * math.sin(i * 1.15 + s)) for i, (x, y, z) in enumerate(pts)], r * 0.72, rope, closed=closed, res=2)
+        return n
+
+    def leg(x, y):
+        lathe([(8.6, 12), (9.0, 24), (3, 29)], oil, at=(x, y, 0))
+        lathe([(0.5, 0), (10.0, 0.3), (10.6, 2.6), (9.2, 7), (8.8, 13), (10.2, 14.6), (8.6, 15.6)], boot, at=(x, y, 0))
+        torus(9.8, 1.3, white, at=(x, y, 14.4))
+        ball(1, boot, at=(x + 4, y - 6, 3.6), scale=(6.6, 6.4, 4.2), detail=4)
+    with f.part('legB', (-28, 14, 22)):
+        leg(-28, 15)
+    with f.part('legA', (20, 14, 22)):
+        leg(20, 16)
+    with f.part('legC', (-27, -14, 22)):
+        leg(-27, -13)
+    with f.part('body', (-4, 0, 26)):
+        # the shell: deep water, with a net over it and glass floats in the net
+        ball(1, deep, at=C, scale=(RX, RY, RZ))
+        ball(1, cream, at=(-7, 0, 21), scale=(37, 28, 17))
+        for d in (-1, 1):
+            for a0 in range(-240, 80, 34):
+                pts = [(a0 + d * 0.78 * e, e) for e in range(4, 80, 5)]
+                tube([on(a, e, 1.015) for a, e in pts], 0.85, rope, res=2)
+        for a, e, r, c in ((-118, 30, 6.4, '#4CE0FF'), (-66, 47, 5.4, '#7CFFB8'), (-140, 58, 4.8, '#FFC84C'), (-38, 24, 4.4, '#FF8C6C'), (-92, 66, 4.0, '#4CE0FF')):
+            p = on(a, e, 1.08)
+            ball(r, rig.gem('float' + c[1:], c, glow=0.65), at=p)
+            q = math.radians(a)
+            torus(r, 0.75, rope, at=p, rot=(90, 0, a + 90))
+            torus(r, 0.75, rope, at=p, rot=(0, 0, 0))
+            del q
+        # a star of the sea that has come along
+        extrude(soft(B.star_points(6.4, 2.9, 5), 2), 2.4, worked('#A83414', '#FF7A3C', '#FFA868', '#FFE0B8', rough=0.6, relief='pebble', strength=0.4, wear=0.4), at=on(-88, 18, 1.05), rot=(-8, 12, 2), bevel=1)
+
+        def coat(u, v):
+            a = math.radians(-8 - 186 * v)
+            fold = math.sin(v * 24) * 1.0 * u
+            k = 1.035 + 0.17 * u + 0.02 * fold
+            return (C[0] + RX * k * math.cos(a) * 1.02, RY * k * math.sin(a) * 1.02, 40 - 24 * u - 3.5 * u * math.sin(v * math.pi) + 0.6 * fold), None
+        K.surface(18, 110, coat, oil, wrap=False).modifiers.new('s', 'SOLIDIFY').thickness = 1.8 * U
+        twine([coat(0.985, i / 110)[0] for i in range(111)], 1.9)
+        twine([on(a, 4, 1.05) for a in range(0, 360, 3)], 2.9, closed=True)
+        at_ = lambda u, v, o=1.4: (lambda p: (p[0], p[1] - o, p[2]))(coat(u, v)[0])  # noqa: E731
+        for v0, v1 in ((0.4, 0.54), (0.7, 0.84)):     # pockets with a flap, a toggle in the middle of each
+            flap = [(0.36, v0), (0.36, v1), (0.56, v1), (0.64, (v0 + v1) / 2), (0.56, v0)]
+            K.surface(8, 12, lambda u, v, v0=v0, v1=v1: (at_(0.36 + 0.24 * u, v0 + (v1 - v0) * v, 1.0), None), oil, wrap=False).modifiers.new('s', 'SOLIDIFY').thickness = 1.4 * U
+            tube([at_(*q, 1.8) for q in flap], 0.8, white, closed=True, smooth=False)
+            p = at_(0.55, (v0 + v1) / 2, 3)
+            tube([(p[0] - 3.2, p[1], p[2]), (p[0] + 3.2, p[1], p[2])], 1.5, boot)
+        # one coil of rope over his flank
+        for r in (6.6, 4.9, 3.2):
+            p = at_(0.55, 0.62, 2.4)
+            torus(r, 1.05, rope, at=p, rot=(90, 0, -8))
+        twine([on(82 + 0, 0, 0)] and [(33 + 0.6 * math.sin(i), -3 + 13 * math.cos(math.tau * i / 40), 33 + 13 * math.sin(math.tau * i / 40)) for i in range(40)], 3.0, closed=True)
+        ball(1, rig.material('hollow', '#0C2030', rough=0.8), at=(31.6, -3, 33), scale=(3.4, 12.4, 12.4))
+        ball(1, skin, at=(-47, 2, 23), scale=(8, 4, 4), rot=(0, 20, 0))
+    with f.part('gull', (-28, -2, 71)):
+        turned(gull, at=(-29, -4, 81), rot=(0, -8, -14))
+    if sys.argv[1] in ('still', 'quick'):
+        with f.part('flyA', (0, 0, 60)):
+            turned(lambda: gull(1), at=(0, 0, 60) if sys.argv[1] == 'still' else (-2, 0, 122), rot=(0, -8, -12))
+    face_at = dict(at=(51, -13, 53), rot=(3, 0, 46))
+    big = 1.16
+    with f.part('neck', (30, -4, 31)):
+        tube([(27, -3, 32), (39, -7, 34), (49, -12, 44)], 8.8, skin, radii=[1.05, 1, 0.95])
+        turned(lambda: (smooth_lathe([(11.6, -5), (12.8, 0), (15.6, 7), (14.4, 7.6), (11, 1)], oil), torus(15, 1.5, rope, at=(0, 0, 7)), torus(11.8, 1.5, rope, at=(0, 0, -5))), at=(40, -7.4, 34), rot=(0, 50, 14))
+    with f.part('head', (45, -10, 42), under=('hat',)):
+        def head():
+            ball(1, skin, at=(0, 0, 3), scale=(18.4, 17, 16.4))
+            ball(1, skin, at=(0, -9.4, -5.6), scale=(14, 12, 9.4))
+            for x in (-2.6, 2.6):
+                ball(1, fc.ink, at=(x, -20.8, -0.2), scale=(1.0, 0.8, 0.8), detail=3)
+            # a keeper's beard, in locks like surf over one soft mass
+            surf = K.fresnel('#DCE6F8', '#FFFFFF', emit=0.3, rough=0.6, metal_=0, blend=0.4, mid='#F6F9FF')
+            K.loft([(0, -10, -3), (0, -13, -11), (0, -14, -18), (0, -15, -23)], [16.5, 14.6, 9.6, 2.6], [7, 7.6, 5.6, 2], surf, n=24, sides=28)
+            for row_, (n, z, y, L_, r) in enumerate(((9, -9, -14, 13, 3.8), (7, -8, -17.6, 10, 3.6), (5, -7.4, -19.6, 6.4, 3.0))):
+                for i in range(n):
+                    k = -1 + 2 * i / (n - 1)
+                    x0 = 15.5 * k * (1 - 0.14 * row_)
+                    y0 = y + 9 * k * k
+                    K.loft([(x0, y0, z + 7 * k * k), (x0 * 0.92, y0 - 1.6, z - L_ * 0.45 + 5 * k * k), (x0 * 0.6 + 1.2 * math.sin(i * 2), y0 - 0.6, z - L_ * (1 - 0.35 * k * k)), (x0 * 0.5 + 2.4 * math.sin(i * 2), y0 - 1.8, z - L_ * (1.12 - 0.35 * k * k))],
+                           [r, r * 1.2, r * 0.8, 0.4], [r * 0.6, r * 0.7, r * 0.5, 0.3], surf, n=20, sides=10)
+            fc.smile(0, -23.4, -8.4, 4.0, 1.0)
+            for x in (-7.8, 7.8):
+                fc.eye(x, -14.6, 7.4, 7.6, 9.2, iris, look=0.12 * (1 if x < 0 else -0.2))
+                ball(1, skin, at=(x, -14.4, 14.8), scale=(8.6, 6.0, 4.0))
+                s = 1 if x > 0 else -1
+                K.loft([(x - s * 5.4, -18.6, 18.6), (x, -20.2, 21.4), (x + s * 6, -18.2, 19.8), (x + s * 9.8, -15, 17.6)], [1.6, 2.8, 2.6, 0.4], [1.4, 2.2, 2, 0.3], white, n=24, sides=12)
+                K.loft([(s * 0.4, -22.2, -3.4), (s * 5, -23, -4.0), (s * 11, -18.6, -5.4), (s * 16.6, -12.6, -3.6), (s * 18, -11, 0.4)], [2.6, 3.8, 3.6, 2.2, 0.3], [2, 2.8, 2.8, 2, 0.3], surf, n=32, sides=14)
+                ball(1, fc.blush, at=(s * 12.6, -14.8, 0.6), scale=(3.0, 1.4, 2.0))
+        L.group(L.collect(head), **face_at).scale = (big,) * 3
+    with f.part('lids', (52, -20, 68)):
+        L.group(L.collect(lambda: [fc.lid(x, -14.6, 7.4, 7.6, 9.2, skin, w=1.5) for x in (-7.8, 7.8)]), **face_at).scale = (big,) * 3
+    with f.part('grin', (58, -28, 44)):
+        L.group(L.collect(lambda: fc.grin(0, -23.8, -8.6, 5.0, 4.6)), **face_at).scale = (big,) * 3
+    with f.part('hat', (49, -8, 72)):
+        def lamp():
+            # a sou'wester that has become a tower: brim, stripes, gallery, lamp room, dome
+            smooth_lathe([(16, 1), (25, -3.4), (26.6, -2.6), (24, 0.6), (17.4, 3.6)], oil)
+            torus(25.6, 1.1, rope, at=(0, 0, -2.8))
+            for i, m_ in enumerate((white, red, white, red)):
+                z, r = 2 + 4.6 * i, 17.4 - 1.2 * i
+                smooth_lathe([(r - 0.4, z), (r, z + 0.4), (r - 1.0, z + 4.2), (r - 1.4, z + 4.7)], m_)
+            smooth_lathe([(12, 20), (17.4, 21), (17.8, 22.6), (12, 23)], gold)
+            for i in range(14):
+                a = math.tau * i / 14
+                tube([(16.6 * math.cos(a), 16.6 * math.sin(a), 22), (16.6 * math.cos(a), 16.6 * math.sin(a), 28)], 0.55, gold, res=2)
+            for z in (25.4, 28.2):
+                torus(16.6, 0.6, gold, at=(0, 0, z))
+            core = K.fresnel('#FFB01E', '#FFFFFF', emit=1.7, rough=0.1, metal_=0, blend=0.5, mid='#FFE68A')
+            smooth_lathe([(5, 23), (10.6, 26), (11.6, 31.5), (10.6, 37), (5, 40)], core)
+            for z in (26.6, 29, 31.5, 34, 36.4):
+                torus(11.6 - 0.05 * (z - 31.5) ** 2, 0.55, glow('#FFFFFF', 1.7), at=(0, 0, z))
+            for i in range(8):
+                a = math.tau * (i + 0.5) / 8
+                tube([(12.6 * math.cos(a), 12.6 * math.sin(a), 23), (12.6 * math.cos(a), 12.6 * math.sin(a), 40)], 0.75, gold, res=2)
+            smooth_lathe([(15.6, 38.6), (16, 40.2), (13.6, 43.6), (8, 48), (2.4, 50.4), (0.1, 50.8)], red)
+            torus(15.4, 1.0, gold, at=(0, 0, 39.4))
+            ball(2.8, gold, at=(0, 0, 52.4), detail=4)
+            tube([(0, 0, 53), (0, 0, 59)], 0.6, gold, radii=[1, 0.4])
+        turned(lamp, at=(49, -9, 72.5), rot=(-7, -3, 46)).scale = (0.94,) * 3
+    with f.part('armR', (22, -18, 24)):
+        limb(oil, [(20, -18, 30), (31, -27, 23), (41, -28, 29)], 7.6)
+        turned(lambda: (smooth_lathe([(8.2, -4), (9.8, 0), (10, 5), (8.4, 5.4)], oil), torus(9.8, 1.3, rope, at=(0, 0, 4))), at=(37, -27.6, 26.4), rot=(0, 56, -4))
+    hold_ = (46, -30, 31)
+    with f.part('bell', hold_):
+        def bell():
+            shine = worked('#7A4410', '#F6B440', '#FFE08A', '#FFFBE0', metal=0.95, rough=0.12, coat=0.6, relief='pebble', strength=0.04, wear=0.8, dirt=0.5)
+            for i in range(3):
+                ball(2.6 - 0.2 * i, rope, at=(0, 0, 13.4 - 3.4 * i), scale=(1.1, 1.1, 0.8), detail=4)
+            torus(4.2, 1.5, gold, at=(0, 0, -2), rot=(90, 0, 0))
+            smooth_lathe([(0.1, -5), (6, -5.6), (9.6, -9), (11, -15), (12.4, -22), (16.4, -28.6), (17.6, -31.6), (16.6, -33), (13, -31), (9, -20)], shine)
+            for z, r in ((-12.4, 10.8), (-26.2, 15.0), (-30.8, 17.6)):
+                torus(r, 0.9, gold, at=(0, 0, z))
+            star5(4.6, white, (0, -12.4, -19.4), rot=(-10, 0, 0), thick=1.6)
+            ball(4.2, gold, at=(0, 0, -34), detail=4)
+        turned(bell, at=hold_, rot=(0, -9, 22))
+    with f.part('hand', hold_):
+        ball(1, skin, at=(46, -31, 31), scale=(8.0, 7.6, 7.6))
+        for i in range(3):
+            ball(1, skin, at=(48.8 + i * 0.4, -36.4, 35.6 - i * 4.4), scale=(3.8, 3.4, 2.5), detail=4)
+    f.point('tip', (58, -30, 12))
+    return f
+
+
+def lighthouse_extra(only):
+    want = lambda n: not only or n in only  # noqa: E731
+    for n, up in (('flyA', 1), ('flyB', -1)):
+        if want(n):
+            shot_('lighthouse', n, lambda up=up: turned(lambda: gull(up), at=(0, 0, 60), rot=(0, -8, -12)), px=3.4, line=0.9, quality=74, joint=(0, -60))
+    for n, way in (('beamR', 1), ('beamL', -1)):
+        if want(n):     # light in the air, painted: a cone that fades to its end and to its sides
+            import numpy as np
+            W, H, px = 92, 84, 1.8
+            x, y = np.meshgrid((np.arange(int(W * px)) + 0.5) / px, (np.arange(int(H * px)) + 0.5) / px - H / 2)
+            wide = 6.4 + 0.38 * x
+            e = np.abs(y) / wide
+            a = np.clip(1 - e, 0, 1) ** 0.8 * (0.35 + 0.65 * np.clip(1 - e * 2.2, 0, 1)) * (1 - x / W) ** 0.95 * np.clip(x / 3, 0, 1)
+            rgb = np.stack([np.full_like(a, 255), 236 + 14 * (1 - x / W), 150 + 90 * (1 - x / W) * np.clip(1 - e, 0, 1)], -1)
+            im = Image.fromarray(np.dstack([rgb, 255 * a]).clip(0, 255).astype('uint8'), 'RGBA')
+            if way < 0:
+                im = im.transpose(Image.FLIP_LEFT_RIGHT)
+            B.save(im, f'buddy/lighthouse_{n}', 70)
+            paths = os.path.join(rig.ROOT, 'art', 'buddyskin_b.json')
+            have = json.load(open(paths))
+            hat = have['lighthouse_hat']['box']     # it starts in the lamp
+            lx, ly = round(hat[0] + hat[2] / 2, 1), round(hat[1] + hat[3] * 0.36, 1)
+            have[f'lighthouse_{n}'] = {'box': [lx if way > 0 else lx - W, ly - H / 2, W, H], 'joint': [lx, ly]}
+            json.dump(have, open(paths, 'w'), indent=0, sort_keys=True)
+
+
+# ---------------------------------------------------------------- the gingerbread cottage: mossy, baked
+RED_, WHITE_, WOOL_ = (K.ramp([c, c], 2)[0] for c in ('#F0283C', '#FFFDFA', '#2C9C4C'))
+
+
+def baked():
+    return dict(
+        dough=worked('#6A2E0C', '#C8763A', '#E49A58', '#FFD49C', rough=0.75, coat=0.06, relief='pebble', strength=0.28, wear=0.4, dirt=0.55, soot='#3C1606'),
+        wall=worked('#5A240A', '#A8561F', '#CC7C3C', '#F4BC80', rough=0.8, coat=0.04, relief='pebble', strength=0.34, wear=0.45, dirt=0.6, soot='#341204'),
+        icing=worked('#C8B4C0', '#FFFCFA', '#FFFFFF', '#FFFFFF', rough=0.26, coat=0.8, wear=0.05, dirt=0.22, soot='#A07888'),
+        red=worked('#900A1C', '#F0283C', '#FF6A6A', '#FFD0C8', rough=0.12, coat=1.0, wear=0.2, dirt=0.3),
+        gum={k: K.fresnel(b, '#FFFFFF', emit=0.28, rough=0.3, metal_=0, blend=0.28, mid=c) for k, b, c in (
+            ('r', '#D8142C', '#FF4C54'), ('g', '#10943C', '#3CD868'), ('y', '#E88A08', '#FFC83C'), ('b', '#1C6CD8', '#54B4FF'), ('p', '#B02CB0', '#F47CEC'))})
+
+
+def gumdrop(r, mat, at, rot=(0, 0, 0)):
+    turned(lambda: smooth_lathe([(r * 0.96, 0), (r, r * 0.24), (r * 0.8, r * 0.95), (r * 0.44, r * 1.34), (0.1, r * 1.46)], mat), at=at, rot=rot)
+
+
+def cane(z0, z1, r, bend, icing, red, w=2.6):
+    """A candy cane along z with its hook to the left, its stripe wound round it."""
+    path = [(0, 0, z0 + (z1 - z0) * i / 30) for i in range(31)] + [(-bend + bend * math.cos(math.pi * i / 16), 0, z1 + bend * math.sin(math.pi * i / 16)) for i in range(1, 20)]
+    n = len(path)
+    paint = K.vcol(rough=0.14, coat=1.0, emit=0.05)
+
+    def sk(u, v):
+        i = min(n - 1.001, u * (n - 1))
+        j = int(i)
+        k = i - j
+        p = [a + (b - a) * k for a, b in zip(path[j], path[j + 1])]
+        dx, dz = path[j + 1][0] - path[j][0], path[j + 1][2] - path[j][2]
+        q = math.hypot(dx, dz) or 1
+        nx, nz = dz / q, -dx / q
+        a = math.tau * v
+        end = min(1, (min(u, 1 - u) * 60) ** 0.5) if min(u, 1 - u) * 60 < 1 else 1
+        c = (u * w * 3.4 + v) % 1
+        return (p[0] + nx * r * end * math.cos(a), r * end * math.sin(a), p[2] + nz * r * end * math.cos(a)), (RED_ if c < 0.42 else WHITE_)
+    K.surface(260, 40, sk, paint)
+
+
+def gingermoss():
+    f = start(8)
+    fc = Face()
+    fc.blush = rig.material('blush', '#FF7A6E', rough=0.6, emit='#FF5A4C', emit_strength=0.16)
+    m = baked()
+    dough, wall, icing, red, gum = m['dough'], m['wall'], m['icing'], m['red'], m['gum']
+    warm = glow('#FFC24A', 1.6)
+    iris = rig.gem('iris', '#2FA84C', glow=0.7)
+    wool = K.vcol(rough=0.85)
+    rnd = random.Random(6)
+
+    def pipe_(pts, r=1.0, closed=False):
+        tube(pts, r, icing, closed=closed, res=3)
+    with f.part('tail', (-40, 8, 12)):
+        K.loft([(-24, 9, 9), (-46, 9, 8), (-60, 5, 13), (-67, -3, 24), (-62, -10, 32), (-54, -9, 31)], [9, 8, 6, 4.6, 3.6, 2.4], [7, 6, 5, 4.4, 3.4, 2.4], dough, n=44, sides=20)
+        pipe_([(-44, 0.6, 12), (-50, 0.4, 8), (-55, -1, 14), (-60, -3.6, 13), (-62, -6, 20), (-67, -7.6, 22), (-64, -10.6, 27)], 0.95)
+    with f.part('cane', (-62, -4, 30)):
+        turned(lambda: (cane(-26, 34, 3.7, 9, icing, red), torus(4.4, 1.4, m['gum']['g'], at=(0, 0, 14)), [K.loft([(0, -3.4, 14), (s * 6, -5, 18.6), (s * 10, -4.6, 13), (0, -3.4, 14)], [1, 2.8, 2.6, 1], [0.8, 1.2, 1.2, 0.8], gum['g'], n=20, sides=10) for s in (-1, 1)], ball(2.4, gum['r'], at=(0, -5.4, 14.4))),
+               at=(-61, -11, 32), rot=(0, -9, 0))
+    with f.part('body', (0, 0, 8)):
+        K.loft([(-50, 5, 7), (-34, 2, 9), (-8, 0, 10), (18, 0, 11), (33, -1, 17), (39, -3, 25), (39.6, -3, 31)], [5, 8.5, 10, 11, 13, 12, 5], [7, 14, 18, 17, 14, 12, 5], dough, n=54, sides=30)
+        ball(12.6, dough, at=(39.6, -3, 31), scale=(1, 1, 0.95))
+        K.loft([(6, 2, 10), (27, 0, 13), (38, -2, 24), (40, -3, 38)], [13, 13, 12.5, 12], [12, 13, 13, 12], dough, n=30, sides=26)
+        # icing along his foot, and three gumdrops for buttons
+        pipe_([(-48 + 96 * i / 60, -17.4 * math.sin(math.pi * (0.1 + 0.84 * i / 60)) - 1.6, 5 + 2.4 * math.sin(i * 1.25)) for i in range(61)], 1.25)
+        for i, k in enumerate('gyr'):
+            gumdrop(3.7, gum[k], (43.6 + 1.6 * math.sin(i), -15.4 + 0.4 * i, 8.6 + 6.2 * i), rot=(84, 0, 20))
+    with f.part('scarf', (38, -3, 28)):
+        def knit():
+            def ring(u, v):
+                a, b = math.tau * u, math.tau * v
+                r = 5.4 + 0.5 * math.sin(a * 44) * abs(math.sin(b * 3 + (a * 22) % 1))
+                return ((15 + r * math.cos(b)) * math.cos(a), (14 + r * math.cos(b)) * math.sin(a), r * 0.92 * math.sin(b)), (WOOL_ if int(u * 14) % 2 else WHITE_)
+            K.surface(280, 24, ring, wool, caps=False)
+
+            def end(u, v):
+                k = 2 * v - 1
+                x = -4 + 2.4 * math.sin(u * 3) + 6 * k
+                return (x, -19.4 - 2.4 * math.sin(u * 2.6) + 0.5 * math.sin(v * 40), -2 - 22 * u), (WOOL_ if int(u * 5) % 2 else WHITE_)
+            K.surface(50, 30, end, wool, wrap=False).modifiers.new('s', 'SOLIDIFY').thickness = 2.4 * U
+            for i in range(6):
+                tube([(-7.4 + i * 2.2, -20.6, -24), (-7.8 + i * 2.3, -20.6, -29)], 0.9, icing)
+        turned(knit, at=(37, -3, 27), rot=(0, 16, -10))
+    for n, x0, x1, z1 in (('L', 34, 35, 80), ('R', 46, 61, 74)):
+        rot = (4, -4 if n == 'L' else 5, 16)
+        with f.part('neck' + n, (x0, -4, 48)):
+            K.loft([(x0 + 1, -3, 43), (x0 - (3 if n == 'L' else -3), -4, 58), (x1, -6, z1 - 6)], [6.4, 4.6, 5.2], [6.4, 4.6, 5.2], dough, n=20, sides=20)
+
+            def eye(n=n):
+                ball(12.0, dough, at=(0, 3, 0))
+                fc.eye(0, -5.4, -0.4, 9.2, 10.2, iris, 0.12)
+                # a dollop of icing with a gumdrop on it
+                smooth_lathe([(11.4, 6.2), (12.9, 6.8), (12.6, 9.6), (9, 13.4), (4, 15.4), (0.1, 15.8)], icing, at=(0, 1.4, 0))
+                for i in range(11):
+                    a = math.tau * i / 11
+                    ball(1, icing, at=(12.2 * math.cos(a), 1.4 + 12.2 * math.sin(a), 6.4 - 1.3 * (i % 3)), scale=(2.7, 2.7, 3.0), detail=3)
+                gumdrop(4.8, gum['r' if n == 'L' else 'g'], (0, 1, 14.4))
+            turned(eye, at=(x1, -8, z1), rot=rot)
+        with f.part('lid' + n, (x1, -14, z1 + 6)):
+            turned(lambda: fc.lid(0, -5.6, -0.6, 9.4, 10.2, dough, w=1.7), at=(x1, -8, z1), rot=rot)
+    with f.part('head', (38, -4, 30)):
+        def face():
+            ball(1, dough, scale=(19, 17, 15.5))
+            fc.smile(0, -18.0, -4.4, 5.8, 1.3)
+            for s in (-1, 1):
+                ball(1, fc.blush, at=(s * 12.6, -12.4, 1.0), scale=(3.8, 1.8, 2.6), rot=(0, 0, s * 30))
+                # icing where another has a moustache
+                K.loft([(0, -18.2, 1.0), (s * 5, -18.6, 0.2), (s * 10, -16.6, 0.4), (s * 14, -14.2, 4.6)], [2.2, 3.0, 2.4, 0.5], [1.7, 2.2, 1.9, 0.4], icing, n=26, sides=12)
+            gumdrop(2.9, gum['r'], (0, -16.8, 4.0), rot=(82, 0, 0))
+            pipe_([(9 * math.sin(a), -13.4 + 5 * abs(math.sin(a)), 10 + 2.4 * math.cos(a * 3)) for a in [-1.3 + 2.6 * i / 24 for i in range(25)]], 0.95)
+        turned(face, at=(40, -6, 42), rot=(0, 0, 18))
+    with f.part('grin', (43, -22, 40)):
+        turned(lambda: fc.grin(0, -18.4, -5.0, 6.0, 4.8), at=(40, -6, 42), rot=(0, 0, 18))
+    # the house. Its gable looks at us a little from the side, so that the roof shows its candy
+    HOUSE = dict(at=(-15, 3, 10), rot=(0, 0, 24))
+    W_, D_, EAVE, TOP = 25, 23, 34, 62
+    with f.part('bodyShell', (6, 0, 16)):
+        def walls():
+            extrude(soft([(-W_, 0), (W_, 0), (W_, EAVE), (0, TOP), (-W_, EAVE)], 1), D_ * 2, wall, bevel=1.4)
+            front = -D_ - 0.4
+            for x in (-W_, W_):       # beads of icing up the corners
+                for i in range(9):
+                    ball(2.7, icing, at=(x, front + 0.8, 2 + i * 4.0), scale=(1, 1, 0.86), detail=3)
+            for i in range(9):
+                ball(2.6, icing, at=(-W_ - 0.2, D_ - 1, 2 + i * 4.0), detail=3)
+            for i in range(6):
+                ball(2.6, icing, at=(-W_ - 0.4, -D_ + 6 + i * 6.8, 2), detail=3)
+            # the door: a biscuit, with a wreath
+            door = [(-8, 0), (8, 0), (8, 16), (5.4, 21.4), (0, 23.4), (-5.4, 21.4), (-8, 16)]
+            extrude(soft(door, 1), 2.4, dough, at=(4, front - 0.6, 1), bevel=0.8)
+            pipe_([(4 + x, front - 2.4, 1 + z) for x, z in door[1:] + door[:1]], 1.25)
+            torus(3.7, 1.35, gum['g'], at=(4, front - 2.6, 15), rot=(90, 0, 0))
+            ball(1.3, gum['r'], at=(4, front - 4.2, 11.4), detail=3)
+            ball(1.2, gum['y'], at=(9.4, front - 2.6, 9), detail=3)
+            # windows of clear sugar with the lamp lit behind them
+            for x, z, r in ((-14, 14, 5.4), (0, 43, 5.6)):
+                extrude(L.ngon(r, 24) if hasattr(L, 'ngon') else [(r * math.cos(math.tau * i / 24), r * math.sin(math.tau * i / 24)) for i in range(24)], 1.8, warm, at=(x, front - 0.4, z), bevel=0.3)
+                torus(r, 1.25, icing, at=(x, front - 1.6, z), rot=(90, 0, 0))
+                for h in (0, 1):
+                    tube([(x - r * h, front - 1.8, z - r * (1 - h)), (x + r * h, front - 1.8, z + r * (1 - h))], 0.8, icing)
+            for s in (-1, 1):
+                ball(2.0, gum['b' if s < 0 else 'p'], at=(s * 11, front - 0.6, 37), scale=(1, 0.7, 1), detail=4)
+            pipe_([(-W_ + 3 + (2 * W_ - 6) * i / 40, front - 0.8, 28.4 - 2.4 * abs(math.sin(i * math.pi / 8))) for i in range(41)], 1.05)
+            extrude([(-6, -6.4), (6, -6.4), (6, 6.4), (-6, 6.4)], 1.8, warm, at=(-W_ - 0.4, 2, 18), rot=(0, 0, -90), bevel=0.4)
+            pipe_([(-W_ - 1.8, 2 + a, 18 + b) for a, b in ((-6, -6.4), (6, -6.4), (6, 6.4), (-6, 6.4))], 1.2, closed=True)
+        turned(walls, **HOUSE)
+    with f.part('bodyLid', (-15, 0, 48)):
+        def roof():
+            # the gable comes along, or one would look up into the roof
+            extrude([(-W_ + 0.6, EAVE - 0.6), (W_ - 0.6, EAVE - 0.6), (0, TOP - 0.6)], 2, wall, at=(0, -D_ - 0.8, 0), bevel=0.5)
+            y0 = -D_ - 1.8
+            extrude([(5.6 * math.cos(math.tau * i / 24), 5.6 * math.sin(math.tau * i / 24)) for i in range(24)], 1.8, warm, at=(0, y0, 43), bevel=0.3)
+            torus(5.6, 1.25, icing, at=(0, y0 - 1.2, 43), rot=(90, 0, 0))
+            for h in (0, 1):
+                tube([(-5.6 * h, y0 - 1.4, 43 - 5.6 * (1 - h)), (5.6 * h, y0 - 1.4, 43 + 5.6 * (1 - h))], 0.8, icing)
+            for s in (-1, 1):
+                ball(2.0, gum['b' if s < 0 else 'p'], at=(s * 11, y0, 37), scale=(1, 0.7, 1), detail=4)
+            sl = math.atan2(TOP - EAVE, W_)
+            over = 8
+            for s in (-1, 1):
+                a = (0, TOP + 3.6)
+                b = (s * (W_ + over), TOP + 3.6 - (W_ + over) * math.tan(sl))
+                nx, nz = s * math.sin(sl), math.cos(sl)
+                slab = lambda o0, o1, k0=0.0, k1=1.0: [(a[0] + (b[0] - a[0]) * k + nx * o, a[1] + (b[1] - a[1]) * k + nz * o) for k, o in ((k0, o0), (k1, o0), (k1, o1), (k0, o1))]  # noqa: E731
+                extrude(slab(-2, 2), D_ * 2 + 13, dough, bevel=1.0)
+
+                def snow(u, v, s=s, a=a, b=b, nx=nx, nz=nz):
+                    y = -D_ - 8.2 + (2 * D_ + 16.4) * v
+                    k = (-0.02 + (0.68 + 0.1 * math.sin(v * 21) + 0.07 * math.sin(v * 47 + 1)) * u)
+                    o = 2.2 + 3.6 * min(1, (1 - u) * 5) ** 0.5 * min(1, v * 12, (1 - v) * 12) ** 0.5 + 0.5 * math.sin(v * 13 + u * 5)
+                    return (a[0] + (b[0] - a[0]) * k + nx * o, y, a[1] + (b[1] - a[1]) * k + nz * o), None
+                K.surface(30, 90, snow, icing, wrap=False).modifiers.new('s', 'SOLIDIFY').thickness = 2.0 * U
+                # icing hangs from the gable edge in drops
+                y = -D_ - 7.0
+                pipe_([(a[0] + (b[0] - a[0]) * i / 24, y, a[1] + (b[1] - a[1]) * i / 24 + 0.6) for i in range(25)], 2.5)
+                for i in range(1, 9):
+                    k = i / 8.4
+                    d = (3.4, 6.4, 4.4, 7.4)[i % 4]
+                    p = (a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k)
+                    K.loft([(p[0], y, p[1]), (p[0], y - 0.4, p[1] - d * 0.6), (p[0], y - 0.4, p[1] - d)], [2.2, 1.6, 1.7], [1.8, 1.4, 1.5], icing, n=12, sides=10)
+                # and the sweets along the eaves and over the roof
+                for i in range(7):
+                    y_ = -D_ - 4 + i * 9.0
+                    gumdrop(3.2, gum['rgybp'[(i + (s > 0)) % 5]], (b[0] * 0.95 + nx * 2, y_, a[1] + (b[1] - a[1]) * 0.95 + nz * 2), rot=(0, s * math.degrees(sl), 0))
+                for i, (k, v) in enumerate(((0.42, 0.24), (0.3, 0.55), (0.52, 0.72), (0.2, 0.86), (0.56, 0.45))):
+                    y_ = -D_ - 8 + (2 * D_ + 16) * v
+                    gumdrop(3.0, gum['ybrgp'[i]], (a[0] + (b[0] - a[0]) * k + nx * 5.4, y_, a[1] + (b[1] - a[1]) * k + nz * 5.4), rot=(0, s * math.degrees(sl), 0))
+            for i in range(11):
+                ball(1, icing, at=(0, -D_ - 5 + i * 5.6, TOP + 8 + 0.6 * math.sin(i * 2)), scale=(5.4, 4.2, 3.8), detail=3)
+            # at the peak a round mint
+            mint = K.vcol(rough=0.14, coat=1.0)
+            K.surface(8, 96, lambda u, v: ((8.6 * u * math.cos(math.tau * v), -D_ - 10.6 - 1.4 * (1 - u * u), TOP + 5 + 8.6 * u * math.sin(math.tau * v)), RED_ if (v * 7 + u * 0.5) % 1 < 0.5 else WHITE_), mint, caps=False)
+            torus(8.4, 1.5, icing, at=(0, -D_ - 10, TOP + 5), rot=(90, 0, 0))
+        turned(roof, **HOUSE)
+    with f.part('chimney', (-28, 4, 72)):
+        def flue():
+            for i in range(4):
+                for j in range(2):
+                    box(6.6, 12, 4.6, dough if (i + j) % 2 else wall, at=(-3.4 + 6.8 * j, 0, i * 4.9), bevel=0.9)
+            box(17, 15, 4, icing, at=(0, 0, 19.6), bevel=1.6)
+            for x, d in ((-6.4, 5), (-2, 3), (2.6, 6), (6.6, 3.4)):
+                K.loft([(x, -7, 19), (x, -7.6, 19 - d)], [2.0, 1.5], [1.4, 1.3], icing, n=8, sides=10)
+        turned(flue, at=(-33, 2, 64), rot=(0, 0, 24))
+    with f.part('drift', (-10, 0, 14)):
+        # snow of icing sugar round the foot of the house
+        for i in range(15):
+            k = i / 14
+            a = math.pi * (1.04 + 0.9 * k)
+            ball(1, icing, at=(-13 + 36 * math.cos(a), 1 + 29 * math.sin(a), 6.0 + 1.4 * math.sin(i * 2.1)), scale=(7.4, 6, 5.4 + 1.6 * math.sin(i * 1.7)), detail=4)
+        for i, (k, c) in enumerate(((0.2, 'p'), (0.36, 'y'), (0.7, 'b'), (0.84, 'r'))):
+            a = math.pi * (1.04 + 0.9 * k)
+            gumdrop(4.0, gum[c], (-13 + 39 * math.cos(a), 1 + 33 * math.sin(a), 8), rot=(14, 0, 0))
+        turned(lambda: cane(0, 13, 2.1, 5, icing, red, w=1.6), at=(-32, -26, 8), rot=(0, -14, 0))
+    f.point('tip', (26, -5, 60))
+    return f
+
+
+def gingermoss_extra(only):
+    want = lambda n: not only or n in only  # noqa: E731
+
+    def flake():
+        g = glow('#F4FAFF', 1.25)
+        for i in range(6):
+            q = math.tau * i / 6
+            d = lambda r, o=0.0: (r * math.sin(q + o), 0, 60 + r * math.cos(q + o))  # noqa: E731,B023
+            tube([d(0), d(7.4)], 0.75, g)
+            for s in (-1, 1):
+                tube([d(4.2), d(6.8, 0.42 * s)], 0.6, g)
+        ball(1.7, glow('#8CD8FF', 1.3), at=(0, -0.6, 60), detail=3)
+
+    def heart():
+        m = baked()
+        pts = [(0, -7), (-7, 0), (-7.6, 4), (-4.6, 7), (-1.4, 6), (0, 3.6), (1.4, 6), (4.6, 7), (7.6, 4), (7, 0)]
+        extrude(soft(pts, 2), 3, m['dough'], at=(0, 0, 60), bevel=1)
+        tube([(x * 0.76, -2, 60 + z * 0.76) for x, z in soft(pts, 2)], 0.8, m['icing'], closed=True)
+        ball(1.6, m['gum']['r'], at=(0, -2, 60.6), detail=3)
+    for n, make in (('flakeA', flake), ('flakeB', flake), ('heartA', heart), ('heartB', heart)):
+        if want(n):
+            shot_('gingermoss', n, make, px=3.6, line=0 if 'fl' in n else 0.9, quality=72, joint=(0, -60))
+
+
+CAST = {'dragonsmith': dragonsmith, 'moonballerina': moonballerina, 'phantomquill': phantomquill, 'mushroomking': mushroomking, 'admiral': admiral, 'lighthouse': lighthouse, 'gingermoss': gingermoss}
+EXTRAS = {'dragonsmith': dragonsmith_extra, 'moonballerina': moonballerina_extra, 'phantomquill': phantomquill_extra, 'mushroomking': mushroomking_extra, 'admiral': admiral_extra, 'lighthouse': lighthouse_extra, 'gingermoss': gingermoss_extra}
+
+
+PLACED = {'admiral_shipA': (-20, -8), 'lighthouse_flyA': (0, -62)}
 SOFT = {'moonballerina_head': 76, 'moonballerina_moon': 60, 'moonballerina_mirror': 60}
 
 
