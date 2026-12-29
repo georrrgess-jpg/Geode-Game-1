@@ -41,7 +41,7 @@ const scene: VaultScene = {
         // everything stands still before the skin is there
         const time = t < HUSH ? t : Math.max(HUSH, t - (ARRIVE - HUSH));
         // the sky draws back behind the pillars of the observatory once the skin is there
-        const back = clamp01((t - ARRIVE - 0.25) / 0.9);
+        const back = clamp01((t - ARRIVE - 0.15) / 0.65);
         s.dim(0.7 * clamp01(t / 0.5) - 0.62 * back);
         const sky = { w: s.w, h: s.h, x: home.x, y: home.y, base: Math.min(s.w * 0.36, 150 * u), time };
         if (k > 0) cosmos.paint(ctx, { ...sky, k, after: t >= ARRIVE ? 1 : 0, sky: 1 - back }, dt, spark);
@@ -66,9 +66,9 @@ const scene: VaultScene = {
         } else {
           const q = t - ARRIVE;
           s.light(q < 0.2 ? 0.35 : 0);
-          // the sky, the wide rays and the glow would be too much paint at once: these two grow as the sky is gone
-          const clear = easeOut(clamp01((q - 1.15) / 0.5));
-          fx.rays({ x: home.x, y: home.y, r: Math.max(s.w, s.h) * (0.44 + 0.16 * clear), color: 'prism', alpha: 0.55, speed: 0.16, n: 18 }, Math.max(0.5, 1 - q));
+          // the sky, the wide rays and the glow would be too much paint at once: these two come as the sky is gone
+          const clear = easeOut(clamp01((q - 0.8) / 0.5));
+          if (clear > 0) fx.rays({ x: home.x, y: home.y, r: Math.max(s.w, s.h) * (0.36 + 0.16 * clear), color: 'prism', alpha: 0.55, speed: 0.16, n: 18 }, 0.55 * clear);
           if (clear > 0) fx.glow(home.x, home.y, 165 * u, '#7fe6ff', 0.4 * clear);
           s.plinth(clamp01(q / 0.3));
           const grow = clamp01(q / 0.36);

@@ -285,7 +285,8 @@ const scene: VaultScene = {
         s.dim(0.46 * wet - 0.32 * clamp01((t - OPEN) / 0.5));
         s.camera(sink * easeInOut(clamp01((t - 0.3) / 0.9)));
         wall(t, wet);
-        fx.glow(s.x, s.y, 250 * u, '#3f9dff', 0.3 * wet);
+        // smaller once the hall shines behind the skin
+        fx.glow(s.x, s.y, (215 - 85 * clamp01((t - OPEN + 0.1) / 0.2)) * u, '#3f9dff', 0.3 * wet);
         water(t);
         const lift = 40 * easeInOut(clamp01((t - RISE) / 0.5)) + (t > RISE && t < OPEN ? Math.sin((t - RISE) * 6) * 3 : 0);
         s.plinth(clamp01((t - OPEN + 0.12) / 0.26));
