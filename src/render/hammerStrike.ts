@@ -726,7 +726,8 @@ function sign(ctx: Ctx, id: HammerId, t: number, R: number): void {
 
 /** A blow that slid off: sparks along the skid, grey dust, a scratch that fades. No ring and no flash. */
 function drawGlance(ctx: Ctx, x: number, y: number, r: number, t: number): void {
-  if (t < 0.12) {
+  const still = calm();
+  if (!still && t < 0.12) {
     const k = 1 - t / 0.12;
     const s = r * 0.26 * (0.7 + 0.3 * k);
     ctx.globalAlpha = k;
@@ -739,7 +740,7 @@ function drawGlance(ctx: Ctx, x: number, y: number, r: number, t: number): void 
     ctx.restore();
   }
   ctx.lineCap = 'round';
-  for (let i = 0; i < 13; i++) {
+  for (let i = 0; !still && i < 13; i++) {
     const life = 0.34 * (0.5 + 0.5 * hash(seed + i * 4.1));
     if (t >= life) continue;
     const a = -0.5 + (hash(seed + i * 2.7) - 0.5) * 0.8; // all of them the way the face went
@@ -750,7 +751,7 @@ function drawGlance(ctx: Ctx, x: number, y: number, r: number, t: number): void 
     ctx.globalAlpha = 0.9 * (1 - t / life);
     streak(ctx, x + Math.cos(a) * v * go, y + Math.sin(a) * v * go + fall * t * 0.5, Math.cos(a) * v * slow, Math.sin(a) * v * slow + fall, 0.04, 2, i % 3 ? '#C98A5A' : '#E8D8C4');
   }
-  dust(ctx, x, y, r, t, 5, ASH, 1);
+  if (!still) dust(ctx, x, y, r, t, 5, ASH, 1);
   if (t < 0.4) {
     ctx.globalAlpha = 0.8 * (1 - t / 0.4);
     ctx.strokeStyle = '#EDE4DC';
@@ -758,7 +759,7 @@ function drawGlance(ctx: Ctx, x: number, y: number, r: number, t: number): void 
     ctx.beginPath();
     for (let i = 0; i < 3; i++) {
       ctx.moveTo(x - r * 0.02, y + r * (0.05 + i * 0.055));
-      ctx.lineTo(x + r * (0.3 - i * 0.05) * easeOutCubic(clamp(t / 0.09, 0, 1)), y + r * (0.13 + i * 0.055));
+      ctx.lineTo(x + r * (0.3 - i * 0.05) * (still ? 1 : easeOutCubic(clamp(t / 0.09, 0, 1))), y + r * (0.13 + i * 0.055));
     }
     ctx.stroke();
   }
@@ -766,7 +767,7 @@ function drawGlance(ctx: Ctx, x: number, y: number, r: number, t: number): void 
 
 function drawContact(ctx: Ctx, x: number, y: number, r: number, t: number): void {
   if (grade === 'MISS') {
-    if (!calm()) drawGlance(ctx, x, y, r, t);
+    drawGlance(ctx, x, y, r, t);
     return;
   }
   const jackpot = grade === 'JACKPOT';
