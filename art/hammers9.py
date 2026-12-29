@@ -340,7 +340,7 @@ def brazen():
     rose = [(k * math.cos(math.radians(a)), k * math.sin(math.radians(a))) for a, k in ((22.5 * i, (14.6, 6.4, 10.4, 6.4)[i % 4]) for i in range(16))]
     for s in (-1, 1):
         g = [cyl(10.4, 4, br, at=(0, s * 19.0, 0), rot=(90, 0, 0), bevel=1.0), extrude(rose, 2.6, pa, at=(0, s * 21.6, 0), bevel=0.7),
-             stone(6.4, 6.4, sea, pa, at=(0, s * 25.7, 0), rot=(0, 0, 0 if s < 0 else 180), claws=4, power=1.25), torus(10.6, 0.9, pa, at=(0, s * 21.0, 0), rot=(90, 0, 0))]
+             stone(6.4, 6.4, sea, pa, at=(0, s * 25.7, 0), rot=(0, 0, 0 if s < 0 else 180), claws=4, power=1.9), torus(10.6, 0.9, pa, at=(0, s * 21.0, 0), rot=(90, 0, 0))]
         L.group(g, at=(-2.0, 0, 0))
     # stepped finial with a stone of its own
     L.smooth_lathe([(12.0, 17), (12.6, 19.4), (9.6, 21.6), (10.2, 24), (6.0, 26), (5.4, 27.6), (6.6, 29)], br)
@@ -489,7 +489,7 @@ def plasma():
     swell = [(17.8 + 8.6 * math.cos(math.pi / 2 * (i - 8) / 8), -25 + 50 * i / 16) for i in range(17)]
     drum = along_x(lathe(swell, glass, sides=112))
     drum.visible_shadow = False
-    core = rig.material('core', '#0AA898', rough=0.12, coat=1.0, emit='#18D8C4', emit_strength=0.55, metal=0.2)
+    core = rig.material('core', '#0AA8B8', rough=0.12, coat=1.0, emit='#10C8E0', emit_strength=0.55, metal=0.2)
     core2 = rig.material('core2', '#B8FFF4', rough=0.1, coat=1.0, emit='#A8FFF0', emit_strength=0.85)
     for s in (-1, 1):
         o = crystal(23, 8.6, core, at=(s * -0.6, 0, 0), rot=(0, 90 * s, 0), tip=0.5)
@@ -500,15 +500,31 @@ def plasma():
         t = math.radians(a)
         o = crystal(9, 2.9, core2 if i % 2 else core, at=(x, 5 * math.cos(t), 5 * math.sin(t)), rot=(math.degrees(math.pi / 2 - t) * -1 + 0, 0, 0), tip=0.5)
         o.rotation_euler = (L.Vector((0.25 if x > 0 else -0.25, math.cos(t), math.sin(t)))).to_track_quat('Z', 'Y').to_euler()
-    pts = []
-    for i in range(97):
-        t = i / 96
-        a, r = t * math.tau * 3.0, 9.0 + 9.4 * math.sin(math.pi * t) ** 0.8
-        pts.append((-23 + 46 * t, r * math.cos(a), r * math.sin(a)))
-    tube(pts, 1.25, coil, res=3)
-    for k in range(9):
-        p = pts[6 + k * 10]
-        ball(1.5 if k % 2 else 2.1, hot, at=p, detail=3)
+    cyan, rose = L.ember_glow('#C8FBFF', '#0CC4F0', 1.25), L.ember_glow('#F0C8FF', '#A02CFF', 1.35)
+    for turn, mat in ((0, cyan), (math.pi, rose)):
+        pts = []
+        for i in range(97):
+            t = i / 96
+            a, r = t * math.tau * 2.2 + turn, 9.5 + 9.6 * math.sin(math.pi * t) ** 0.8
+            pts.append((-23 + 46 * t, r * math.cos(a), r * math.sin(a)))
+        tube(pts, 1.3, mat, res=3)
+        for k in range(8):
+            ball(1.4 if k % 2 else 2.1, hot, at=pts[7 + k * 11], detail=3)
+    # the far wall of the lantern is deep indigo, seen from inside only: light needs a night to shine in
+    m = rig.material('night', '#000000', rough=1.0)
+    n, l, p = L._nodes(m)
+    dust = n.new('ShaderNodeTexVoronoi')
+    dust.inputs['Scale'].default_value = 9.0
+    l.new(L._coords(n, l, (1, 1, 1)), dust.inputs['Vector'])
+    l.new(L._ramp(n, l, dust.outputs['Distance'], (0.05, '#E8F0FF'), (0.13, '#160A4A')), p.inputs['Emission Color'])
+    p.inputs['Emission Strength'].default_value = 1.0
+    geo, clear, mix = n.new('ShaderNodeNewGeometry'), n.new('ShaderNodeBsdfTransparent'), n.new('ShaderNodeMixShader')
+    l.new(geo.outputs['Backfacing'], mix.inputs[0])
+    l.new(clear.outputs[0], mix.inputs[1])
+    l.new(p.outputs[0], mix.inputs[2])
+    l.new(mix.outputs[0], n['Material Output'].inputs['Surface'])
+    wall = along_x(lathe([(r - 1.3, x) for r, x in swell], m, sides=96))
+    wall.visible_shadow = False
     # the cage: ribs that meet in small stars, a hoop round the waist
     for a in range(0, 360, 60):
         t = math.radians(a + 30)
@@ -606,17 +622,20 @@ def turn(name, frames, samples=20):
     sheet(name)
 
 
-def sheet(name, limit=375_000):
+SHEET = (384, 512)    # a frame in the game: what the stage of the Hammers page shows; rendered larger and brought down, it is crisper
+
+
+def sheet(name, limit=400_000):
     paths = [os.path.join(table.frames_dir(name), '%02d.png' % i) for i in range(table.FRAMES)]
     if not all(os.path.exists(p) for p in paths):
         return
-    w, h = table.W, table.H
+    w, h = SHEET
     page = Image.new('RGBA', (w * 4, h * 4), (0, 0, 0, 0))
     for i, p in enumerate(paths):
-        page.paste(trim(Image.open(p).convert('RGBA'), GLOW.get(name, 0), True), (i % 4 * w, i // 4 * h))
+        page.paste(trim(Image.open(p).convert('RGBA'), GLOW.get(name, 0), True).resize(SHEET, Image.LANCZOS), (i % 4 * w, i // 4 * h))
     out = os.path.join(rig.ASSETS, 'hammer', name + '_turn.webp')
-    for quality in (80, 74, 68, 62, 56, 50):
-        page.save(out, 'WEBP', quality=quality, alpha_quality=80, method=6)
+    for quality in (76, 70, 64, 58, 52):
+        page.save(out, 'WEBP', quality=quality, alpha_quality=72, method=6)
         if os.path.getsize(out) <= limit:
             break
     print('SHEET', name, 'quality', quality, os.path.getsize(out), flush=True)

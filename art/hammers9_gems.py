@@ -30,8 +30,10 @@ def _set(rx, rz, mat, bezel, at, rot=(0, 0, 0), sides=10, claws=4):
     """hammers_lib.set_gem with a stone of glass over a lit foil, lifted clear of what it is set on."""
     color = mat.get('hex')
     if not color:
-        return L.set_gem(rx, rz, mat, bezel, at, rot, sides, claws)
-    g = stone(rx, rz, color, bezel, at=(0, 0, 0), sides=min(sides, 8), claws=claws, power=1.4)
+        g = L.set_gem(rx, rz, mat, bezel, at, rot, sides, claws)
+        MADE.append(('set_gem', (rx,), dict(at=at), g))
+        return g
+    g = stone(rx, rz, color, bezel, at=(0, 0, 0), sides=min(sides, 8), claws=claws, power=1.8)
     for o in g.children:
         o.location.y -= min(rx, rz) * 0.30 * U
     MADE.append(('set_gem', (rx,), dict(at=at), g))
@@ -133,7 +135,7 @@ SILVER = ('#C8D6E8', '#FFFFFF', 0.9, 0.2)
 # ---------------------------------------------------------------- magnet: lightning caught between two poles
 def magnet():
     built('magnet')
-    drop([o for n, a, k, o in MADE if n == 'cyl' and k.get('sides') == 5 and hash(o.name) % 5 > 1])   # a thinner fur
+    drop([o for i, o in enumerate(find('cyl', lambda a, k: k.get('sides') == 5)) if i % 4])   # a thinner fur
     enamel = worked('#0A2A7A', '#1650C8', '#3C84F4', edge='#A8D0FF', metal=0.35, rough=0.16, coat=1.0, strength=0, wear=0.4, dirt=0.4, soot='#04103A')
 
     def bow(e, cx, cz):
@@ -251,10 +253,10 @@ def fever():
     sep = n.new('ShaderNodeSeparateXYZ')
     l.new(L._coords(n, l, (1, 1, 1)), sep.inputs[0])
     up = N._math(n, l, 'MULTIPLY_ADD', sep.outputs[2], 1 / (24 * U), 0.0)
-    l.new(L._ramp(n, l, up, (0.0, '#FFF6C0'), (0.95, '#D81E02'), (0.28, '#FFD23C'), (0.6, '#FF7A10')), p.inputs['Emission Color'])
-    p.inputs['Emission Strength'].default_value = 1.25
+    l.new(L._ramp(n, l, up, (0.0, '#FFE88A'), (0.80, '#C41602'), (0.20, '#FFB820'), (0.48, '#FF6208')), p.inputs['Emission Color'])
+    p.inputs['Emission Strength'].default_value = 1.0
     S.MOVES[:] = [mv for mv in S.MOVES if mv.__name__ != 'lick']
-    for i, (x, high, wide, sway, y) in enumerate(((-13, 12, 3.4, -2.6, -19.6), (-8.4, 19, 4.4, 3.0, -18.6), (-2.6, 24, 5.2, -3.4, -18.0), (3.6, 18, 4.4, 3.4, -18.8), (8.2, 11.5, 3.2, 2.0, -19.8),
+    for i, (x, high, wide, sway, y) in enumerate(((-13, 15, 3.0, -2.6, -19.6), (-8.4, 23, 3.8, 3.0, -18.6), (-2.6, 28, 4.6, -3.4, -18.0), (3.6, 22, 3.8, 3.4, -18.8), (8.2, 14, 2.8, 2.0, -19.8),
                                                   (-5.4, 11, 2.7, -1.8, -21.4), (1.0, 12, 2.9, 2.0, -21.4))):
         o = tube([(0, 0, 0), (-0.35 * sway, 0, high * 0.25), (0.15 * sway, 0, high * 0.55), (1.0 * sway, 0, high * 0.8), (0.5 * sway, 0, high)], wide, m,
                  radii=[0.75, 1.0, 0.62, 0.26, 0.02], res=8)
@@ -524,7 +526,7 @@ def starfall():
     for s in (-1, 1):     # the heart, larger, in a corona
         rays = [((15.4 if i % 2 == 0 else 9.6) * math.cos(math.pi * i / 10), (15.4 if i % 2 == 0 else 9.6) * math.sin(math.pi * i / 10)) for i in range(20)]
         extrude(rays, 2.2, pa, at=(5, s * 20.6, -1.5), bevel=0.5)
-        stone(8.4, 8.4, ice, pa, at=(5, s * 27.6, -1.5), rot=(0, 0, 0 if s < 0 else 180), sides=10, claws=5, power=3.4, halo=18, deep=0.4)
+        stone(8.4, 8.4, ice, pa, at=(5, s * 27.6, -1.5), rot=(0, 0, 0 if s < 0 else 180), sides=10, claws=5, power=1.15, halo=18)
     H.face_plate(-47.4, 15.0, iron, lambda e, m, r: e.rosace(m, m, r, 8), GOLD, None, 0.8, 2.0, soot='#0A1238')
 
 
