@@ -3,6 +3,7 @@ import {
   acting, at, B, breath, chance, clamp, easeInOut, easeOutBack, easeOutCubic, FOLDED, habit, hold, jolt, partsOf, play, put, row, size, smooth, span, starPath,
   TAU, type Hatch, type Row,
 } from './_kitB';
+import { library, staged } from './_roomsB';
 import type { BuddyModule, Pose, SetPart } from '../types';
 import type { BuddySkin } from './types';
 
@@ -273,10 +274,6 @@ const debut: BuddyModule['hatch'] = {
     const half = w / 2 / k + 2;
     const top = -(high * 0.5 + 72 * k) / k - 2;
     const low = (high * 0.5 - 72 * k) / k + 2;
-    const night = ctx.createLinearGradient(0, top, 0, low);
-    night.addColorStop(0, '#05041C');
-    night.addColorStop(0.55, '#1C1258');
-    night.addColorStop(1, '#0A0628');
     const beam = ctx.createLinearGradient(0, -20, 0, top);
     beam.addColorStop(0, 'rgba(190,240,255,0.7)');
     beam.addColorStop(0.45, 'rgba(120,130,255,0.26)');
@@ -330,12 +327,9 @@ const debut: BuddyModule['hatch'] = {
         [TAKE + 0.35, (h) => h.stage.sound('radiantChime')],
         [CALL, (h) => (h.stage.sound('buddyCall'), h.stage.buzz(16), h.burst('spark', 26, X, Y - 96, 150, 80, 5.5, 1.3, 1, 120), h.burst('spark', 12, X, Y - 70, 150, 60, 5, 1.2, 3, 100))],
       ],
-      draw(h, t) {
+      draw: staged(s, { from: WAKE + 0.1, to: WAKE + 0.9, zoom: 1.32, tall: 144, wide: 76 }, library(s), (h, t) => {
         now = t;
         const was = ctx.globalAlpha;
-        ctx.globalAlpha = was * 0.95 * easeInOut(span(t, 0, 0.35));
-        ctx.fillStyle = night;
-        ctx.fillRect(-half, top, half * 2, low - top);
         for (let i = 0; i < 54; i++) {
           const on = clamp(span(t, 0.1, 1.2) * 1.6 - chance(i, 21) * 0.6, 0, 1);
           if (on <= 0) continue;
@@ -486,7 +480,7 @@ const debut: BuddyModule['hatch'] = {
           if (back <= 0) h.shine(x, y, 13 + 2 * Math.sin(t * 40), 0.95 * down, 0);
         }
         s.light(0.34 * (1 - span(t, WAKE, WAKE + 0.25)) * (born ? 1 : 0));
-      },
+      }),
     });
   },
 };

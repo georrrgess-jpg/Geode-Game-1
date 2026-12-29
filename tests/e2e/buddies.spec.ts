@@ -316,11 +316,11 @@ for (const [w, h] of [[320, 568], [390, 745], [844, 390]] as Array<[number, numb
       const small = [...document.querySelectorAll('.bd-look, .bd-act:not([hidden])')].filter((n) => Math.min(n.clientWidth, n.clientHeight) < 44).length;
       return { foot: foot - rack.bottom, bar: rack.top - bar.bottom, high: rack.height, small };
     });
-    expect(inside.foot).toBeGreaterThan(0);
+    expect(inside.foot).toBeGreaterThanOrEqual(0); // (the list scrolls and ends at the foot)
     expect(inside.bar).toBeGreaterThan(-1);
     expect(inside.high).toBeGreaterThan(120);
     expect(inside.small).toBe(0);
-    // won: one tap puts it on, one tap takes it off, for nothing
+    // won: it is worn and taken off again, for nothing
     await page.evaluate((id) => {
       window.__GEODE_DEBUG__!.grantLook(id, false);
     }, look!.id);
@@ -329,10 +329,23 @@ for (const [w, h] of [[320, 568], [390, 745], [844, 390]] as Array<[number, numb
     await expect(page.locator('.k-hatch')).toHaveCount(0, { timeout: 15_000 });
     await press(page, 'look-own');
     await press(page, `look-${look!.id}`);
-    await expect(page.getByTestId(`look-${look!.id}`)).toHaveClass(/is-worn/);
+    await expect(card).not.toHaveClass(/is-worn/);
+    await press(page, 'look-wear');
+    await expect(card).toHaveClass(/is-worn/);
     await page.getByTestId('look-strike').click();
-    await press(page, 'look-own');
+    await press(page, 'look-off');
     await expect(page.getByTestId('look-own')).toHaveClass(/is-worn/);
+    // all of them are there, and a card far down brings its own buddy to the stage without moving the list
+    await expect(page.locator('.bd-look')).toHaveCount(21);
+    await expect(page.locator('.bd-next.is-looks b')).toHaveText('1 of 20');
+    const last = page.locator('.bd-look').last();
+    await last.scrollIntoViewIfNeeded();
+    const at = await page.locator('.bd-rack').evaluate((n) => n.scrollTop);
+    expect(at).toBeGreaterThan(200);
+    await last.click();
+    await expect(last).toHaveClass(/is-selected/);
+    await expect(page.locator('.bd-name b')).toHaveText((await last.locator('.ar-plate b').textContent())!);
+    expect(await page.locator('.bd-rack').evaluate((n) => n.scrollTop)).toBe(at);
     expect(errors).toEqual([]);
   });
 }

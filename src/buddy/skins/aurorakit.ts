@@ -435,7 +435,7 @@ const aurorakit: BuddySkin = {
   id: 'aurorakit',
   buddy: 'frostkit',
   name: 'Aurora Kit',
-  blurb: 'Clear as glass, and the northern lights follow him about',
+  blurb: 'Clear as glass, and the northern lights follow him about.',
   rarity: 'LEGENDARY',
   module,
   strike(ctx, x, y, age, r) {

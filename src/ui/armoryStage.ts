@@ -309,7 +309,7 @@ export function createArmoryStage(ctx: SheetContext, first: Held, hooks: { whole
 
   const node = el('section', 'hs-stage ar-stage');
   const room = still('hs-room', roomReady, paintRoom);
-  const curtains = ([-1, 1] as const).map((side) => still(`hs-room ar-front ${side < 0 ? 'is-left' : 'is-right'}`, roomReady, paintCurtain(side)));
+  const curtains = ([-1, 1] as const).map((side) => still(`hs-room ar-curtain ${side < 0 ? 'is-left' : 'is-right'}`, roomReady, paintCurtain(side)));
   // light from behind, a turning star for the finest, and the pool on the floor: each fades in with what stands there
   const light = el('div', 'hs-tint ar-light', '<i class="ar-glow"></i><i class="ar-rays"></i><i class="ar-cone"></i><i class="ar-pool"></i>');
 

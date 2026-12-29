@@ -514,7 +514,7 @@ const nutcracker: BuddySkin = {
   id: 'nutcracker',
   buddy: 'automaton',
   name: 'The Grand Marshal',
-  blurb: 'Salutes, marches, and cracks whatever you hand him',
+  blurb: 'Salutes, marches, and cracks whatever you hand him.',
   rarity: 'EPIC',
   module,
   strike(ctx, x, y, age, r) {

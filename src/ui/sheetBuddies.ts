@@ -1,13 +1,13 @@
 /**
  * Buddies: who comes along, and what the next one needs. One page that never scrolls: the chosen buddy alive on his
  * stage, and under it one of three things at a time. All: what he does for you, everybody there is by rarity, and the egg
- * in the nest. Looks: his wardrobe. Mastery: its five steps.
- * A tap chooses, a second tap brings along; a look goes on with one tap, for free. Nobody is named by hand here: the list is the roster, and whoever has
+ * in the nest. Looks: every look there is, as collector cards, his own first. Mastery: its five steps.
+ * A tap chooses, a second tap brings along; a tapped look is tried on at once, and Wear keeps it on, for free. Nobody is named by hand here: the list is the roster, and whoever has
  * no module yet is shown by his egg and promised to nobody.
  */
 import { castIds, buddyModule, moduleOf } from '../buddy/cast';
 import { drawCushion, warmHatch } from '../buddy/hatch';
-import { buddySkin, lookOf, skinsOf, wornLook, type BuddySkin } from '../buddy/skins';
+import { BUDDY_SKINS, buddySkin, lookOf, wornLook, type BuddySkin } from '../buddy/skins';
 import { CRACK_AT, EGG_ODDS, EPIC_SURE_AFTER, FEATS, featProgress, isReady, nestEgg, rocksToEgg } from '../buddy/eggs';
 import { lender, MASTERY_AT, masteryProgress, perkAmount, perkShare, perkText } from '../buddy/mastery';
 import { buddyPortrait, createFigure, eggPicture, fitFigure, HUE, partsReady, perkIcon, RARITY_WORD, wearHue, type Figure } from '../buddy/portrait';
@@ -23,6 +23,8 @@ import { animate, button, el, pop, reducedMotion, setClass, setText } from './do
 import type { SheetFactory } from './drawers';
 import { checkIcon, buddyIcon, crackIcon, lockIcon, replayIcon, starIcon, trophyIcon } from './icons';
 import { button as action, stateLine, tabs } from './kit';
+import { img, rarityClass, art } from '../vault/uiArt';
+import './armory.css';
 import './buddies.css';
 
 /** What each step brings, as the end of "Next: ...". */
@@ -156,6 +158,7 @@ export const buddiesSheet: SheetFactory = (ctx) => {
       let was = 0;
       let size = 0;
       let below = 58;
+      let over = 0;
       let sizedFor = '';
       let seat = '';
       const canvas = ctx.canvas('bd-canvas', (c, _t, w, h, age) => {
@@ -164,17 +167,21 @@ export const buddiesSheet: SheetFactory = (ctx) => {
         if (!figure) return;
         if (sizedFor !== `${figureOf}|${w}|${h}`) {
           sizedFor = `${figureOf}|${w}|${h}`;
+          // the canvas rises over the stage: his arms and his tricks may stand out of it, his head may not
+          over = Math.max(0, -canvas.offsetTop);
+          const low = h - over < 200;
           // his feet clear of his name, also where it takes two lines
-          below = Math.max(h < 200 ? 50 : 58, plate.offsetHeight + (h < 200 ? 20 : 23));
-          size = fitFigure(chosen, w - 40, h - below - (h < 200 ? 6 : 26), 320, masteryProgress(save().owned[chosen]?.rocks ?? 0).step >= TRICK_FROM, looked()?.id ?? null);
+          below = Math.max(low ? 46 : 54, plate.offsetHeight + (low ? 14 : 16));
+          size = fitFigure(chosen, w - 26, h - below - 2, 360, masteryProgress(save().owned[chosen]?.rocks ?? 0).step >= TRICK_FROM, looked()?.id ?? null);
         }
         const y = h - below;
         // (it never moves, so it is a picture of its own; without it he stands on his cushion)
-        const wide = Math.round(Math.min(w * 0.66, Math.max(size, h * 0.6) * 1.2));
+        const wide = Math.round(Math.min(w * 0.66, Math.max(size, (h - over) * 0.6) * 1.2));
         if (pedestal.hidden) drawCushion(c, w / 2, y, size / 100);
         else if (seat !== `${wide}|${w}|${y}`) {
           seat = `${wide}|${w}|${y}`;
-          Object.assign(pedestal.style, { width: `${wide}px`, left: `${(w - wide) / 2}px`, top: `${y - wide * 0.082}px` });
+          Object.assign(pedestal.style, { width: `${wide}px`, left: `${(w - wide) / 2}px`, top: `${y - over - wide * 0.082}px`,
+            height: `${Math.min(wide * 0.7, h - y + wide * 0.082)}px` }); // (its foot ends with the stage)
         }
         figure.draw(c, w / 2, y + 2, size, dt);
       });
@@ -275,21 +282,50 @@ export const buddiesSheet: SheetFactory = (ctx) => {
       board.append(grid, table);
 
       // ---------- the wardrobe ----------
-      const rack = el('div', 'bd-rack', '', 'buddy-looks');
-      let rackSig = '';
-      const capLine = el('div', 'bd-next', '<b></b>');
+      const capLine = el('div', 'bd-next is-looks', '<b></b><span></span>');
       const capBtn = button('bd-link is-go', 'Open', 'buddy-capsule', () => {
         sound.ui('open');
         seeCapsule(() => ctx.refresh());
       });
       capLine.append(capBtn);
+      const rack = el('div', 'bd-rack', '', 'buddy-looks');
+      rack.dataset.scroll = '';
+      rack.tabIndex = -1;
+      const shelf = el('div', 'bd-looks');
+      rack.append(shelf);
+      /** Whose looks come first: whoever was chosen when the part was opened, so that a tap never moves the cards. */
+      let first: BuddyId | null = null;
+      // light moves over the cards in view, and over no others
+      const inView = new IntersectionObserver((seen) => {
+        for (const one of seen) one.target.classList.toggle('is-near', one.isIntersecting);
+      }, { root: rack });
+      ctx.onDrop(() => inView.disconnect());
+      interface LookCard { node: HTMLButtonElement; skin: BuddySkin | null; pic: HTMLElement; sub: HTMLElement; of: string }
+      const lookCard = (skin: BuddySkin | null): LookCard => {
+        const low = (skin?.rarity ?? 'COMMON').toLowerCase();
+        const node = button(`ar-card bd-look ${rarityClass(skin?.rarity ?? 'COMMON')}`, '', `look-${skin?.id ?? 'own'}`, () => tryOn(skin, first ?? chosen));
+        const face = el('span', 'ar-face');
+        const back = el('span', 'ar-back', '<i class="ar-live"></i>');
+        if (art(`frame-${low}-bg`)) back.prepend(img(art(`frame-${low}-bg`), 'ar-bg'));
+        const pic = el('span', 'ar-pic');
+        if (skin) pic.append(buddyPortrait(skin.buddy, 100, { look: skin.id }));
+        const plate = el('span', 'ar-plate', '<b></b><small></small>');
+        plate.firstElementChild!.textContent = skin?.name ?? 'Own look';
+        face.append(back);
+        if (art(`frame-${low}`)) face.append(img(art(`frame-${low}`), 'ar-frame'));
+        face.append(pic, el('i', 'ar-sheen'), plate);
+        node.append(face, el('span', 'ar-in', checkIcon()), el('i', 'bd-star', starIcon()));
+        inView.observe(node);
+        return { node, skin, pic, sub: plate.querySelector('small')!, of: '' };
+      };
+      let lookCards: LookCard[] = [];
 
       const all = el('div', 'bd-part is-all');
       all.append(board, eggLine);
       const mastery = el('div', 'bd-part is-mastery');
       mastery.append(track, count);
       const looks = el('div', 'bd-part is-looks');
-      looks.append(rack, capLine);
+      looks.append(capLine, rack);
       const parts: Record<Part, HTMLElement> = { all, looks, mastery };
       const lower = el('div', 'bd-lower');
       lower.append(fact, all, mastery, looks);
@@ -304,68 +340,84 @@ export const buddiesSheet: SheetFactory = (ctx) => {
         trying = undefined;
         reading = null;
         odds = false;
+        if (key === 'looks') {
+          first = null;
+          rack.scrollTop = 0;
+        }
         sync();
         if (!calm) animate(parts[key], [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'ease-out' });
       });
       bar.classList.add('bd-tabs');
       const lookTab = bar.children[1]!;
-      lookTab.append(el('em', 'bd-many'));
+      lookTab.append(el('em', 'bd-star', starIcon()));
       root.append(stage, bar, lower);
 
-      /** One tap: his on the spot when it is owned, else only to look at. */
-      const tryOn = (skin: BuddySkin | null, from: HTMLElement): void => {
-        const id = skin?.id ?? null;
-        const mine = !skin || engine.wardrobe.owned.includes(skin.id);
-        const same = (looked()?.id ?? null) === id;
-        trying = id;
-        if (mine && (wornLook(chosen)?.id ?? null) !== id && engine.wardrobe.wear(chosen, id)) {
-          trying = undefined;
-          sound.ui('buddyCall');
-          const rarity = skin?.rarity ?? getBuddy(chosen).rarity;
-          ctx.sparkle(from, [HUE[rarity][1], HUE[rarity][2], '#FFF0B4']);
-          if (!calm) animate(flash, [{ opacity: 0.85 }, { opacity: 0 }], { duration: 420, easing: 'ease-out' });
-          ctx.refresh();
-        } else sound.ui('tap');
+      /** One tap: that buddy stands there in that look at once and does his trick. Wearing it is the button below. */
+      const tryOn = (skin: BuddySkin | null, of: BuddyId): void => {
+        const id = (skin?.buddy as BuddyId | undefined) ?? of;
+        sound.ui('tap');
+        chosen = id;
+        trying = skin?.id ?? null;
+        reading = null;
+        if (skin) engine.wardrobe.look(skin.id);
         sync();
-        if (!same || mine) figure?.greet();
+        figure?.trick();
+        if (!calm) animate(flash, [{ opacity: 0.6 }, { opacity: 0 }], { duration: 360, easing: 'ease-out' });
+      };
+      const wear = (id: string | null, from: Element): void => {
+        if (!engine.wardrobe.wear(chosen, id)) return;
+        trying = undefined;
+        sound.ui('buddyCall');
+        const rarity = looked()?.rarity ?? getBuddy(chosen).rarity;
+        ctx.sparkle(from, [HUE[rarity][1], HUE[rarity][2], '#FFF0B4']);
+        if (!calm) animate(flash, [{ opacity: 0.85 }, { opacity: 0 }], { duration: 420, easing: 'ease-out' });
+        ctx.refresh();
+        sync();
+        figure?.greet();
       };
 
+      const RANK = ['PRIMORDIAL', 'CELESTIAL', 'LEGENDARY', 'EPIC'];
       const syncRack = (): void => {
         const w = engine.wardrobe;
-        const own = getBuddy(chosen);
-        const met = !!save().owned[chosen];
-        const all = skinsOf(chosen);
-        const on = wornLook(chosen)?.id ?? '';
-        const at = looked()?.id ?? '';
-        const sig = [chosen, met, on, at, w.owned.join(), w.fresh.join()].join('|');
-        if (sig !== rackSig) {
-          const before = rackSig.split('|')[0];
-          rackSig = sig;
-          rack.style.setProperty('--n', String(all.length + 1));
-          rack.replaceChildren(...[null, ...all].map((skin) => {
-            const id = skin?.id ?? '';
-            const has = skin ? w.owned.includes(id) : met;
-            const card = button('bd-look', `<i class="bd-look-back"></i><span class="bd-look-pic"></span><b>${skin ? skin.name : 'Own look'}</b><small></small>`, `look-${id || 'own'}`, () => tryOn(skin, card));
-            wearHue(card, skin?.rarity ?? own.rarity);
-            card.querySelector('.bd-look-pic')!.append(buddyPortrait(chosen, 100, { shade: !has, look: skin?.id ?? null }));
-            const feat = skin?.feat && SKIN_FEATS[skin.feat];
-            const worn = has && met && on === id;
-            card.querySelector('small')!.innerHTML = worn ? `${checkIcon()}Worn` : has ? (met ? 'Put on' : 'Waiting') : skin ? `${lockIcon()}${feat ? 'A deed' : 'Capsule'}` : `${lockIcon()}Not met`;
-            setClass(card, 'is-owned', has);
-            setClass(card, 'is-worn', worn);
-            setClass(card, 'is-at', at === id);
-            if (skin && w.fresh.includes(id)) card.append(el('em', 'bd-new', 'New'));
-            card.setAttribute('aria-pressed', String(at === id));
-            card.setAttribute('aria-label', `${skin ? skin.name : `${own.name}, own look`}, ${RARITY_WORD[skin?.rarity ?? own.rarity]}, ${worn ? 'worn' : has ? 'put it on' : 'not yours yet'}`);
-            return card;
-          }));
-          if (before !== chosen && part === 'looks' && !calm) {
-            [...rack.children].forEach((c, i) => animate(c, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: i * 50, easing: 'cubic-bezier(.3,1.3,.5,1)', fill: 'backwards' }));
-          }
+        const b = save();
+        if (first === null) {
+          first = chosen;
+          const his = (x: BuddySkin): number => (x.buddy === first ? 0 : 1);
+          const order = [...BUDDY_SKINS].sort((x, y) => his(x) - his(y) || RANK.indexOf(x.rarity) - RANK.indexOf(y.rarity));
+          const have = new Map(lookCards.map((c) => [c.skin?.id ?? '', c]));
+          lookCards = [null, ...order].map((skin) => have.get(skin?.id ?? '') ?? lookCard(skin));
+          lookCards[0]!.of = '';
+          lookCards[0]!.pic.replaceChildren(buddyPortrait(first, 100, { look: null }));
+          shelf.replaceChildren(...lookCards.map((c) => c.node));
+          if (!calm) lookCards.slice(0, 6).forEach((c, i) => animate(c.node, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: i * 40, easing: 'cubic-bezier(.3,1.3,.5,1)', fill: 'backwards' }));
+        }
+        for (const c of lookCards) {
+          const { skin, node } = c;
+          const id = skin?.id ?? null;
+          const who = (skin?.buddy as BuddyId | undefined) ?? first;
+          const met = !!b.owned[who];
+          const has = skin ? w.owned.includes(skin.id) : met;
+          const worn = has && met && (wornLook(who)?.id ?? null) === id;
+          const at = chosen === who && (looked()?.id ?? null) === id;
+          const sig = [who, has, worn, at, met, !!id && w.fresh.includes(id)].join();
+          if (c.of === sig) continue;
+          c.of = sig;
+          const feat = skin?.feat && SKIN_FEATS[skin.feat];
+          const way = !skin ? 'Not met' : feat ? `${feat.need} ${feat.unit}` : 'Capsule';
+          c.sub.innerHTML = has ? '' : lockIcon();
+          c.sub.append(worn ? 'Worn' : has ? getBuddy(who).name.split(' ').find((x) => !/^the$/i.test(x)) ?? '' : way);
+          setClass(node, 'is-owned', has);
+          setClass(node, 'is-locked', !has);
+          setClass(node, 'is-worn', worn);
+          setClass(node, 'is-selected', at);
+          setClass(node, 'has-new', !!id && w.fresh.includes(id));
+          node.setAttribute('aria-pressed', String(at));
+          node.setAttribute('aria-label', `${skin ? `${skin.name}, a look for ${getBuddy(who).name}` : `${getBuddy(who).name}, own look`}, ${RARITY_WORD[skin?.rarity ?? getBuddy(who).rarity]}, ${worn ? 'worn' : has ? 'yours' : `not yours yet, ${way}`}`);
         }
         const c = w.capsule();
         const left = c.need - c.have;
-        setText(capLine.querySelector('b')!, c.ready ? 'Your buddy capsule is full' : `Buddy capsule in ${left} Vault ${left === 1 ? 'open' : 'opens'}`);
+        setText(capLine.querySelector('b')!, `${BUDDY_SKINS.filter((x) => w.owned.includes(x.id)).length} of ${BUDDY_SKINS.length}`);
+        setText(capLine.querySelector('span')!, c.ready ? 'Your buddy capsule is full' : `Buddy capsule in ${left} Vault ${left === 1 ? 'open' : 'opens'}`);
         capBtn.hidden = !c.ready;
       };
 
@@ -373,8 +425,31 @@ export const buddiesSheet: SheetFactory = (ctx) => {
       ctx.page.foot.replaceChildren(foot);
       /** The foot for a look that is not his yet; true when it has taken the foot. */
       const footOfLook = (): boolean => {
-        const skin = part === 'looks' ? looked() : undefined;
-        if (!skin || engine.wardrobe.owned.includes(skin.id)) return false;
+        if (part !== 'looks') return false;
+        const skin = looked();
+        const mine = !!save().owned[chosen];
+        const id = skin?.id ?? null;
+        if (!skin || engine.wardrobe.owned.includes(skin.id)) {
+          if (!mine) return false;
+          const worn = (wornLook(chosen)?.id ?? null) === id;
+          const lead = save().lead === chosen;
+          const sig = `wear|${chosen}|${id}|${worn}|${lead}`;
+          if (sig === footSig) return true;
+          footSig = sig;
+          if (!worn) {
+            const b = action({ kind: 'go', label: 'Wear', testid: 'look-wear', onClick: () => wear(id, b) });
+            foot.replaceChildren(b);
+          } else {
+            foot.replaceChildren();
+            if (skin) foot.append(action({ kind: 'later', label: 'Take off', testid: 'look-off', onClick: () => wear(null, foot) }));
+            if (lead) foot.append(stateLine('Worn'));
+            else {
+              const b = action({ kind: 'go', label: 'Bring to the bench', testid: 'buddy-bring', onClick: () => bring(chosen, 0, b) });
+              foot.append(b);
+            }
+          }
+          return true;
+        }
         const s = engine.state();
         const feat = skin.feat && SKIN_FEATS[skin.feat];
         const have = skin.feat ? engine.wardrobe.deed(skin.feat) : 0;
@@ -485,7 +560,7 @@ export const buddiesSheet: SheetFactory = (ctx) => {
           bar.children[i]!.setAttribute('aria-selected', String(part === k));
         });
         const fresh = w.fresh.filter((id) => buddySkin(id)).length;
-        setText(lookTab.querySelector('em')!, fresh ? String(fresh) : '');
+        setClass(lookTab, 'has-new', fresh > 0);
         if (dressing) syncRack();
 
         // who stands there
@@ -571,13 +646,15 @@ export const buddiesSheet: SheetFactory = (ctx) => {
           const { def: d, c } = cell;
           const have = s.owned[d.id];
           const step = have ? masteryProgress(have.rocks).step : 0;
-          const sig = `${!!have}|${step}|${have?.seen}|${lookOf(d.id)}`;
+          const waits = w.fresh.some((id) => buddySkin(id)?.buddy === d.id);
+          const sig = `${!!have}|${step}|${have?.seen}|${lookOf(d.id)}|${waits}`;
           if (sig !== cell.drawn) {
             cell.drawn = sig;
             c.replaceChildren(buddyPortrait(d.id, 53, { shade: !have }));
             if (have) c.append(el('span', 'bd-pips', Array.from({ length: 5 }, (_, i) => `<i${i < step ? ' class="on"' : ''}></i>`).join('')));
             c.append(el('span', 'bd-tick', checkIcon()));
             if (have && !have.seen) c.append(el('em', 'bd-new', 'New'));
+            else if (waits) c.append(el('i', 'bd-star', starIcon()));
           }
           setClass(c, 'is-owned', !!have);
           setClass(c, 'is-picked', d.id === chosen);
@@ -595,6 +672,7 @@ export const buddiesSheet: SheetFactory = (ctx) => {
       if (newest && part === 'all') {
         chosen = newest.buddy;
         part = 'looks';
+        trying = newest.id;
       }
       if (save().owned[chosen]) engine.meet(chosen);
       sync();

@@ -11,6 +11,7 @@ import { GOLDEN_MULT } from '../game/balance';
 import { RADIANT_PAY } from '../game/radiant';
 import { FLIGHT_TIME, isGreat, JUMP_HOLD, QUALITY_NAME, QUALITY_SCALE } from '../game/find';
 import { drawSpecimenSprite, warmSpecimen } from './crystalArt';
+import { drawCrystalLight } from './crystalLight';
 import { drawRadiantGlints, drawRadiantSprite, RADIANT_GOLD, warmRadiant } from './crystalRadiant';
 import { drawRadiantBadge, drawRarityBadge } from './rarity';
 import { clamp, easeInOut, easeOutBack, easeOutCubic, hash, sparkle, TAU, type Ctx } from './fxMath';
@@ -390,7 +391,8 @@ let shadeImg: HTMLCanvasElement | null = null;
 /** Over the opened shell, under the crystal: whatever colour the two share, one is lit and the other is not. */
 export function drawFindShade(ctx: Ctx, stage: Stage, r: Reveal, t: number): void {
   if (r.miss) return;
-  const u = t - r.hold - beatOf(r).alone / 1000 + 0.02;
+  // (once the light has gone: laid over what is still white it would make it grey)
+  const u = t - r.hold - beatOf(r).alone / 1000 - 0.1;
   if (u <= 0) return;
   if (!shadeImg) {
     const img = makeCanvas(128, 128);
@@ -409,7 +411,7 @@ export function drawFindShade(ctx: Ctx, stage: Stage, r: Reveal, t: number): voi
   const wide = R * (r.twin ? 1.7 : 1.05);
   const top = y - R * 1.3;
   ctx.save();
-  ctx.globalAlpha *= SHADE * clamp(u / 0.16, 0, 1);
+  ctx.globalAlpha *= SHADE * clamp(u / 0.22, 0, 1);
   ctx.drawImage(shadeImg, x - wide, top, wide * 2, stage.benchY + R * 0.42 - top);
   ctx.restore();
 }
@@ -656,6 +658,8 @@ function drawFind(
   if (shines) drawRadiantSprite(ctx, c, 0, 0, size, R * PAINTED, time);
   else {
     drawSpecimenSprite(ctx, c, 0, 0, size, R * PAINTED, false);
+    // the light that wanders over its facets, as in the Crystals cabinet
+    if (!calm) drawCrystalLight(ctx, c, 0, 0, size, time, clamp((u - 0.15) / 0.4, 0, 1));
     // it stands, and catches the light: once at once, and again for as long as it is shown
     const stood = u - (mythic ? 0.95 : plain ? LEAP_LAND + 0.05 : 0.34);
     if (!calm && stood > 0) sweep(ctx, sheenSprite(c, R * PAINTED), size, (stood % 1.9) / 0.42);

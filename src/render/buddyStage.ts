@@ -495,8 +495,14 @@ function drawStrike(ctx: Ctx, view: RenderView, stage: Stage): void {
   const strike = view.lead ? wornLook(view.lead)?.strike : undefined;
   if (!strike || calm() || !lead.ready || met.x === 0) return;
   if (!mark.on) Object.assign(mark, met, { on: true });
+  // the timing bar stays in sight, whatever flies: the lower he strikes the smaller it is, and nothing passes the bar's edge
+  const edge = stage.bar.y - 5;
+  const r = stage.geode.r * clamp(((edge - mark.y) * 1.2) / stage.geode.r, 0.56, 0.82);
   ctx.save();
-  strike(ctx, mark.x, mark.y, age, stage.geode.r * 0.82); // (clear of the meter)
+  ctx.beginPath();
+  ctx.rect(0, 0, stage.w, edge);
+  ctx.clip();
+  strike(ctx, mark.x, mark.y, age, r);
   ctx.restore();
 }
 rehearse('strike of the look', ({ ctx, view, r }) => {

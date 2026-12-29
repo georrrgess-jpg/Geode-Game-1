@@ -105,4 +105,4 @@ the newest wins where they differ.
 ## Working on it from several chats or accounts
 
 Start with `CLAUDE.md` (branches, worktrees, claims, merging), then `docs/HANDOFF.md` (preferences and handoff notes) and
-`docs/V8_STATUS.md` (what is done and open). The newest design is `docs/DESIGN_V8.md`.
+`docs/V9_STATUS.md` (what is done and open; `docs/V8_STATUS.md` for version 8). The newest design is `docs/DESIGN_V9.md`.

@@ -44,6 +44,8 @@ const LAST_STEP = BOLT + BOLT_GAP * 7 + 0.04;
 
 /** How far the round door stands open in the end, in degrees. */
 const WIDE = 112;
+/** So far while the camera stays outside, for the ten: the leaf keeps clear of the edge of the screen. */
+const AJAR = 78;
 /** Width of the door, and its middle from the middle of the resting geode, in design px. */
 export const D = 236;
 export const DOOR_Y = -98;
@@ -83,6 +85,8 @@ export interface Door {
   picture(rarity: SkinRarity): HTMLImageElement | null;
   /** The parts have come. */
   dress(): void;
+  /** The camera stays before the door: it opens less far. */
+  stay(): void;
   /** Where the door of the page stands, px from its place here, and how large against it: the show sets out from there. */
   from(dx: number, dy: number, size: number): void;
 }
@@ -104,15 +108,16 @@ export function hangDoor(set: HTMLElement): Door {
     into.append(pic);
     return pic;
   };
-  // the leaf is as thick as a hand: rings of steel one behind the other
+  // the leaf is as thick as a hand: rings of steel one behind the other, the foremost clearly behind the pictures:
+  // at the same depth Safari draws it over them
   for (let i = 0; i < 7; i++) {
     const slice = el('i', 'vo-edge');
-    slice.style.transform = `translateZ(calc(${-30 + i * 5} * var(--u)))`;
+    slice.style.transform = `translateZ(calc(${-34 + i * 5} * var(--u)))`;
     leaf.append(slice);
   }
   part('leaf', leaf);
   const bolts = Array.from({ length: BOLTS.count }, () => part('bolt', leaf));
-  part('rim', leaf);
+  part('rim', leaf).style.transform = 'translate(-50%, -50%) translateZ(calc(1.5 * var(--u)))';
   const ringA = part('ringa', leaf);
   const ringB = part('ringb', leaf);
   part('core', leaf);
@@ -150,10 +155,12 @@ export function hangDoor(set: HTMLElement): Door {
     }
   };
   dress();
+  let outside = false;
   let start = { dx: 0, dy: 0, size: NEAR };
   const turn = (node: HTMLElement, deg: number, z = 0): void => void (node.style.transform = `translate(-50%, -50%) translateZ(calc(${z} * var(--u))) rotate(${deg}deg)`);
   const self: Door = {
     dress,
+    stay: () => void (outside = true),
     from(dx, dy, size) {
       start = { dx, dy, size };
       self.at(0);
@@ -176,11 +183,11 @@ export function hangDoor(set: HTMLElement): Door {
         const from = BOLT + i * BOLT_GAP;
         // each strains a hair outwards before it goes
         const out = BOLTS.out + 0.006 * hump(t, from - 0.09, from) - (BOLTS.out - BOLTS.back) * easeOut(seg(t, from, from + 0.08));
-        bolt.style.transform = `translate(-50%, -50%) rotate(${BOLTS.first + i * BOLTS.step}deg) translateX(calc(${out * D} * var(--u)))`;
+        bolt.style.transform = `translate(-50%, -50%) translateZ(calc(1 * var(--u))) rotate(${BOLTS.first + i * BOLTS.step}deg) translateX(calc(${out * D} * var(--u)))`;
       });
       // so heavy that it starts slowly, runs on, meets its stop and gives a little
       const k = seg(t, SWING, SWUNG);
-      const deg = WIDE * (k < 0.18 ? 0.35 * k * k : smooth(k) - (smooth(0.18) - 0.35 * 0.18 * 0.18) * (1 - seg(k, 0.18, 0.6))) + 3 * knock(t, SWUNG, 0.4);
+      const deg = (outside ? AJAR : WIDE) * (k < 0.18 ? 0.35 * k * k : smooth(k) - (smooth(0.18) - 0.35 * 0.18 * 0.18) * (1 - seg(k, 0.18, 0.6))) + 3 * knock(t, SWUNG, 0.4);
       swing.style.transform = `rotateY(${-deg}deg)`;
       shade.style.opacity = String(clamp01(deg / 130) * 0.62);
       const glow = 0.3 * seg(t, FIRST_STEP, LAST_STEP) * (1 - seg(t, LAST_STEP + 0.04, SWING) * 0.7) + 0.95 * seg(k, 0.05, 0.4) * (1 - 0.72 * seg(k, 0.4, 0.8));

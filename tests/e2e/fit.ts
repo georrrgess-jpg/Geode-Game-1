@@ -65,7 +65,7 @@ export function player(who: Player): SaveState {
     };
   }
   return {
-    ...base, ...common, wardrobe: LOOKS_WON, coins: 9.87e14, gems: 98_765, lifetimeCoins: 4e16, hammerLevel: 128, luckLevel: 62, chiselLevel: 28, unlockedTier: 9, selectedTier: 8,
+    ...base, ...common, wardrobe: { ...LOOKS_WON, worn: { atlas: 'worldturtle', prismfox: 'voidfox' } }, coins: 9.87e14, gems: 98_765, lifetimeCoins: 4e16, hammerLevel: 128, luckLevel: 62, chiselLevel: 28, unlockedTier: 9, selectedTier: 8,
     artisanLevel: 58, artisanXp: 900, claimedLevels: upTo(52).slice(1), totalCracks: 19_500, rockCount: 19_500,
     tierCracks: [2900, 2900, 2100, 2200, 2300, 2300, 2400, 2100, 300], ownedHammers: ALL_HAMMERS.map((h) => h.id), equippedHammer: 'cosmic', chestsReady: 3,
     discovered: crystals(9, 4_321), radiant: Object.fromEntries(CRYSTALS.filter((_, i) => i % 5 === 0).map((c) => [c.id, 1])), skills: { ...SKILL_MAX, trainer: 1 },
@@ -237,9 +237,7 @@ export function eyes(): void {
    */
   const AIR = new RegExp([
     'scrim', 'veil', 'fog', 'mist', 'cloud', 'sky', 'glow', 'light', 'halo', 'rays?\\b', 'shine', 'sheen', 'glint', 'beam', 'dust', 'spark', 'flash', 'fx-wave', 'ember',
-    'wash', 'shade', 'wall', 'bank', 'ground', 'far\\b', 'hill', 'world', 'wood', 'backdrop', '\\bbg', 'sun\\b', 'flare', 'burst', 'boom', 'smoke', 'streaks?-', 'aura', 'motes', 'ht-bit', 'ht-pool', 'puff', 'cone', 'rs-table', 'dg-night', 'mouthart', 'tv-isle', 'star-fly', 'vb-warm',
-    // the rooms of version 9, each by its exact name: curtains and back wall of the hammer stage, the stone the buddy's stage ends on, wall and floor of the Vault
-    '(^| )hs-room( |$)', '(^| )bd-pedestal( |$)', '(^| )vd-back( |$)', '(^| )vo-floor( |$)',
+    'wash', 'shade', 'wall', 'bank', 'ground', 'far\\b', 'hill', 'world', 'wood', 'backdrop', '\\bbg', 'sun\\b', 'flare', 'burst', 'boom', 'smoke', 'streaks?-', 'aura', 'motes', 'ht-bit', 'ht-pool', 'puff', 'cone', 'rs-table', 'dg-night', 'mouthart', 'tv-isle', 'star-fly', 'vb-warm', 'ar-curtain', '(^| )hs-room( |$)',
   ].join('|'));
 
   /** Where each thing was at the last look: what travels may come in over the edge of the screen and leave over it. */
@@ -257,9 +255,7 @@ export function eyes(): void {
       const seen = seenIn * Number(s.opacity);
       if (seen < 0.05) return;
       const cls = e.getAttribute('class') ?? '';
-      // the round door of the Vault is an object while it is shut; swung open past sixty degrees it stands beside the way in and may leave the picture
-      const ajar = cls === 'vo-swing' && new DOMMatrix(s.transform).m11 < 0.5;
-      const soft = air || ajar || AIR.test(cls) || s.mixBlendMode !== 'normal' || (s.maskImage && s.maskImage !== 'none') || false;
+      const soft = air || AIR.test(cls) || s.mixBlendMode !== 'normal' || (s.maskImage && s.maskImage !== 'none') || false;
       const moves = moving || s.transform !== 'none' || s.translate !== 'none' || s.scale !== 'none' || s.rotate !== 'none';
       const box = rect(e);
       const visible = s.visibility !== 'hidden';
@@ -330,8 +326,8 @@ export function eyes(): void {
     const out: string[] = [];
     const shell = rect(document.getElementById('shell')!);
     for (const c of document.querySelectorAll<HTMLCanvasElement>('#hud canvas')) {
-      // (a face in a round frame is meant to be cropped by it, so is the close look at one part of a hammer, and a room is wallpaper)
-      if (c.closest('[inert], .leaving, .closing, .tt-portrait, .tt-room, .hs-room, .hs-step-art') || !c.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) || c.width < 24 || c.height < 24) continue;
+      // (a face in a round frame is meant to be cropped by it, so is the close look at one part of a hammer, and a room is wallpaper, as are the curtains of a stage)
+      if (c.closest('[inert], .leaving, .closing, .tt-portrait, .tt-room, .hs-step-art, .ar-stage > .ar-curtain') || !c.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) || c.width < 24 || c.height < 24) continue;
       // the scene of a hatching fades out behind the card: its light may end where its canvas does
       if (c.matches('.k-hatch.is-card .ht-canvas:not(.is-figure)')) continue;
       const box = rect(c);
