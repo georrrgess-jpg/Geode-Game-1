@@ -33,9 +33,9 @@ import { heartbeat, traitAura, traitFront, traitArt, traitSkin, traitSplit, warm
 const geometries = new Map<string, Geometry>();
 
 // Where the two halves come to rest: left and right on the cradle, leaning back a little, so the middle is free for the find.
-const HALF_SPREAD = 1;
+const HALF_SPREAD = 0.94;
 const HALF_TILT = 0.13;
-const HALF_SIZE = 0.86;
+const HALF_SIZE = 0.77;
 /** Resting size of the specimen between the halves, in radii. */
 const HERO = 1.24;
 
@@ -606,60 +606,55 @@ function fractureOf(o: GeodeDrawOptions, style: BreakStyle): Fracture {
   return f;
 }
 
-/** A crack: a dark split that runs thin towards its tip, with light in its depth. */
-function crackLine(ctx: Ctx, pts: readonly Pt[], k: number, color: string, width: number, glowing: number): void {
-  if (k <= 0) return;
+interface Crack {
+  pts: readonly Pt[];
+  /** How much of it is there, 0 to 1. */
+  k: number;
+  /** Its width at the root; nothing at the tip. */
+  w: number;
+}
+
+/** Cracks lit from inside: a soft glow round a bright heart, wide at the root and thin as a hair at the tip. All in one path, or each would cost its own box. */
+function drawCracks(ctx: Ctx, cracks: readonly Crack[], color: string, glowing: number, shaded = true): void {
   const base = ctx.globalAlpha;
-  const fill = (tone: string, w: number, a: number): void => {
+  const fill = (tone: string, wide: number, a: number): void => {
     ctx.globalAlpha = base * a;
     ctx.fillStyle = tone;
     ctx.beginPath();
-    traceCrack(ctx, pts, k, w);
+    for (const c of cracks) if (c.k > 0) traceCrack(ctx, c.pts, c.k, c.w * wide);
     ctx.fill();
   };
+  // (a breath of shade, so that the light reads on pale stone too)
+  if (shaded) fill(INK, 1.7, glowing > 0 ? 0.34 : 0.8);
   if (glowing > 0) {
     ctx.globalCompositeOperation = 'lighter';
-    fill(color, width * 5, 0.34 * glowing);
+    fill(color, 5.5, 0.2 * glowing);
+    fill(color, 2.8, 0.38 * glowing);
     ctx.globalCompositeOperation = 'source-over';
   }
-  fill(INK, width * 1.9, 0.9);
-  fill(color, width, 1);
-  if (glowing > 0) fill('#FFFFFF', width * 0.45, 0.9);
+  fill(color, 1, 1);
+  if (glowing > 0) fill('#FFFFFF', 0.5, 0.95);
   ctx.globalAlpha = base;
 }
 
-/** Seams of light that run on from edge to edge: ink on both sides, so they read on pale stone and dark. */
-function crackLines(ctx: Ctx, color: string, width: number, glowing: number, trace: () => void): void {
-  const base = ctx.globalAlpha;
-  const line = (stroke: string, w: number, a: number): void => {
-    ctx.globalAlpha = base * a;
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = w;
-    ctx.beginPath();
-    trace();
-    ctx.stroke();
-  };
-  if (glowing > 0) {
-    ctx.globalCompositeOperation = 'lighter';
-    line(color, width * 3.4, 0.3 * glowing);
-    ctx.globalCompositeOperation = 'source-over';
-  }
-  line(INK, width * 1.9, 0.92);
-  line(color, width * 1.1, 1);
-  ctx.globalAlpha = base;
-}
+/** In this time the cracks have run out from the blow (s). */
+const CRACK_RUN = 0.15;
+const running: Crack[] = [];
 
-/** The shell answers: a flash where it was struck, and cracks that run from there along the very line it will part on. */
+/** The shell answers: a flash where it was struck, and cracks that run out from there. One of them becomes the line it parts on. */
 function strainCracks(ctx: Ctx, o: GeodeDrawOptions, geo: Geometry): void {
   const s = strain!;
   const f = fractureOf(o, styleOf(o));
-  const net = s.cracks > 2;
-  // the cracks arrive a moment before the shell gives, and stand still
-  const run = clamp(s.t / Math.max(0.02, Math.min(s.hold - 0.04, net ? 0.34 : 0.11)));
-  // a plain stone too is lit from within, in the colour of what lies in it
-  const plain = s.glow <= 0 && o.grade !== 'MISS';
-  const colour = plain ? css(splitTone(o)) : s.color;
-  const shine = plain ? 0.8 : s.glow;
+  const miss = o.grade === 'MISS';
+  // a great find holds its breath: the cracks stop short, and go on as it gives
+  const wait = s.hold > 0.3;
+  const run = easeOutCubic(clamp(s.t / Math.min(CRACK_RUN, Math.max(0.03, s.hold - 0.03))));
+  const give = clamp((s.t - s.hold + (wait ? 0.16 : 0.06)) / (wait ? 0.16 : 0.06));
+  const reach = wait ? run * (0.6 + 0.15 * clamp(s.t / s.hold) + 0.25 * give) : run;
+  // a plain stone is lit in the colour of its place, a find's in its own
+  const plain = s.glow <= 0 && !miss;
+  const colour = plain ? materialOf(lookOf(o)).energy : s.color;
+  const shine = miss ? 0 : plain ? 0.8 : 0.55 + 0.45 * Math.min(1.4, s.glow);
   withShellClip(ctx, geo, o.r, () => {
     const flash = reducedMotion() ? 0 : clamp(1 - s.t / 0.11);
     if (flash > 0) {
@@ -668,15 +663,17 @@ function strainCracks(ctx: Ctx, o: GeodeDrawOptions, geo: Geometry): void {
       orb(ctx, x, y, 0.5 + 0.7 * (1 - flash), mixRgb(splitTone(o), [255, 255, 255], 0.5), 0.85 * flash);
       ctx.globalCompositeOperation = 'source-over';
     }
-    if (run <= 0) return;
-    for (let i = 0; i < f.web.length; i += net ? 1 : 2) {
-      const w = f.web[i]!;
-      crackLine(ctx, w.pts, clamp((run - (net ? 0.35 : 0.3) - w.at * 0.4) / 0.25), colour, net ? 0.034 : 0.026, shine * 0.6);
+    if (reach <= 0) return;
+    running.length = 0;
+    f.routes.forEach((pts, i) => {
+      if (miss && i > 2) return;
+      running.push({ pts, k: reach, w: i ? 0.062 - i * 0.004 : 0.074 + 0.05 * give });
+    });
+    for (const w of f.web) {
+      if (miss && w.of > 2) continue;
+      running.push({ pts: w.pts, k: clamp((reach - w.at * 0.85) / 0.3), w: 0.034 });
     }
-    const main = net ? clamp(run / 0.5) : easeOutCubic(run);
-    if (s.cracks > 1) crackLine(ctx, f.routes[1]!, main ** 0.8 * 0.98, colour, 0.044, shine);
-    // it opens a little wider as the shell is about to give
-    crackLine(ctx, f.routes[0]!, main, colour, 0.05 + 0.03 * clamp((s.t - s.hold + 0.07) / 0.07), shine);
+    drawCracks(ctx, running, colour, shine);
   });
 }
 
@@ -690,25 +687,6 @@ const spinWide = (a: number): number => {
   const c = Math.cos(a);
   return (c < 0 ? -1 : 1) * (0.76 + 0.24 * Math.abs(c));
 };
-
-/** Glowing seams that wind down round the turning stone. */
-function spinSeams(ctx: Ctx, o: GeodeDrawOptions, geo: Geometry, turn: number, color: string, n: number, a: number): void {
-  if (a <= 0) return;
-  withShellClip(ctx, geo, o.r, () => {
-    ctx.globalAlpha *= a;
-    crackLines(ctx, color, 0.055, 1, () => {
-      for (let i = 0; i < n; i++) {
-        const drop = (0.24 + (turn / TAU) * 0.62 + i / n) % 1;
-        for (let j = 0; j <= 8; j++) {
-          const w = -1 + j / 4;
-          const y = -1.1 + drop * 2 + Math.asin(w) * 0.24 + (j % 2 ? 0.035 : -0.035);
-          if (j) ctx.lineTo(w, y);
-          else ctx.moveTo(w, y);
-        }
-      }
-    });
-  });
-}
 
 /** A round brass head at (x, y): its shade, a dark rim, the brass, and the lamp on its upper left. */
 function brassHead(ctx: Ctx, x: number, y: number, r: number): void {
@@ -928,7 +906,8 @@ function splitTone(o: GeodeDrawOptions): RGB {
 /** The same as light: a white one gets a breath of blue, or it turns grey as it fades. */
 function wellTone(o: GeodeDrawOptions): RGB {
   const c = splitTone(o);
-  return Math.max(...c) - Math.min(...c) < 60 ? mixRgb(c, [120, 190, 255], 0.55) : c;
+  // (a pale one would lie there like a grey veil: it takes the warmth of the lamp)
+  return mixRgb(c, [255, 206, 128], Math.max(...c) - Math.min(...c) < 60 ? 0.6 : 0.22);
 }
 
 const css6 = (c: RGB): string => `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
@@ -1002,7 +981,7 @@ function splitCore(ctx: Ctx, o: GeodeDrawOptions): void {
     const wide = r * (0.6 + 1.25 * go) * (0.35 + 0.65 * shine);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha *= shine;
+    ctx.globalAlpha *= Math.sqrt(shine);
     ctx.drawImage(wellSprite(css6(wellTone(o))), x - wide / 2, y + r * 0.76 - tall, wide, tall);
     ctx.restore();
   }
@@ -1306,7 +1285,7 @@ function halfOfShell(ctx: Ctx, o: GeodeDrawOptions, s: SplitState, side: -1 | 1,
       strokeLine(ctx, geo.split, css(tone, 0.3), 0.34);
       strokeLine(ctx, geo.split, css(tone, 0.6), 0.14);
       ctx.globalCompositeOperation = 'source-over';
-      strokeLine(ctx, geo.split, '#FFFDF2', 0.045);
+      strokeLine(ctx, geo.split, '#FFFDF2', 0.028);
     }
     ctx.restore();
     ctx.restore();
@@ -1444,7 +1423,7 @@ function splitFront(ctx: Ctx, o: GeodeDrawOptions, pz: Pose): void {
     ctx.rotate(o.look?.tilt ?? 0);
     ctx.scale(sizeOf(o) * (flipped(o) ? -1 : 1), sizeOf(o));
     ctx.globalAlpha *= last;
-    withShellClip(ctx, geo, r, () => crackLine(ctx, fractureOf(o, 'halves').routes[0]!, 1, '#FFFFFF', 0.07, strain!.glow));
+    withShellClip(ctx, geo, r, () => drawCracks(ctx, [{ pts: fractureOf(o, 'halves').routes[0]!, k: 1, w: 0.1 }], '#FFFFFF', strain!.glow, false));
     ctx.restore();
   }
   ctx.save();
@@ -1594,8 +1573,8 @@ export function drawGeodeFront(ctx: CanvasRenderingContext2D, o: GeodeDrawOption
     ctx.save();
     ctx.scale(spinWide(spinning), 1);
     paintShell(ctx, l, o.r, o);
+    strainCracks(ctx, o, geo);
     ctx.restore();
-    spinSeams(ctx, o, geo, spinning, strain!.color, Math.min(3, strain!.cracks), clamp(strain!.t / 0.06));
   } else {
     paintShell(ctx, l, o.r, o);
     gleam(ctx, o, l, geo);

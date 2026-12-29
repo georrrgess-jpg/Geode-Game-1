@@ -14,6 +14,7 @@ import { drawSpecimenSprite, warmSpecimen } from './crystalArt';
 import { drawRadiantGlints, drawRadiantSprite, RADIANT_GOLD, warmRadiant } from './crystalRadiant';
 import { drawRadiantBadge, drawRarityBadge } from './rarity';
 import { clamp, easeInOut, easeOutBack, easeOutCubic, hash, sparkle, TAU, type Ctx } from './fxMath';
+import { drawCrystalLight } from './crystalLight';
 import { gradeOf, MYTHIC_WORD, mythicFind, mythicTurn, ROOM_ALPHA, roomOf, roomSprite, twinFind, type Grade } from './fxRarity';
 import { CRYSTAL_TIPS } from './crystalMeta';
 import { drawWord, type ShowWord } from './fxShowcase';
@@ -656,6 +657,7 @@ function drawFind(
   if (shines) drawRadiantSprite(ctx, c, 0, 0, size, R * PAINTED, time);
   else {
     drawSpecimenSprite(ctx, c, 0, 0, size, R * PAINTED, false);
+    if (!calm) drawCrystalLight(ctx, c, 0, 0, size, time, clamp((u - 0.15) / 0.4, 0, 1));
     // it stands, and catches the light: once at once, and again for as long as it is shown
     const stood = u - (mythic ? 0.95 : plain ? LEAP_LAND + 0.05 : 0.34);
     if (!calm && stood > 0) sweep(ctx, sheenSprite(c, R * PAINTED), size, (stood % 1.9) / 0.42);
