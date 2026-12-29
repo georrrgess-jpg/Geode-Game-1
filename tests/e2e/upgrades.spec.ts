@@ -4,7 +4,7 @@ import { hammerCost, LUCK_MAX, priceTo } from '../../src/game/balance';
 import { goalFor, isBigGoal } from '../../src/data/rewards';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
 import type { SaveState } from '../../src/shared/types';
-import { DEEDS_TOLD } from './looks';
+import { LOOKS_WON } from './looks';
 
 const today = (): string => {
   const d = new Date();
@@ -535,7 +535,7 @@ for (const [width, height] of [[320, 568], [667, 375], [390, 745]] as const) {
   test(`a Power that pays only levels later names that level on its card at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const problems = await bench(page, { hammerLevel: 222, artisanLevel: 60, claimedLevels: Array.from({ length: 59 }, (_, i) => i + 2),
-      unlockedTier: 9, selectedTier: 9, wardrobe: DEEDS_TOLD(), tierCracks: [0, 0, 0, 0, 0, 0, 0, 0, 0], coins: 9e14, lifetimeCoins: 9e14 });
+      unlockedTier: 9, selectedTier: 9, wardrobe: LOOKS_WON, tierCracks: [0, 0, 0, 0, 0, 0, 0, 0, 0], coins: 9e14, lifetimeCoins: 9e14 });
     const card = page.locator('.up-hammer');
     const told = (): Promise<{ text: string; cut: boolean; high: number }> => card.locator('.up-plate').evaluate((plate) => {
       const vals = plate.querySelector<HTMLElement>('.up-vals')!;

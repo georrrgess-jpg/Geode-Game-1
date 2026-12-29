@@ -125,6 +125,40 @@ const phoenixpup: BuddyModule = {
     seconds: 6.8,
     assets: [CUSHION, 'buddyhatch/phoenixpup_ash', 'buddyhatch/phoenixpup_ember', 'buddyhatch/phoenixpup_wing', 'buddyhatch/phoenixpup_fire', 'buddy/phoenixpup_plume', 'buddy/phoenixpup_halo'],
     build(s) {
+      const { ctx, w, h: high } = s;
+      const k = Math.min(w / 184, (high * 0.94) / 178);
+      const half = w / 2 / k;
+      const top = -(high * 0.5 + 72 * k) / k;
+      const low = (high * 0.5 - 72 * k) / k;
+      const far = Math.hypot(half, top) + 20;
+      const down = (from: number, to: number, stops: readonly (readonly [number, string])[]): CanvasGradient => {
+        const g = ctx.createLinearGradient(0, from, 0, to);
+        for (const [q, c] of stops) g.addColorStop(q, c);
+        return g;
+      };
+      const night = down(top, 0, [[0, '#120A2C'], [0.55, '#3A1A4C'], [0.85, '#7A2C4C'], [1, '#A8443C']]);
+      const morning = down(top, 0, [[0, '#3C58C8'], [0.3, '#A078D8'], [0.55, '#FF8C8C'], [0.8, '#FFBE64'], [1, '#FFF0B0']]);
+      const disc = down(-190, -60, [[0, '#FFFBE0'], [0.6, '#FFE27A'], [1, '#FFA63C']]);
+      const beam = ctx.createRadialGradient(0, 0, 10, 0, 0, far);
+      for (const [q, c] of [[0, 'rgba(255,244,190,0.6)'], [0.4, 'rgba(255,226,140,0.26)'], [1, 'rgba(255,200,120,0)']] as const) beam.addColorStop(q, c);
+      /** Three rows of hills, far to near: their heights from left to right, dark and in the morning. */
+      const hills = [
+        { y: [-74, -96, -70, -52, -78, -104, -72], dark: down(-104, -20, [[0, '#4A2450'], [1, '#6E3050']]), lit: down(-104, -20, [[0, '#C86C9C'], [1, '#FFB48C']]) },
+        { y: [-60, -44, -56, -34, -38, -58, -66], dark: down(-66, -10, [[0, '#34183C'], [1, '#54243C']]), lit: down(-66, -10, [[0, '#A04878'], [1, '#F08464']]) },
+        { y: [-22, -30, -20, -15, -18, -29, -24], dark: down(-30, low, [[0, '#2A1428'], [1, '#140812']]), lit: down(-30, low, [[0, '#D8683C'], [0.16, '#94383C'], [1, '#3C1430']]) },
+      ];
+      const ridge = (y: readonly number[]): void => {
+        ctx.beginPath();
+        ctx.moveTo(-half - 2, low);
+        ctx.lineTo(-half - 2, y[0]!);
+        for (let i = 1; i < y.length; i++) {
+          const x = -half + ((half * 2) / (y.length - 1)) * i;
+          const mid = x - half / (y.length - 1);
+          ctx.quadraticCurveTo(mid - 3, (y[i - 1]! + y[i]!) / 2 - 5, x + (i === y.length - 1 ? 2 : 0), y[i]!);
+        }
+        ctx.lineTo(half + 2, low);
+        ctx.fill();
+      };
       let at = 0;
       const shut = [0, 0, 0, 1, 1] as Row;
       const RISE = 2.5;
@@ -191,13 +225,49 @@ const phoenixpup: BuddyModule = {
         ],
         draw(h, t) {
           at = t;
-          const { ctx } = h;
           const was = ctx.globalAlpha;
           const hot = heat(t);
           const risen = easeInOut(span(t, RISE, RISE + 0.5));
           const gone = span(t, OUT, OUT + 0.3);
-          // morning: the light turns behind him and stays
-          const dawn = risen * (1 - 0.4 * span(t, OUT + 0.4, OUT + 1.2));
+          // his nest lies high in the hills: night at first, and the sun comes up with him
+          const come0 = easeInOut(span(t, 0, 0.4));
+          const day = easeInOut(span(t, RISE + 0.2, OUT + 0.7));
+          const layer = (dark: CanvasGradient, lit: CanvasGradient, paint: () => void): void => {
+            ctx.globalAlpha = was * come0;
+            ctx.fillStyle = day < 1 ? dark : lit;
+            paint();
+            if (day <= 0 || day >= 1) return;
+            ctx.globalAlpha = was * day;
+            ctx.fillStyle = lit;
+            paint();
+          };
+          layer(night, morning, () => ctx.fillRect(-half, top, half * 2, low - top));
+          ctx.globalAlpha = was;
+          if (day > 0) {
+            const sun = -126 + 120 * (1 - day);
+            ctx.save();
+            ctx.translate(0, sun);
+            ctx.rotate(t * 0.05);
+            ctx.globalAlpha = was * day;
+            ctx.fillStyle = beam;
+            ctx.beginPath();
+            for (let i = 0; i < 12; i++) {
+              ctx.moveTo(0, 0);
+              ctx.arc(0, 0, far * 1.3, (i / 12) * TAU, (i / 12) * TAU + 0.2 + 0.08 * (i % 2));
+            }
+            ctx.fill();
+            ctx.restore();
+            h.shine(0, sun, 110, 0.7 * day, 3);
+            ctx.globalAlpha = was * day;
+            ctx.fillStyle = disc;
+            ctx.beginPath();
+            ctx.arc(0, sun, 60, 0, TAU);
+            ctx.fill();
+          }
+          for (const q of hills) layer(q.dark, q.lit, () => ridge(q.y));
+          ctx.globalAlpha = was;
+          // the light turns behind him and stays
+          const dawn = risen * (1 - span(t, OUT, OUT + 0.7));
           if (dawn > 0) {
             h.shine(0, -74, 150, 0.55 * dawn, 1);
             h.pic('buddy/phoenixpup_halo', 0, -14, t * 0.22, 1.25 + 0.3 * risen, undefined, dawn, 0, -62);
@@ -270,10 +340,10 @@ const phoenixpup: BuddyModule = {
           const cheer = span(t, 5.5, 5.64);
           const fly = Math.sin(easeInOut(span(t, 5.5, 6.5)) * Math.PI) * 26;
           const y = -SEAT + 5;
-          h.shade(0, y, 38, fly);
+          h.shade(4, y, 45, fly);
           h.shine(0, y - 60 - fly, 96, 0.5 * (1 - span(t, OUT + 0.1, OUT + 0.9)) + 0.14, 0);
           ctx.globalAlpha = was * come;
-          h.buddy(act, 0, y - fly, cheer > 0 ? 'cheer' : 'idle', 'idle', cheer > 0 ? cheer * (1 - span(t, 6.4, 6.6) * 0.6) : 1, t, 0.86 + 0.1 * easeOutBack(span(t, OUT, OUT + 0.3), 2));
+          h.buddy(act, 6, y - fly, cheer > 0 ? 'cheer' : 'idle', 'idle', cheer > 0 ? cheer * (1 - span(t, 6.4, 6.6) * 0.6) : 1, t, 0.94 + 0.2 * easeOutBack(span(t, OUT, OUT + 0.4), 2));
           ctx.globalAlpha = was;
         },
       });

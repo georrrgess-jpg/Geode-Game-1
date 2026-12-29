@@ -4,7 +4,7 @@ import { acting, clamp, easeInOut, easeOutBack, easeOutCubic, jolt, play, span, 
 import { breath, FOLDED, habit, hold, smooth, type BuddyModule } from '../cast/_kit';
 import { partsOf } from '../cast/_kitNew';
 import type { Ctx } from '../../render/fxMath';
-import { row, size, type Row } from './_showA';
+import { framed, row, size, type Row } from './_showA';
 import type { BuddySkin } from './types';
 
 const disc = row();
@@ -91,9 +91,10 @@ const golem: BuddyModule = {
     build(s) {
       const { ctx } = s;
       const k = Math.min(s.w / 184, (s.h * 0.94) / 178);
-      const half = s.w / 2 / k;
-      const top = -(s.h * 0.5 + 72 * k) / k;
-      const low = (s.h * 0.5 - 72 * k) / k;
+      // a little more than the screen: the scene may shake
+      const half = s.w / 2 / k + 8;
+      const top = -(s.h * 0.5 + 72 * k) / k - 8;
+      const low = (s.h * 0.5 - 72 * k) / k + 8;
       const night = ctx.createLinearGradient(0, top, 0, 6);
       night.addColorStop(0, '#0A0830');
       night.addColorStop(0.6, '#2C1A60');
@@ -107,7 +108,7 @@ const golem: BuddyModule = {
       const veil = ctx.createLinearGradient(0, 4, 0, 26);
       veil.addColorStop(0, 'rgba(224,158,76,0)');
       veil.addColorStop(1, 'rgba(224,158,76,1)');
-      const plain = ctx.createLinearGradient(0, 26, 0, low);
+      const plain = ctx.createLinearGradient(0, 26, 0, Math.max(low, 80));
       plain.addColorStop(0, '#E09E4C');
       plain.addColorStop(1, '#5A2A14');
       const cool = ctx.createLinearGradient(0, -20, 0, low);
@@ -195,7 +196,7 @@ const golem: BuddyModule = {
             h.burst('dust', 8, 0, 2, 140, 20, 10, 0.6, 0, 60);
           }],
         ],
-        draw(h, t) {
+        draw: framed(s, { from: 4.2, to: 5.2, zoom: 1.16, tall: 128 }, (h, t) => {
           at = t;
           const was = ctx.globalAlpha;
           const dark = easeInOut(span(t, 0, 0.35));
@@ -293,7 +294,7 @@ const golem: BuddyModule = {
           // where the first ray meets the ridge it glitters
           const glitter = span(t, 1.1, 1.5) * (1 - span(t, 1.72, 2));
           if (glitter > 0) for (let i = 0; i < 7; i++) h.shine(-36 + 12 * i, -4 + 3 * Math.sin(i * 2), 7 + 3 * Math.sin(t * 14 + i * 2), glitter * (0.5 + 0.5 * Math.sin(t * 11 + i * 1.7)), 3);
-        },
+        }),
       });
     },
   },

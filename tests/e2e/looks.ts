@@ -1,6 +1,7 @@
-/** The wardrobe of somebody whose three deeds are done and told: no unlock scene waits for him when his save opens. */
-import type { SaveState } from '../../src/shared/types';
+/**
+ * A save far along wins the looks of its deeds as soon as it is opened, and each is shown over the whole
+ * bench. A test of something else starts with them in the wardrobe (src/vault/capsule.ts: winSkins).
+ */
 import { blankWardrobe } from '../../src/vault/capsule';
 
-export const DEEDS_TOLD = (worn: SaveState['wardrobe']['worn'] = {}): SaveState['wardrobe'] =>
-  ({ ...blankWardrobe(), owned: ['firstspark', 'voidfox', 'worldturtle'], feats: ['stars24', 'places9', 'crystals54'], worn });
+export const LOOKS_WON = { ...blankWardrobe(), owned: ['worldturtle', 'firstspark', 'voidfox'] };

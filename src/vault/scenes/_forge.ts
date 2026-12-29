@@ -29,7 +29,8 @@ export const forgeScene = (rarity: SkinRarity): VaultScene => ({
         const k = clamp01(t / DONE);
         const size = home.size * 0.98;
         const { x, y } = home;
-        s.dim(0.66 * clamp01(t * 2.4));
+        // the hall lights up again round the finished piece
+        s.dim(0.66 * clamp01(t * 2.4) - 0.5 * clamp01((t - DONE) / 0.6));
         s.camera(0, 1 + 0.05 * Math.sin(clamp01(k) * Math.PI));
         fx.glow(x, y, 200 * u, '#ff7a12', 0.32 * clamp01(t * 2) * (1 - 0.5 * clamp01((t - DONE) / 0.4)));
         s.plinth(clamp01((t - 0.1) / 0.35));

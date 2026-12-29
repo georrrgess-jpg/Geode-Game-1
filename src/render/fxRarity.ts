@@ -10,6 +10,7 @@ import type { GeodeDrawOptions } from '../shared/types';
 import { clamp, easeInCubic, easeOutBack, easeOutCubic, hash, starPath, TAU, type Ctx } from './fxMath';
 import { beatOf, flown, TWIN_LATE, twinApart, twinSize, type FindPainter, type Reveal } from './fxReveal';
 import { glowSprite } from './fxSprites';
+import { flipped } from './geodeRenderer';
 import { BOX_TOP, BOX_W, BOX_X, shardSprite, SHARDS, shellName } from './geodeSprites';
 import { FLOOR } from './geodeShell';
 import { makeCanvas, remember } from './geodeUtil';
@@ -117,7 +118,7 @@ export function onRock(ctx: Ctx, o: GeodeDrawOptions): void {
   const k = o.look?.scale ?? 1;
   ctx.translate(o.x, o.y);
   ctx.rotate(o.look?.tilt ?? 0);
-  ctx.scale(o.look?.mirror ? -k : k, k);
+  ctx.scale(flipped(o) ? -k : k, k);
 }
 
 /** The picture of this rock's shell, and a key for whatever is painted from it. */

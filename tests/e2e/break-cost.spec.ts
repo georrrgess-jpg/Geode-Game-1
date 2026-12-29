@@ -9,8 +9,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { TUTORIAL_DONE } from '../../src/game/balance';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
+import { LOOKS_WON } from './looks';
 import type { GeodeDebug, SaveState } from '../../src/shared/types';
-import { DEEDS_TOLD } from './looks';
 
 /** A break has this long, in seconds, to show everything before the next rock is prepared. */
 const BREAK = 1.6;
@@ -99,7 +99,7 @@ async function open(
   const save: Partial<SaveState> = {
     ...defaultSave(), tutorial: TUTORIAL_DONE, dailyLast: today(), coins: 4200, gems: 60, lifetimeCoins: 9000,
     hammerLevel: 6, luckLevel: 3, chiselLevel: 1, artisanLevel: 4, totalCracks: 45, rockCount: 45,
-    tierCracks: [45, 0, 0, 0, 0, 0, 0, 0], discovered,
+    tierCracks: [45, 0, 0, 0, 0, 0, 0, 0], discovered, wardrobe: LOOKS_WON,
     // every tip has been seen: a tip would pause the run
     tips: ['vault-intro', 'recut', 'fever', 'mega', 'golden', 'buddy', 'chest', 'goal', 'road', 'map', 'hammers', 'hire',
       'fortune', 'shelf', 'skills', 'mastery', 'stars', 'epic', 'luck', 'chisel', 'dig'],
@@ -276,7 +276,7 @@ test('with a Primordial in hand and three buddies at work a break measures no pa
     }
   });
   await open(page, undefined, {
-    hammerLevel: 95, luckLevel: 45, chiselLevel: 22, unlockedTier: 9, selectedTier: 5, wardrobe: DEEDS_TOLD(), artisanLevel: 46, totalCracks: 9500, rockCount: 9500,
+    hammerLevel: 95, luckLevel: 45, chiselLevel: 22, unlockedTier: 9, selectedTier: 5, wardrobe: LOOKS_WON, artisanLevel: 46, totalCracks: 9500, rockCount: 9500,
     tierCracks: [900, 900, 1100, 1200, 1300, 1300, 1400, 1100, 300],
     vault: { ...defaultSave().vault, owned: { dawnbreaker: 1 }, worn: 'dawnbreaker' },
     buddies: undefined, // an old save: its Buddy level brings all three

@@ -1,6 +1,7 @@
 """Version 9, the collector cards of the hammer room: a frame and a background of its own for every rarity.
 
     python art/armory9.py [frame|back] [rarity ...] [--look DIR]
+    python art/armory9.py hall front                the stage: shop_hall.webp and the curtains before it, 1200x760
 
 frame-<rarity>.webp     464x600, primordial 544x680 (it stands out over all four edges)
 frame-<rarity>-bg.webp  432x562, the scene behind the hammer: 90 of the 100 units of the card's width
@@ -461,7 +462,201 @@ def back(rank):
     return Image.fromarray(np.clip(a, 0, 255).astype('uint8'))
 
 
+# ---------------------------------------------------------------- the stage
+FLOOR = -54
+HALL = (1200, 760)
+
+
+def folds(x0, x1, z0, z1, y, mat, waves, deep, gather=None):
+    """Hanging cloth from x0 to x1: its folds deepen towards the hem, `gather` = (z, share of its width) ties it together."""
+    bm = bmesh.new()
+    nx, nz = waves * 14, 48
+    grid = []
+    for j in range(nz + 1):
+        v = j / nz
+        z = z1 + (z0 - z1) * v
+        k = 1.0
+        if gather:
+            gz, share = gather
+            d = (z - gz) / (z1 - gz) if z > gz else (gz - z) / (gz - z0)
+            k = share + (1 - share) * min(1.0, abs(d)) ** (0.62 if z > gz else 0.9) * (1 if z > gz else 0.62)
+        row = []
+        for i in range(nx + 1):
+            u = i / nx
+            a = u * waves * math.tau
+            x = x0 + (x1 - x0) * u * k
+            row.append(bm.verts.new(V(x + math.sin(a * 0.5 + 1) * 0.6, y - (math.sin(a) + 0.35 * math.sin(a * 2.3 + v * 2)) * deep * (0.55 + 0.45 * v), z)))
+        grid.append(row)
+    for a, b in zip(grid, grid[1:]):
+        for i in range(nx):
+            bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+    return L.mesh_obj('cloth', bm, mat, True)
+
+
+def hall_camera(scene, clear):
+    for o in [o for o in scene.collection.objects if o.type == 'LIGHT']:
+        bpy.data.objects.remove(o, do_unlink=True)
+    scene.world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.16
+    cam = scene.camera
+    cam.data.type, cam.data.sensor_fit = 'PERSP', 'HORIZONTAL'
+    cam.data.sensor_width = 36
+    cam.location = V(0, -520, 24)
+    cam.rotation_euler = (math.radians(90), 0, 0)
+    cam.data.lens = 18 / (165 / 520)
+    cam.data.shift_y = (4.5 - 24) / 330
+    scene.render.film_transparent = clear
+    scene.cycles.sample_clamp_indirect = 3
+
+
+def hall_shot(samples):
+    scene = bpy.context.scene
+    k = 0.5 if LOOK else 1
+    scene.render.resolution_x, scene.render.resolution_y = round(HALL[0] * k), round(HALL[1] * k)
+    scene.cycles.samples = 12 if LOOK else samples
+    scene.cycles.adaptive_threshold = 0.035
+    with tempfile.TemporaryDirectory() as tmp:
+        scene.render.filepath = os.path.join(tmp, 'r.png')
+        bpy.ops.render.render(write_still=True)
+        return Image.open(scene.render.filepath).convert('RGBA').resize(HALL, Image.LANCZOS)
+
+
+def hall():
+    """A niche hung with sea-green velvet between two walnut pillars, lanterns on them, and a round step of brass before it."""
+    import hammer_room as R
+    scene = rig.reset(view=300 * U, tilt=0)
+    hall_camera(scene, False)
+    boards = [R.wood_tone(k, i) for i, k in enumerate((0.8, 1.0, 0.9))]
+    trim = worked('#3A1B0C', '#8A4C24', '#B87638', edge='#F0B068', grain='z', rough=0.34, coat=0.6, strength=0.12, scale=0.7)
+    trim_x = worked('#3A1B0C', '#8A4C24', '#B87638', edge='#F0B068', grain='x', rough=0.34, coat=0.6, strength=0.12, scale=0.7)
+    brass = worked('#7A440E', '#E0A038', '#FFC860', edge='#FFF0B4', metal=0.95, rough=0.24, relief='fine', strength=0.04)
+    velvet = rig.material('velvet', '#0B4F56', rough=0.72)
+    velvet.node_tree.nodes['Principled BSDF'].inputs['Sheen Weight'].default_value = 0.5
+    # the niche: cloth at its back, a rounded head over it
+    folds(-92, 92, FLOOR - 2, 124, 74, velvet, 12, 4.6)
+    wide, spring = 78, 44
+    for s in (-1, 1):
+        box(9, 84, spring - FLOOR, trim, at=(s * (wide + 4.5), 38, (spring + FLOOR) / 2), bevel=1.5)
+    n = 17
+    for i in range(n):
+        a = math.pi * (i + 0.5) / n
+        x, z = math.cos(a) * (wide + 6), spring + math.sin(a) * (wide * 0.74 + 6)
+        t = math.atan2(math.cos(a) * 0.74, math.sin(a))
+        box(17.2, 84, 13, trim_x if i % 2 else boards[1], at=(x, 38, z), rot=(0, math.degrees(t), 0), bevel=1.4)
+        if i != n // 2:
+            ball(1.7, brass, at=(x, -5, z), detail=3)
+    tube([(wide * math.cos(math.pi * i / 24), -5, spring + wide * 0.74 * math.sin(math.pi * i / 24)) for i in range(25)], 1.5, brass)
+    # the keystone holds a stone of the mountain
+    extrude([(-11, 13), (11, 13), (7.6, -13), (-7.6, -13)], 14, brass, at=(0, -6, spring + wide * 0.74 + 5), bevel=2)
+    set_gem(6, 7, rig.gem('teal', '#19CDB6', glow=0.5), brass, at=(0, -15, spring + wide * 0.74 + 5), claws=6)
+    # the wall either side of it, in panels
+    for s in (-1, 1):
+        for k in range(8):
+            box(14.4, 6, 250, boards[(k * 2 + (s > 0)) % 3], at=(s * (wide + 17 + k * 15), 6, 70), bevel=1)
+        # pillar
+        px = s * (wide + 14)
+        box(21, 20, 250, trim, at=(px, -6, 70), bevel=2.4)
+        box(27, 27, 18, trim, at=(px, -8, FLOOR + 9), bevel=2.4)
+        box(24, 23, 4, brass, at=(px, -7, FLOOR + 20), bevel=1.2)
+        box(24, 23, 3.4, brass, at=(px, -7, spring - 3), bevel=1.2)
+        for q in (-1, 1):
+            tube([(px + q * 6.4, -16.4, FLOOR + 27), (px + q * 6.4, -16.4, spring - 10)], 0.8, brass)
+    # high arch wall over the niche
+    for i in range(10):
+        a0 = (i - 4.5) * 18
+        z = spring + math.sqrt(max(0, 1 - (a0 / (wide + 12)) ** 2)) * (wide * 0.74 + 12) if abs(a0) < wide + 12 else spring
+        box(17.4, 5, 160, boards[i % 3], at=(a0, 8, z + 80), bevel=1)
+    # lanterns on the pillars
+    flame = L.ember_glow('#FFF3C8', '#FFB347', 7)
+    pane = rig.material('pane', '#FFDC9A', rough=0.1, transmission=1.0, ior=1.05)
+    for s in (-1, 1):
+        x, y, z = s * (wide + 14), -27, 16
+        tube([(x, -15, z + 25), (x, -22, z + 30), (x, y, z + 26), (x, y, z + 19)], 1.4, brass)
+        L.lathe([(0.1, 20), (3, 18), (8.6, 12), (8.8, 10.6), (0.1, 10.6)], brass, at=(x, y, z), sides=6)
+        L.lathe([(0.1, -13), (6.4, -12.6), (7.4, -10.4), (7.4, -9.4), (0.1, -9.4)], brass, at=(x, y, z), sides=6)
+        for i in range(6):
+            a = math.tau * i / 6
+            tube([(x + math.cos(a) * 6.8, y + math.sin(a) * 6.8, z - 10), (x + math.cos(a) * 7.8, y + math.sin(a) * 7.8, z + 11)], 0.75, brass)
+        g = L.lathe([(6.0, -9.4), (7.0, 10.6)], pane, at=(x, y, z), sides=6)
+        g.visible_shadow = False
+        f = ball(1, flame, at=(x, y, z - 1), scale=(3.4, 3.4, 6.4), detail=4)
+        f.visible_shadow = False
+        R.light('POINT', (x, y - 3, z), 24, '#FFB868', size=4)
+    # tools and finds on the walls, half in the dark
+    ash = worked('#8A5226', '#C98A48', '#E8B070', grain='z', rough=0.4, coat=0.4, strength=0.08)
+    steel = worked('#4A5060', '#98A4B8', '#C4D0E2', edge='#FFFFFF', metal=0.9, rough=0.3, relief='hammered', strength=0.3)
+    for s in (-1, 1):
+        box(62, 22, 4.5, trim_x, at=(s * 142, -8, -6), bevel=1.4)
+        box(62, 7, 4, trim_x, at=(s * 142, 0, 62), bevel=1.4)
+    R.tool_hammer(-124, 58, 0.8, ash, steel)
+    R.tool_tongs(-146, 58, steel)
+    R.tool_chisel(122, 55, ash, steel, 6)
+    R.tool_chisel(134, 55, ash, steel, 5)
+    R.tool_hammer(150, 57, 0.7, ash, brass)
+    for x, c, h, a in ((-132, '#2F86F0', 17, 8), (-126, '#2F86F0', 11, 30), (-138, '#6FB4FF', 12, -22), (130, '#E5324A', 15, -8), (137, '#E5324A', 10, 24), (123, '#FF7A8A', 10, -28)):
+        crystal(h, 4, rig.gem('g', c, glow=0.3), at=(x, -10, -4), rot=(0, a, 0))
+    # the floor: boards that run towards us, polished
+    deck = [worked(*c, edge='#D08C50', grain='y', rough=0.2, coat=0.8, strength=0.08, scale=0.5)
+            for c in (('#3A1C0E', '#7A4422', '#A66A36'), ('#331809', '#6C3A1C', '#925A2C'), ('#40200F', '#84502A', '#B0743E'))]
+    for i in range(17):
+        box(23.4, 520, 5, deck[i * 2 % 3], at=((i - 8) * 24, -150, FLOOR - 2.5), bevel=0.8)
+    # the step it stands on: walnut, two hoops of brass, a star of inlay
+    for r, z, h in ((98, 0, 4.4), (84, 4.4, 4.0)):
+        L.cyl(r, h, trim_x, at=(0, -95, FLOOR + z + h / 2), bevel=1.2, sides=128)
+        torus(r - 0.4, 1.3, brass, at=(0, -95, FLOOR + z + h - 0.6))
+    felt = worked('#062E30', '#0E5A58', '#167C76', rough=0.85, coat=0, relief='fine', strength=0.2)
+    L.cyl(72, 0.8, felt, at=(0, -95, FLOOR + 8.7), bevel=0.2, sides=128)
+    torus(72, 1.0, brass, at=(0, -95, FLOOR + 9.0))
+    torus(58, 0.6, brass, at=(0, -95, FLOOR + 9.2))
+    # light: a lamp over the niche, daylight from the left front, a cool breath from behind right
+    R.light('AREA', (0, 20, 104), 60, '#FFE2B0', size=60, to=(0, 74, 10))
+    R.light('AREA', (0, -120, 190), 130, '#FFEBCC', size=40, to=(0, -95, FLOOR))
+    R.light('AREA', (-160, -380, 190), 260, '#FFE6C4', size=70, to=(0, -20, 0))
+    R.light('AREA', (230, -220, 90), 90, '#8CD6FF', size=80, to=(20, -20, 20))
+    img = hall_shot(40).convert('RGB')
+    # what is far away is a little soft, and the light of the lanterns lies in the air
+    w, h = img.size
+    soft = img.filter(ImageFilter.GaussianBlur(1.7))
+    mask = Image.new('L', (w, h), 0)
+    line = int(h * 0.76)
+    mask.paste(255, (0, line, w, h))
+    mask.paste(Image.linear_gradient('L').resize((w, 50)), (0, line - 50))
+    img = Image.composite(img, soft, mask)
+    hot = img.point(lambda v: max(0, v - 190) * 3).filter(ImageFilter.GaussianBlur(16))
+    return ImageChops.screen(img, hot)
+
+
+def front():
+    """What hangs before the stage: a wine-red curtain on each side, tied back with a golden rope."""
+    import hammer_room as R
+    scene = rig.reset(view=300 * U, tilt=0)
+    hall_camera(scene, True)
+    cloth = rig.material('cloth', '#7E1026', rough=0.7)
+    cloth.node_tree.nodes['Principled BSDF'].inputs['Sheen Weight'].default_value = 0.4
+    gold = worked('#8C4506', '#F0AE38', '#FFD968', edge='#FFF8D0', metal=0.95, rough=0.24, relief='fine', strength=0.06)
+    for s in (-1, 1):
+        folds(s * 112, s * 76, -92, 110, -190, cloth, 5, 3.4, gather=(-22, 0.42))
+        for k in range(3):
+            tube([(s * 116, -186, -20 + k * 2), (s * 104, -199, -22 + k * 2), (s * 95, -194, -19 + k * 2)], 1.4, gold)
+        ball(3.4, gold, at=(s * 98, -200, -23), detail=4)
+        L.lathe([(0.6, 0), (2.4, -2), (3.4, -12), (3.8, -13), (0.1, -13)], gold, at=(s * 98, -200, -25))
+    R.light('AREA', (0, -60, 120), 120, '#FFE2B0', size=60, to=(0, -190, 0))
+    R.light('AREA', (-60, -480, 160), 170, '#FFEBCC', size=70, to=(0, -190, 0))
+    img = hall_shot(28)
+    a = img.getchannel('A')
+    img = img.filter(ImageFilter.GaussianBlur(1.0))
+    img.putalpha(a.filter(ImageFilter.GaussianBlur(1.0)))
+    return img
+
+
 def main():
+    for name in ('hall', 'front'):
+        if name in sys.argv:
+            img = globals()[name]()
+            path = os.path.join(LOOK or os.path.join(rig.ASSETS, 'hammer'), 'shop_%s.webp' % name)
+            img.save(path, 'WEBP', quality=82, alpha_quality=86, method=6)
+            print('ARMORY', path, img.size, os.path.getsize(path), flush=True)
+    if 'hall' in sys.argv or 'front' in sys.argv:
+        return
     names = [a for a in sys.argv[1:] if a in RANKS] or RANKS
     kinds = [a for a in sys.argv[1:] if a in ('frame', 'back')] or ('frame', 'back')
     os.makedirs(OUT, exist_ok=True)

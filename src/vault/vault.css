@@ -193,33 +193,35 @@
 .vp-open::-webkit-scrollbar { display: none; }
 .vp-open > * { flex: none; }
 .vp-open.has-goal { --rest: calc(376px + env(safe-area-inset-bottom, 0px)); }
-.vp-open > .vd-room { position: sticky; z-index: -1; top: 0; height: 100%; margin-bottom: calc(-1 * var(--tall)); overflow: hidden; overflow: clip; background: radial-gradient(circle at var(--cx) var(--cy), #37505a, #131d22 60%, #0c1114); }
+.vp-open > .vd-room { position: sticky; z-index: -1; top: 0; height: 100%; margin-bottom: calc(-1 * var(--tall)); overflow: hidden; overflow: clip; }
+/* the wall in plain colours, for when its picture is missing */
+.vd-room::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at var(--cx) var(--cy), #37505a, #131d22 60%, #0c1114); }
 .vd-room img { position: absolute; max-width: none; }
 /* 700 x 536.5 and 400 x 420 units, where the leaf has 200; their middles lie 8 below and 30 above the axis */
 .vd-back { left: calc(var(--cx) - var(--D) * 1.75); top: calc(var(--cy) - var(--D) * 1.301); width: calc(var(--D) * 3.5); animation: vd-drift 17s ease-in-out infinite alternate; }
-.vd-front { left: calc(var(--cx) - var(--D)); top: calc(var(--cy) - var(--D) * 1.2); width: calc(var(--D) * 2); animation: vd-drift 17s ease-in-out infinite alternate-reverse; }
+.vd-frontwall { left: calc(var(--cx) - var(--D)); top: calc(var(--cy) - var(--D) * 1.2); width: calc(var(--D) * 2); animation: vd-drift 17s ease-in-out infinite alternate-reverse; }
 @keyframes vd-drift { from { transform: translateX(-1.1%); } to { transform: translateX(1.1%); } }
 .vd { position: absolute; left: var(--cx); top: var(--cy); width: var(--D); height: var(--D); margin: calc(var(--D) / -2) 0 0 calc(var(--D) / -2); }
 .vd > * { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
 /* the door in plain colours, for when its pictures are missing */
-.vd::before { content: ''; position: absolute; inset: 0; border: calc(var(--D) * 0.05) solid #d99a2b; border-radius: 50%; background: radial-gradient(circle at 40% 30%, #12857d, #0a4f52 70%); }
+.vd::before { content: ''; position: absolute; inset: 0; border: calc(var(--D) * 0.05) solid #d99a2b; border-radius: 50%; background: radial-gradient(circle at 40% 30%, #12857d, #0a4f52 70%); box-shadow: 0 calc(var(--D) * 0.07) calc(var(--D) * 0.11) calc(var(--D) * 0.17) rgba(4, 3, 8, 0.7); }
 /* light that comes out from behind: on the wall round the door, through the gap at its rim, through the pierced rings */
 .vd > .vd-halo { width: 205%; height: 205%; background: radial-gradient(closest-side, rgba(255, 176, 60, 0.8) 63.5%, rgba(255, 140, 40, 0.2) 67%, rgba(255, 120, 30, 0.07) 76%, transparent 88%); opacity: 0.18; }
 .vd > .vd-light { width: 108%; height: 108%; border-radius: 50%; background: radial-gradient(closest-side, #ff9a1e 60%, #ffc94e 96%, #ff9d20); }
 .vd > .vd-gap { width: 108%; height: 108%; border-radius: 50%; background: radial-gradient(closest-side, transparent 90%, rgba(255, 160, 40, 0.9) 93.5%, #fff7cf 95%, #ffd261 96%, rgba(255, 150, 30, 0.7) 98%, transparent); opacity: 0.25; }
-.vd > .vd-seam { width: 62%; height: 62%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 226, 130, 0.9) 40%, rgba(255, 200, 80, 0.8) 88%, rgba(255, 150, 30, 0.3)); opacity: 0; }
+.vd > .vd-seam { width: 62%; height: 62%; border-radius: 50%; background: radial-gradient(closest-side, transparent 78%, #ff8f1a 83%, #ffe680 90%, #ffb63a 95%, rgba(255, 150, 30, 0.35)); opacity: 0.25; }
 .vd > .vd-ringa { transform: translate(-50%, -50%) rotate(6deg); }
 .vd > .vd-ringb { transform: translate(-50%, -50%) rotate(-10deg); }
 /* a gleam that wanders round the brass of rim and wall ring */
 .vd > .vd-gleam { width: 128%; height: 128%; border-radius: 50%; opacity: 0; background: conic-gradient(transparent 0 8%, rgba(255, 250, 220, 0.62) 12%, transparent 17% 56%, rgba(255, 244, 200, 0.4) 60%, transparent 64%); -webkit-mask: radial-gradient(closest-side, transparent 66%, #000 67% 78%, transparent 79% 93%, #000 94% 99%, transparent); mask: radial-gradient(closest-side, transparent 66%, #000 67% 78%, transparent 79% 93%, #000 94% 99%, transparent); }
 /* sparks on the great stones */
 .vd > .vd-spark { width: 13%; height: 13%; opacity: 0; background: radial-gradient(closest-side, #fff 8%, rgba(255, 255, 255, 0.5) 18%, transparent 40%), conic-gradient(from 0deg, transparent 0 24%, #fff 25%, transparent 26% 49%, #fff 50%, transparent 51% 74%, #fff 75%, transparent 76% 99%, #fff); -webkit-mask: radial-gradient(closest-side, #000 20%, transparent); mask: radial-gradient(closest-side, #000 20%, transparent); }
-.vd > .vd-spark:nth-last-child(6) { left: 86%; top: 48%; }
-.vd > .vd-spark:nth-last-child(5) { left: 23%; top: 21.500%; --wait: -2.1s; }
+.vd > .vd-spark:nth-last-child(6) { left: 85.5%; top: 48%; }
+.vd > .vd-spark:nth-last-child(5) { left: 92.5%; top: 32%; --wait: -2.1s; }
 .vd > .vd-spark:nth-last-child(4) { left: 49%; top: 86%; --wait: -5.2s; }
-.vd > .vd-spark:nth-last-child(3) { left: 48%; top: 11%; --wait: -7.4s; }
-.vd > .vd-spark:nth-last-child(2) { left: 75%; top: 75%; --wait: -3.7s; }
-.vd > .vd-spark:last-child { left: 11%; top: 48%; --wait: -8.8s; }
+.vd > .vd-spark:nth-last-child(3) { left: 49%; top: 12.5%; --wait: -7.4s; }
+.vd > .vd-spark:nth-last-child(2) { left: 7.5%; top: 67%; --wait: -3.7s; }
+.vd > .vd-spark:last-child { left: 12.5%; top: 48%; --wait: -8.8s; }
 .vd-shade { position: absolute; inset: 0; background: radial-gradient(circle at var(--cx) var(--cy), rgba(10, 8, 14, 0.1) calc(var(--D) * 0.6), rgba(10, 8, 14, 0.6) calc(var(--D) * 1.05)); }
 .vd-dusk { position: absolute; inset: 0; background: radial-gradient(circle at var(--cx) var(--cy), rgba(8, 10, 20, 0.12), rgba(8, 10, 20, 0.52) calc(var(--D) * 1.1)); }
 .vd-dust { position: absolute; left: calc(var(--cx) + var(--x, 0) * var(--D)); top: calc(var(--cy) + var(--D) * 0.62); width: 6px; height: 6px; border-radius: 50%; background: radial-gradient(circle, #fffbe0, #ffd45e 45%, transparent 70%); opacity: 0; }
@@ -242,8 +244,8 @@
 .is-awake .vd-spark { animation: vd-spark 10s ease-in-out var(--wait, 0s) infinite; }
 .is-awake .vd-dust { animation: vd-dust 11s linear var(--wait, 0s) infinite; }
 @keyframes vd-halo { 0%, 100% { opacity: 0.22; } 50% { opacity: 0.6; } }
-@keyframes vd-gap { 0%, 100% { opacity: 0.72; } 50% { opacity: 1; } }
-@keyframes vd-breath { 0%, 100% { opacity: 0; } 50% { opacity: 0.8; } }
+@keyframes vd-gap { 0%, 100% { opacity: 0.3; } 50% { opacity: 0.55; } }
+@keyframes vd-breath { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }
 @keyframes vd-round { from { transform: translate(-50%, -50%) rotate(0deg); } to { transform: translate(-50%, -50%) rotate(360deg); } }
 @keyframes vd-sway { 0%, 100% { transform: translate(-50%, -50%) rotate(-9deg); } 46%, 54% { transform: translate(-50%, -50%) rotate(10deg); } }
 @keyframes vd-gleam { 0% { opacity: 0.9; transform: translate(-50%, -50%) rotate(0deg); } 100% { opacity: 0.9; transform: translate(-50%, -50%) rotate(360deg); } }
@@ -253,8 +255,8 @@
 @media (prefers-reduced-motion: reduce) {
   .vd-room, .vd-room * { animation: none !important; }
   .is-awake .vd-halo { opacity: 0.6; }
-  .is-awake .vd-seam { opacity: 0.4; }
-  .is-awake .vd-gap { opacity: 0.9; }
+  .is-awake .vd-seam { opacity: 0.9; }
+  .is-awake .vd-gap { opacity: 0.45; }
 }
 
 /* what stands left and right of the door, on the edge of the desk */
@@ -292,7 +294,7 @@
 .vd-sure .vg { width: 18px; height: 18px; }
 .vd-opens { display: flex; gap: 10px; width: 100%; padding-bottom: 4px; }
 #hud .vd-opens .kb { flex: 1 1 0; min-height: 56px; padding-inline: 8px; }
-#hud .vd-opens .is-wood { --edge: #3a1c0b; background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0) 32%), linear-gradient(180deg, #9a5a2a, #6f3a18); color: #fff; text-shadow: var(--outline-sm); }
+#hud .vd-opens .is-wood { --edge: #0b2450; background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0) 32%), linear-gradient(180deg, #2458a8, #163c80); color: #fff; text-shadow: var(--outline-sm); }
 #hud .vd-opens .kb[hidden] { display: none; }
 .vd-opens .kb-line { flex-direction: column; gap: 1px; }
 .vd-opens .kb-price { font: 800 13px/1.2 var(--body); }

@@ -9,9 +9,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { TUTORIAL_DONE } from '../../src/game/balance';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
+import { LOOKS_WON } from './looks';
 import type { DigCell, DigRun } from '../../src/dig/types';
 import type { Rarity, SaveState } from '../../src/shared/types';
-import { DEEDS_TOLD } from './looks';
 
 type Painted = Window & { __paint: { on: boolean; stage: number[]; all: number[]; shown: number[] } };
 
@@ -164,9 +164,10 @@ const TIPS = ['vault-intro', 'recut', 'fever', 'mega', 'golden', 'buddy', 'chest
   'fortune', 'shelf', 'skills', 'mastery', 'stars', 'epic', 'luck', 'chisel', 'dig'];
 const LATE: Partial<SaveState> = {
   ...defaultSave(), tutorial: TUTORIAL_DONE, dailyLast: today(), coins: 9e12, gems: 9000, lifetimeCoins: 4e13, hammerLevel: 95, luckLevel: 45, chiselLevel: 22,
-  wardrobe: DEEDS_TOLD({ pip: 'firstspark' }), unlockedTier: 9, selectedTier: 8, artisanLevel: 46, totalCracks: 9500, rockCount: 9500, tierCracks: [900, 900, 1100, 1200, 1300, 1300, 1400, 1100, 300],
-  ownedHammers: ['magnet', 'guard', 'fever', 'prism', 'lucky', 'cosmic'], equippedHammer: 'cosmic', chestsReady: 2,
+  unlockedTier: 9, selectedTier: 8, artisanLevel: 46, totalCracks: 9500, rockCount: 9500, tierCracks: [900, 900, 1100, 1200, 1300, 1300, 1400, 1100, 300],
+  ownedHammers: ['magnet', 'guard', 'fever', 'prism', 'lucky', 'cosmic'], equippedHammer: 'cosmic', chestsReady: 2, wardrobe: { ...LOOKS_WON, worn: { pip: 'firstspark' } },
   tips: [...TIPS, ...Array.from({ length: 9 }, (_, n) => `arrive-${n + 1}`)],
+  // the look all nine places earn is had already: its show would play over everything measured here
 };
 
 async function begin(page: Page, save: Partial<SaveState>, title = false): Promise<void> {
