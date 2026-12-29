@@ -237,7 +237,7 @@ export function eyes(): void {
    */
   const AIR = new RegExp([
     'scrim', 'veil', 'fog', 'mist', 'cloud', 'sky', 'glow', 'light', 'halo', 'rays?\\b', 'shine', 'sheen', 'glint', 'beam', 'dust', 'spark', 'flash', 'fx-wave', 'ember',
-    'wash', 'shade', 'wall', 'bank', 'ground', 'far\\b', 'hill', 'world', 'wood', 'backdrop', '\\bbg', 'sun\\b', 'flare', 'burst', 'boom', 'smoke', 'streaks?-', 'aura', 'motes', 'ht-bit', 'ht-pool', 'puff', 'cone', 'rs-table', 'dg-night', 'mouthart', 'tv-isle', 'star-fly', 'vb-warm',
+    'wash', 'shade', 'wall', 'bank', 'ground', 'far\\b', 'hill', 'world', 'wood', 'backdrop', '\\bbg', 'sun\\b', 'flare', 'burst', 'boom', 'smoke', 'streaks?-', 'aura', 'motes', 'ht-bit', 'ht-pool', 'puff', 'cone', 'rs-table', 'dg-night', 'mouthart', 'tv-isle', 'star-fly', 'vb-warm', 'ar-curtain',
   ].join('|'));
 
   /** Where each thing was at the last look: what travels may come in over the edge of the screen and leave over it. */
@@ -326,8 +326,8 @@ export function eyes(): void {
     const out: string[] = [];
     const shell = rect(document.getElementById('shell')!);
     for (const c of document.querySelectorAll<HTMLCanvasElement>('#hud canvas')) {
-      // (a face in a round frame is meant to be cropped by it, so is the close look at one part of a hammer, and a room is wallpaper)
-      if (c.closest('[inert], .leaving, .closing, .tt-portrait, .tt-room, .hs-step-art') || !c.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) || c.width < 24 || c.height < 24) continue;
+      // (a face in a round frame is meant to be cropped by it, so is the close look at one part of a hammer, and a room is wallpaper, as are the curtains of a stage)
+      if (c.closest('[inert], .leaving, .closing, .tt-portrait, .tt-room, .hs-step-art, .ar-stage > .ar-curtain') || !c.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) || c.width < 24 || c.height < 24) continue;
       // the scene of a hatching fades out behind the card: its light may end where its canvas does
       if (c.matches('.k-hatch.is-card .ht-canvas:not(.is-figure)')) continue;
       const box = rect(c);
