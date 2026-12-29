@@ -1141,15 +1141,18 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
     }
     // the ground gives way, the shaft rushes past, and the next floor stops the fall with a jolt
     const LAND = 0.6;
+    // in px, never per cent: Safari reads those wrongly while they move
+    const tall = board.node.offsetHeight;
+    const y = (share: number): string => `translateY(${(tall * share).toFixed(1)}px)`;
     animate(board.node, [
-      { transform: 'translateY(0) scale(1)', opacity: 1, easing: 'ease-in' },
-      { transform: 'translateY(2.5%) scale(0.985)', opacity: 1, offset: 0.1, easing: 'cubic-bezier(.6,0,.9,.5)' },
-      { transform: 'translateY(-75%) scale(1.04)', opacity: 0, offset: 0.36 },
-      { transform: 'translateY(80%) scale(0.98)', opacity: 0, offset: 0.42, easing: 'cubic-bezier(.3,.2,.7,1)' },
-      { transform: 'translateY(0) scale(1)', opacity: 1, offset: LAND, easing: 'ease-out' },
-      { transform: 'translateY(2.6%) scale(1.02, 0.955)', opacity: 1, offset: 0.7, easing: 'ease-in-out' },
-      { transform: 'translateY(-0.8%) scale(0.995, 1.012)', opacity: 1, offset: 0.84 },
-      { transform: 'translateY(0) scale(1)', opacity: 1 },
+      { transform: `${y(0)} scale(1)`, opacity: 1, easing: 'ease-in' },
+      { transform: `${y(0.025)} scale(0.985)`, opacity: 1, offset: 0.1, easing: 'cubic-bezier(.6,0,.9,.5)' },
+      { transform: `${y(-0.75)} scale(1.04)`, opacity: 0, offset: 0.36 },
+      { transform: `${y(0.8)} scale(0.98)`, opacity: 0, offset: 0.42, easing: 'cubic-bezier(.3,.2,.7,1)' },
+      { transform: `${y(0)} scale(1)`, opacity: 1, offset: LAND, easing: 'ease-out' },
+      { transform: `${y(0.026)} scale(1.02, 0.955)`, opacity: 1, offset: 0.7, easing: 'ease-in-out' },
+      { transform: `${y(-0.008)} scale(0.995, 1.012)`, opacity: 1, offset: 0.84 },
+      { transform: `${y(0)} scale(1)`, opacity: 1 },
     ], { duration: RIDE });
     domFx.querySelectorAll('.dg-ride').forEach((n) => n.remove());
     if (!reducedMotion()) {
@@ -1179,7 +1182,7 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
       const time = { duration: RIDE + 300 };
       const at = (make: (down: number, turn: number) => Keyframe): Keyframe[] => stops.map(([offset, down, turn, easing]) => ({ offset, easing, ...make(down, turn) }));
       animate(chain, at((down) => ({ transform: `scaleY(${down})` })), time);
-      animate(plate, at((down) => ({ transform: `translate(-50%, ${(rest * (down - 1)).toFixed(1)}px)` })), time);
+      animate(plate, at((down) => ({ transform: `translateY(${(rest * (down - 1)).toFixed(1)}px)` })), time);
       animate(t, [{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 1, offset: 0.88 }, { opacity: 0 }], time);
       const an = animate(t, at((_, turn) => ({ transform: `rotate(${turn}deg)` })), time);
       if (an) an.onfinish = () => t.remove();
