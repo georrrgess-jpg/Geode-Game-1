@@ -265,8 +265,7 @@ function build(s: CopyStage): ReturnType<SceneModule['build']> {
     const hy = s.home.y;
     // darkness first, then one light from behind
     c.globalCompositeOperation = 'lighter';
-    turned(c, rays, hx, hy, 640 * u * (0.6 + 0.4 * out(glow)), 640 * u * (0.6 + 0.4 * out(glow)), sway * 0.05, glow * (0.8 + 0.12 * breath) + 0.3 * thud(t, OPEN, 0.5));
-    if (!s.lean) put(c, violet, hx, hy + 30 * u, 430 * u, 380 * u, glow * (0.42 + 0.14 * breath));
+    turned(c, rays, hx, hy, 410 * u * (0.6 + 0.4 * out(glow)), 410 * u * (0.6 + 0.4 * out(glow)), sway * 0.05, glow * (0.8 + 0.12 * breath) + 0.3 * thud(t, OPEN, 0.5));
     c.globalCompositeOperation = 'source-over';
     for (let i = 0; i < 6; i++) {
       for (const side of [-1, 1]) {
@@ -343,7 +342,7 @@ function build(s: CopyStage): ReturnType<SceneModule['build']> {
     const k = seg(t, RISE, RISE + 0.42);
     if (k <= 0) return;
     c.globalCompositeOperation = 'lighter';
-    put(c, pale, x, y + 70 * u * (1 - out(k)), size * 1.25, undefined, hump(t, RISE - 0.05, RISE + 0.5) * 0.7);
+    put(c, pale, x, y + 70 * u * (1 - out(k)), size, undefined, hump(t, RISE - 0.05, RISE + 0.5) * 0.7);
     c.globalCompositeOperation = 'source-over';
     s.skin.draw(x, y + 96 * u * (1 - easeOutBack(k, 1.3)), size * (0.45 + 0.55 * out(k)), sway);
   }
