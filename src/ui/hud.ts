@@ -153,7 +153,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   const settingsBtn = button('icon-btn settings-btn', gearIcon('spin'), 'settings-btn', (ev) => open('settings', {}, ev.detail === 0));
   settingsBtn.setAttribute('aria-label', 'Settings');
   // the wave of light when a payout is home (chrome.css, .pill-lit)
-  for (const pill of [coinPill, gemPill]) pill.append(el('i', 'pill-lit', '<i></i>'));
+  for (const pill of [coinPill, gemPill]) pill.append(el('i', 'pill-lit', '<i class="pill-sheen"></i>'));
   topbar.append(artisan, coinPill, gemPill, settingsBtn);
 
   // ------------------------------------------------------------ stage overlays

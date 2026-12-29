@@ -5,6 +5,7 @@
 - **Canvas of the stage** rises 40 px over it, so that raised arms are not cut.
 - **Figure** (`src/buddy/portrait.ts`): `trick()` and `strike(effect)` play what a look can do.
 - **Strike at the rock** (`src/render/buddyStage.ts`, `drawStrike`): drawn where the first tap met the rock (`mood.met`), clipped above the timing bar and smaller the lower a buddy strikes. Not with reduced motion. Its pictures are warmed by `rehearse`.
+- **On the bench** (`buddyStage.ts`): joy over an Epic (two jumps) and a Mythic (four jumps, stars, paper, then his trick; the helpers jump in turn), `PASTIME` at 6.5 and 12.5 s without a tap, asleep from about 20 s. A look shows its own trick without mastery.
 - **Capsule**: model in `src/vault/capsule.ts`, scene in `capsuleShow.ts`, badge in `capsuleBadge.ts`. `WardrobeController.deed(feat)` tells how far a deed is.
 - **Old saves** that have done a deed already get its look, with its scene, when they open. Tests about something else start with `LOOKS_WON` (`tests/e2e/looks.ts`).
 - **Debug**: `grantLook(id, wear)`, `grantCapsule(opens)`, `openCapsule()`, `listLooks()`.
