@@ -201,6 +201,8 @@ export function rationed(pixels: number, fn: () => void): boolean {
   }
 }
 
+/** Whether pictures are being made ahead of time right now, and not in play. */
+export const paintsAhead = (): boolean => allowance < Infinity;
 /** Whether a rationed run has painted anything yet. */
 export const hasPainted = (): boolean => painted > 0;
 
