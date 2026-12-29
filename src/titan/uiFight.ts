@@ -516,7 +516,7 @@ export function createScene(calm: () => boolean): Scene {
     const u = unit() * cam.k;
     const e = Math.min(1, (fin.t - fin.score.open) / 0.5);
     const n = fin.clean ? 12 : 6;
-    c.globalCompositeOperation = 'lighter';
+    c.globalCompositeOperation = 'destination-over';
     if (ray) {
       for (let i = 0; i < n; i++) {
         const long = u * (fin.clean ? (i % 2 ? 62 : 96) : i % 2 ? 34 : 50) * e * (1 + calmOf(calm, 0.08 * Math.sin(clock * 3 + i * 2)));
@@ -907,7 +907,6 @@ export function createScene(calm: () => boolean): Scene {
       rig.prop('ring2', spot.x, spot.y, -100 * k, 1, 1);
       rig.prop('ring3', spot.x, spot.y, 135 * k, 1, 1);
     }
-    drawHalo();
     c.save();
     c.translate(frame.x + cam.x, frame.feet + cam.y - fin.lift * unit() * cam.k);
     const give = fin.squash + knock.give;
@@ -937,6 +936,8 @@ export function createScene(calm: () => boolean): Scene {
       c.globalAlpha = 1;
       c.globalCompositeOperation = 'source-over';
     }
+    // behind him, and only now: his cracks are laid on whatever is there
+    drawHalo();
     if (veil > 0.02 && v?.veil === 'sand') drawStorm(v, real);
     if (veil > 0.05 && v?.veil !== 'sand') {
       // in the dark his heart and his fists still glow
