@@ -5,11 +5,12 @@
  * a few sprite blits.
  */
 import { glowSprite } from '../render/fxSprites';
-import { ARROW_H, ARROW_W, bezelOf, capsule, EDGE, HALO_PAD, makeSprite, NEEDLE_FOOT, NEEDLE_TOP, NEEDLE_W, PAD, paintArrow, paintBand, paintBandLit, paintEmber, paintGlass, paintHalo, paintHousing, paintNeedle, paintPulse, paintStar, paintTag, paintTrail, paintWindow, PROUD, PULSE_H, PULSE_W, STAR, TAG_H, TAG_W, TRAIL_H, TRAIL_W, WINDOW_PAD } from '../render/meterArt';
+import { ARROW_H, ARROW_W, bezelOf, capsule, EDGE, HALO_PAD, makeSprite, NEEDLE_FOOT, NEEDLE_TOP, NEEDLE_W, PAD, paintArrow, paintBand, paintBandLit, paintEmber, paintGlass, paintHalo, paintHousing, paintNeedle, paintPulse, paintStar, paintStuds, paintTag, paintTrail, paintWindow, PROUD, PULSE_H, PULSE_W, STAR, STUD, STUD_COLORS, TAG_H, TAG_W, TRAIL_H, TRAIL_W, WINDOW_PAD } from '../render/meterArt';
 import type { HitGrade, RenderView, Zones } from '../shared/types';
 import { gradeForNeedle } from './balance';
 import { PATTERN_PAY, patternPay } from './pattern';
 import { TAU } from './dialState';
+import { STREAK_STEPS } from './streak';
 import { drawRuleMarks } from '../render/fxPlaceRule';
 import { drawTiles, filledTiles } from '../render/lightSheet';
 
@@ -33,12 +34,14 @@ export function warmMeter(): void {
   for (const c of ['#FFFFFF', '#FFF09A', '#FFB347', MISS_LIGHT, GRADE_COLOR.GOOD, GRADE_COLOR.PERFECT, GRADE_COLOR.JACKPOT]) glowSprite(c);
   for (const grade of ['MISS', 'GOOD', 'PERFECT', 'JACKPOT'] as const) pulseSprite(grade);
   star();
+  studSheet();
+  for (const c of STUD_COLORS) glowSprite(c[1]);
 }
 
 const FLASH_SECONDS = 0.55;
 const GHOST_SECONDS = 0.5;
 /** The soft trail covers where the marker was over this long. */
-const TRAIL_SECONDS = 0.16;
+const TRAIL_SECONDS = 0.27;
 /** The housing gives this many pixels when the hammer lands, and the light runs to its ends in this long. */
 const DROP = 2;
 const DROP_SECONDS = 0.34;
@@ -86,6 +89,9 @@ function pulseSprite(grade: HitGrade): HTMLCanvasElement {
 
 let starImg: HTMLCanvasElement | null = null;
 const star = (): HTMLCanvasElement => (starImg ??= makeSprite(STAR, STAR, 2, paintStar));
+
+let studs: HTMLCanvasElement | null = null;
+const studSheet = (): HTMLCanvasElement => (studs ??= makeSprite(STUD * (STUD_COLORS.length + 1), STUD, 3, paintStuds));
 
 /** One green: the amber band and, standing proud of it, the Perfect window with its jackpot core. */
 interface Block {
@@ -251,7 +257,7 @@ function trackMotion(view: RenderView): void {
 /** The streak behind the marker. Where it has just bounced, the older part folds back off the wall. */
 function drawTrail(ctx: Ctx, left: number, travel: number, y: number, h: number, alpha: number): void {
   const m = motionOf;
-  const len = Math.min(0.24, m.speed * TRAIL_SECONDS);
+  const len = Math.min(0.32, m.speed * TRAIL_SECONDS);
   if (len * travel < 2) return;
   const img = trailSprite();
   const wall = m.dir > 0 ? m.pos : 1 - m.pos; // distance already covered since the last bounce
@@ -369,6 +375,89 @@ function trackHeat(view: RenderView): number {
   return heat.v;
 }
 
+const ROW = 5;
+const ROW_GAP = 19;
+const rowY = (rect: Rect): number => rect.y + rect.h + bezelOf(rect.h) + PROUD + 8;
+/** The row of stars: how many burn, in which colour, and when the last one was lit or lost. */
+const row = { streak: 0, lit: 0, tone: 0, at: -99, full: false, lost: 0, lostTone: 0, lostAt: -99 };
+
+function trackRow(view: RenderView): void {
+  if (row.streak === view.streak) {
+    if (view.time < row.at) row.at = -99;
+    if (view.time < row.lostAt) row.lostAt = -99;
+    return;
+  }
+  const grew = view.streak > row.streak;
+  if (view.streak === 0) {
+    row.lost = Math.ceil(row.lit);
+    row.lostTone = row.tone;
+    row.lostAt = view.time;
+  }
+  row.streak = view.streak;
+  let n = 0;
+  while (n < STREAK_STEPS.length && view.streak >= STREAK_STEPS[n]!) n++;
+  const from = STREAK_STEPS[n - 1] ?? 0;
+  // a step just reached burns whole in its own colour; the next blow begins the next row
+  row.full = n === STREAK_STEPS.length || (n > 0 && view.streak === from);
+  row.tone = Math.min(STUD_COLORS.length - 1, row.full ? n - 1 : n);
+  row.lit = row.full ? ROW : (ROW * (view.streak - from)) / (STREAK_STEPS[n]! - from);
+  row.at = grew ? view.time : -99;
+}
+
+/** A lost streak: its stars come off their pins one after the other, tumble and go out. */
+function dropRow(ctx: Ctx, rect: Rect, age: number): void {
+  const sheet = studSheet();
+  const q = sheet.height;
+  const base = ctx.globalAlpha;
+  for (let i = 0; i < row.lost; i++) {
+    const t = Math.max(0, age - i * 0.03);
+    const k = clamp01(t / 0.4);
+    if (k >= 1) continue;
+    const side = i % 2 ? 1 : -1;
+    ctx.save();
+    ctx.globalAlpha = base * (1 - k * k);
+    ctx.translate(rect.x + rect.w / 2 + (i - (ROW - 1) / 2) * ROW_GAP + side * 16 * t, rowY(rect) - 26 * t + 190 * t * t);
+    ctx.rotate(side * t * 7);
+    ctx.drawImage(sheet, q * (row.lostTone + 1), 0, q, q, -STUD * 0.46, -STUD * 0.46, STUD * 0.92, STUD * 0.92);
+    ctx.restore();
+  }
+  ctx.globalAlpha = base;
+}
+
+/** Five stars hang under the frame. Each blow of a streak lights more of them; five lit are a step of the ladder. */
+function drawRow(ctx: Ctx, rect: Rect, view: RenderView, calm: boolean): void {
+  if (view.feverActive) return;
+  const fall = view.time - row.lostAt;
+  if (row.streak < 1) {
+    if (fall < 0.55 && !calm) dropRow(ctx, rect, fall);
+    return;
+  }
+  const sheet = studSheet();
+  const q = sheet.height;
+  const base = ctx.globalAlpha;
+  const age = view.time - row.at;
+  const y = rowY(rect);
+  const last = Math.ceil(row.lit) - 1;
+  for (let i = 0; i < ROW; i++) {
+    const x = rect.x + rect.w / 2 + (i - (ROW - 1) / 2) * ROW_GAP;
+    const on = clamp01(row.lit - i);
+    // the newest star jumps; a whole row jumps one after the other
+    const since = calm ? 9 : row.full ? age - i * 0.05 : i === last ? age : 9;
+    const jump = since > 0 && since < 0.32 ? Math.sin((Math.PI * since) / 0.32) : 0;
+    const size = STUD * (0.92 + 0.5 * jump);
+    if (on < 1) ctx.drawImage(sheet, 0, 0, q, q, x - STUD * 0.46, y - STUD * 0.46, STUD * 0.92, STUD * 0.92);
+    if (on <= 0) continue;
+    const breath = calm ? 0.5 : 0.42 + 0.14 * Math.sin(view.time * 3 + i * 0.9);
+    const r = 13 + 13 * jump;
+    ctx.globalAlpha = base * on * Math.min(1, breath + jump);
+    ctx.drawImage(glowSprite(STUD_COLORS[row.tone]![1]), x - r, y - r, r * 2, r * 2);
+    ctx.globalAlpha = base * (0.6 + 0.4 * on);
+    ctx.drawImage(sheet, q * (row.tone + 1), 0, q, q, x - size / 2, y - size / 2 - jump * 3, size, size);
+    ctx.globalAlpha = base;
+    if (jump > 0) glint(ctx, x + 3, y - 4 - jump * 3, 9 * jump);
+  }
+}
+
 /** The zone that was hit answers this strongly, for this long (s). */
 const PULSE_LIGHT = 0.4;
 const PULSE_FOR = 0.12;
@@ -426,6 +515,7 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
   trackMotion(view);
   trackLanding(view);
   const hot = trackHeat(view);
+  trackRow(view);
   const calm = reducedMotion();
   const z = view.zones;
   const B = bezelOf(h);
@@ -501,8 +591,17 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
       ctx.fillRect(middle + side * reach - 1.2, rect.y + 5.2, 2.4, h - 10.4);
     }
   }
-  drawWindow(ctx, block, rect, first, z.perfectHalf / block.z.perfectHalf, inSecond ? 0 : litPerfect);
-  if (twin) drawWindow(ctx, block, rect, other, 1, inSecond ? litPerfect : 0);
+  // the emerald breathes while it waits, and burns while a tap would be Perfect
+  const breath = held || split ? 0 : calm ? 0.24 : 0.24 + 0.2 * Math.sin(view.time * 2.6);
+  drawWindow(ctx, block, rect, first, z.perfectHalf / block.z.perfectHalf, inSecond ? breath : Math.max(breath, litPerfect));
+  if (twin) drawWindow(ctx, block, rect, other, 1, inSecond ? Math.max(breath, litPerfect) : breath);
+  // the star of this blow is seen to light; then the row steps back for the name of the find
+  const seen = split ? 1 - clamp01((split.t - 0.42) / 0.16) : 1;
+  if (seen > 0) {
+    ctx.globalAlpha = base * seen;
+    drawRow(ctx, rect, view, calm);
+    ctx.globalAlpha = full;
+  }
   if (!split && (closing || rock.pattern === 'drift')) {
     const bob = calm || held ? 0 : 1.8 * Math.sin(view.time * 6);
     drawArrows(ctx, first, cy, z.perfectHalf * travel, closing, bob, dpr);
@@ -596,24 +695,42 @@ export function drawTimingBar(ctx: Ctx, rect: Rect, view: RenderView, dpr = 2): 
     const out = 1 - (1 - k) ** 3;
     // a dead-centre hit throws a turning starburst out of the sweet spot
     if (lock.grade === 'JACKPOT') {
-      ctx.globalAlpha = full * PULSE_LIGHT * (1 - k) ** 2;
-      ctx.fillStyle = '#FFF3A8';
+      ctx.globalAlpha = full * 0.8 * Math.max(0, 1 - k * 2.2);
+      ctx.fillStyle = '#FFE05A';
       ctx.beginPath();
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * TAU + age * 1.4;
         const len = (30 + 52 * out) * (i % 2 ? 0.62 : 1);
         ctx.moveTo(px, cy);
-        ctx.lineTo(px + Math.cos(a - 0.07) * len, cy + Math.sin(a - 0.07) * len);
-        ctx.lineTo(px + Math.cos(a + 0.07) * len, cy + Math.sin(a + 0.07) * len);
+        ctx.lineTo(px + Math.cos(a - 0.11) * len * 0.34, cy + Math.sin(a - 0.11) * len * 0.34);
+        ctx.lineTo(px + Math.cos(a) * len, cy + Math.sin(a) * len);
+        ctx.lineTo(px + Math.cos(a + 0.11) * len * 0.34, cy + Math.sin(a + 0.11) * len * 0.34);
       }
       ctx.fill();
     }
-    ctx.globalAlpha = full * 0.55 * (1 - k);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 3 * (1 - k) + 0.5;
-    ctx.beginPath();
-    ctx.ellipse(px, cy, 8 + 36 * out * big, 12 + 17 * out * big, 0, 0, TAU);
-    ctx.stroke();
+    // one clean ring: colour outside, white hot inside
+    const fine = lock.grade === 'PERFECT' || lock.grade === 'JACKPOT';
+    const wide = 8 + 40 * out * big;
+    const high = 12 + 19 * out * big;
+    for (const [tone, thick, a] of [[color, fine ? 7 : 3, 0.8], ['#FFFFFF', fine ? 2.6 : 0, 0.95]] as const) {
+      if (!thick) continue;
+      ctx.globalAlpha = full * a * (1 - k) ** 1.4;
+      ctx.strokeStyle = tone;
+      ctx.lineWidth = thick * (1 - k) + 0.4;
+      ctx.beginPath();
+      ctx.ellipse(px, cy, wide, high, 0, 0, TAU);
+      ctx.stroke();
+    }
+    if (fine) {
+      // stars of light fly up off it, clear of the row that counts the streak
+      const many = lock.grade === 'JACKPOT' ? 9 : 6;
+      ctx.globalAlpha = full * Math.min(1, (1 - k) * 2);
+      for (let i = 0; i < many; i++) {
+        const a = -Math.PI * (-0.06 + (1.12 * (i + 0.5)) / many) + (jitter(i + 3) - 0.5) * 0.3;
+        const far = (38 + 26 * jitter(i + 11)) * out * big;
+        glint(ctx, px + Math.cos(a) * far * 1.25, cy + Math.sin(a) * far * 0.8 + 18 * k * k, (6 + 5 * jitter(i + 5)) * (1 - k * k));
+      }
+    }
     ctx.globalAlpha = full * 0.7 * Math.min(1, (1 - k) * 2);
     sparks(ctx, px, cy, age, STRIKE_SPARKS[lock.grade], color, 46 * big);
     ctx.globalAlpha = full;
