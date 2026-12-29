@@ -116,6 +116,9 @@
 .jl-row.is-collected.is-stamped .jl-prize-box { animation: fade 0.2s 0.3s both; }
 .jl-row.is-collected :is(.jl-num, .jl-tick) { position: absolute; bottom: calc(var(--base) * 0.41 * (1 - var(--s)) - 5px); pointer-events: none; }
 .jl-row.is-collected .jl-num { min-width: 24px; padding: 0 5px 1px; background: #5a3018; box-shadow: 0 0 0 1.5px rgba(255, 224, 170, 0.6); color: #ffeac6; }
+/* collected: the glass lifts off its case and is gone */
+.jl-row.is-stamped .jl-look::after { content: ''; position: absolute; left: 50%; bottom: calc(100% - var(--base) * 0.43 - 3px); width: 74px; height: 76px; margin-left: -37px; border-radius: 46% 46% 10px 10px / 40% 40% 10px 10px; background: linear-gradient(118deg, rgba(255, 255, 255, 0.12) 17%, rgba(255, 255, 255, 0.6) 18% 27%, rgba(255, 255, 255, 0.12) 28%); box-shadow: inset 0 0 0 2px rgba(255, 236, 170, 0.9); animation: jl-lift 0.5s cubic-bezier(0.3, 0, 0.5, 1) both; }
+@keyframes jl-lift { 0% { opacity: 1; transform: scale(1.2); } 55% { opacity: 0.9; } 100% { opacity: 0; transform: translateY(-44px) rotate(-10deg) scale(1.2); } }
 .jl-tick { left: 50%; top: calc(var(--base) * 0.08); display: grid; place-items: center; width: 46px; height: 46px; margin-left: -23px; border-radius: 50%; background: linear-gradient(180deg, #4fdc8c, #128a4c); box-shadow: 0 0 0 2.5px #fff6dc, 0 0 0 4.5px var(--line); }
 .jl-tick .ico { width: 30px; height: 30px; }
 .jl-tick b { font-family: var(--display); font-weight: 400; font-size: 24px; }
@@ -219,5 +222,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .jl-rays, .jl-glint, .jl-me-badge, .jl-hero-rays, .is-stamped .jl-base, .is-stamped .jl-tick { animation: none !important; }
+  .jl-row.is-stamped .jl-look::after { display: none; }
   .jl-me { transition: none; }
 }
