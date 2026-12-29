@@ -8,7 +8,6 @@ import type { HammerVisual } from '../shared/types';
 import { glow, hash, inkStroke, poly, roundRect, sparkle, TAU, type Ctx } from './fxMath';
 import { drawForged, forgedStep, HAMMER_DESIGNS, type HammerDesign } from './hammerDesigns';
 import { drawElementFront, drawForceBands } from './hammerElement';
-import { setTrailVisual } from './hammerSwing';
 import { sprite } from './sprites';
 
 export const isHammer = (visual: string): visual is HammerVisual => visual in HAMMER_DESIGNS;
@@ -388,7 +387,6 @@ function paintHammer(ctx: Ctx, visual: HammerVisual, pose: HammerPose, time: num
 
 /** Draw a hammer with its grip at pose.x/y (the in-game hammer). */
 export function drawHammer(ctx: Ctx, visual: HammerVisual, pose: HammerPose, time: number): void {
-  setTrailVisual(visual);
   paintHammer(ctx, visual, pose, time, HEAD_Y, true);
   drawHammerFire(ctx, pose, time);
 }

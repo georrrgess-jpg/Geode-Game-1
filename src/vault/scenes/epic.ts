@@ -311,7 +311,7 @@ function build(s: CopyStage): ReturnType<SceneModule['build']> {
 
   /** Everything at one moment, without particles. `sway` is the clock of what never stops. */
   function picture(t: number, sway: number, copy = -1): void {
-    const lights = 0.4 * smooth(seg(t, 0, 0.25)) + 0.46 * seg(t, QUIET, QUIET + 0.06) - 0.36 * smooth(seg(t, OPEN, OPEN + 0.3));
+    const lights = 0.4 * smooth(seg(t, 0, 0.25)) + 0.46 * seg(t, QUIET, QUIET + 0.06) - 0.66 * smooth(seg(t, OPEN, OPEN + 0.5));
     s.dim(lights);
     const near = 0.05 * out(seg(t, 0.9, 1.0)) + 0.05 * out(seg(t, 1.2, 1.3)) - 0.1 * smooth(seg(t, OPEN, OPEN + 0.45));
     const shake = s.reduced ? 0 : 5 * Math.cos((t - 0.17) * 60) * thud(t, 0.17, 0.28)

@@ -1,6 +1,6 @@
 /**
- * The Crystals page: a lit cabinet. Today's wanted crystal, then one shelf for each place that has been reached, all
- * of one height, and one line for the places still to come. A tap takes a crystal out and shows its card.
+ * The Crystals page: lit cabinets of walnut, brass and velvet. Today's wanted crystal, then one cabinet of six niches for
+ * each place that has been reached, all of one height, and one line for the places still to come. A tap takes a crystal out and shows its card.
  */
 import { CRYSTALS, getCrystal, getTier, TIERS } from '../data/catalog';
 import { CRYSTAL_STAR_AT, CRYSTAL_STAR_BONUS, crystalStarsFor, RADIANT_ROW_BONUS, rarityOdds, SHELF_BONUS, SHELF_GEMS } from '../game/balance';
@@ -22,9 +22,9 @@ const RARITIES: readonly Rarity[] = ['COMMON', 'RARE', 'EPIC', 'MYTHIC'];
 /** Vault keys for a place whose six Radiants are all found (src/vault/model.ts pays them). */
 const RADIANT_ROW_KEYS = 3;
 /** Fixed in shelf.css too: the page knows its length before a single picture is there. */
-const ROW_HEIGHT = 104;
+const ROW_HEIGHT = 306;
 /** Rows that are there in the first picture of the page; the rest follow between frames. */
-const AT_ONCE = 5;
+const AT_ONCE = 3;
 const TONGS_MS = 700;
 
 /** A ratio as percent, without float noise. */
@@ -118,7 +118,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
     const row = inTier(c.tier);
     lay(have ? c.name : `${RARITY_LABEL[c.rarity]} crystal, not found yet`, 'crystal-card', (box) => {
       box.classList.add(`r-${c.rarity.toLowerCase()}`);
-      const stage = el('div', 'cb-stage', '<i class="cb-beam"></i><i class="cb-foot"></i>');
+      const stage = el('div', 'cb-stage', '<i class="cb-beam"></i>');
       const piece = turningCrystal(c, have);
       stage.appendChild(piece.node);
       for (const [d, name] of [[-1, 'Crystal before'], [1, 'Next crystal']] as const) {
@@ -232,10 +232,8 @@ export const shelfSheet: SheetFactory = (ctx) => {
     node.className = `cb-row${full ? ' is-full' : ''}${away ? ' is-away' : ''}`;
     node.dataset.testid = `shelf-row-${tier}`;
     const head = el('header', 'cb-head', `<h3>${place.place}</h3>`);
-    if (full && claimed(tier)) head.appendChild(el('p', 'cb-plate', `<span>Complete, </span>${percent(SHELF_BONUS)} coins`));
-    else if (away) head.appendChild(el('p', 'cb-next', 'Next place'));
-
-    const bay = el('div', 'cb-bay', '<i class="cb-light"></i>');
+    head.appendChild(full && claimed(tier) ? el('p', 'cb-plate', `${percent(SHELF_BONUS)}<small>coins</small>`) : el('p', 'cb-next', away ? 'Next' : ''));
+    const bay = el('div', 'cb-bay');
     // the light walks over one crystal of the row: a Radiant one if there is any, else the rarest
     const best = all.filter((c) => count(c.id) > 0).sort((a, b) => +!!shining(b.id) - +!!shining(a.id) || RARITY_RANK[b.rarity] - RARITY_RANK[a.rarity])[0];
     for (const c of all) {
@@ -246,6 +244,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
       });
       b.dataset.id = c.id;
       const won = crystalStarsFor(n);
+      if (n) b.appendChild(el('i', 'cb-lit'));
       if (won) b.appendChild(el('i', `cb-ring is-${FRAMES[won - 1]}`));
       b.appendChild(specimenPic(c, n > 0));
       if (c === best) {
@@ -262,15 +261,15 @@ export const shelfSheet: SheetFactory = (ctx) => {
     if (full) {
       const lit = all.map((c) => shining(c.id) > 0);
       const n = lit.filter(Boolean).length;
-      const b = press(`cb-seat cb-hole${n === lit.length ? ' is-lit' : ''}`, prism(lit), `radiant-${tier}`, () => {
+      const b = press(`cb-hole${n === lit.length ? ' is-lit' : ''}`, prism(lit), `radiant-${tier}`, () => {
         sound.ui(n ? 'radiantChime' : 'pageTurn');
         openRadiants(tier);
       });
       b.setAttribute('aria-label', `Radiant ${n} of ${lit.length}, all six: ${RADIANT_ROW_KEYS} keys`);
-      bay.appendChild(b);
-    // (an empty place shows an empty ring: no "0/6")
-    } else bay.appendChild(el('span', 'cb-hole', away ? lockIcon() : found ? `<b>${found}/${all.length}</b>` : ''));
-    node.replaceChildren(head, el('i', 'cb-lamp'), bay);
+      head.appendChild(b);
+    // (an empty place shows nothing: no "0/6")
+    } else head.appendChild(el('span', 'cb-hole', away ? lockIcon() : found ? `<b>${found}/${all.length}</b>` : ''));
+    node.replaceChildren(bay, head);
   };
 
   /** The places still to come: a closed door for each, its rarest crystal a dark shape behind the glass. */
@@ -298,7 +297,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
         if (!engine.claimShelf(tier)) return;
         sound.ui('claim');
         ctx.refresh();
-        const lamp = ctx.page.body.querySelector(`[data-testid="shelf-row-${tier}"] .cb-lamp`);
+        const lamp = ctx.page.body.querySelector(`[data-testid="shelf-row-${tier}"] .cb-head`);
         if (lamp && from) ctx.sparkle(lamp, ['#FFD23F', '#FFF4DC', '#FF8A4C', '#2FE6C8']);
       },
     });

@@ -152,7 +152,7 @@ const scene: VaultScene = {
           begun = true;
           if (!ended) s.sound('skinCommon'); // the planks, the lid and the landing are all in it
         }
-        s.dim(0.18 * clamp01(t / 0.5));
+        s.dim(0.06 * clamp01(t / 0.5));
         fx.glow(s.x, s.ground + 4 * u, 120 * u, '#140702', 0.7, 0.24);
         // lamp light on the plate, no rays: this one is honest wood
         fx.glow(s.x, s.y - 20 * u, 210 * u, warm, 0.2 * clamp01((t - LID) / 0.2));

@@ -11,6 +11,7 @@ import { sprite } from '../render/sprites';
 import type { HammerVisual } from '../shared/types';
 import { clamp01, easeOut, easeOutBack } from './art';
 import type { Forge, ForgeOptions } from './forge';
+import { drawNeedles, drawQuake, drawShafts, drawTaken, kick, taken, warmLight } from './forgeLight';
 import { drawStand, drawStanding, onItsWay, STAND_LOW, standOnItsWay } from './hammerStand';
 
 type Ctx = CanvasRenderingContext2D;
@@ -147,6 +148,7 @@ export function createEvolve(o: ForgeOptions & { from: HammerVisual; accent: str
   let built = false;
   let shown = false;
   let done = false;
+  warmLight(o.accent, '#FF9A2E');
 
   const land = (at: number): void => {
     hits.push(at);
@@ -195,6 +197,15 @@ export function createEvolve(o: ForgeOptions & { from: HammerVisual; accent: str
     ctx.save();
     const jolt = !calm && blowAge < 0.22 ? (1 - blowAge / 0.22) * (3 + hits.length * 1.6) : 0;
     ctx.translate(Math.sin(age * 97) * jolt, Math.cos(age * 83) * jolt);
+    if (!calm && hits.length) {
+      // each blow is heavier than the last
+      const push = kick(blowAge, 0.02 + hits.length * 0.014);
+      ctx.translate(cx, crown);
+      ctx.scale(push, push);
+      ctx.translate(-cx, -crown);
+    }
+    const since = u - TURNED;
+    const held = calm ? 1 : taken(since);
 
     // ---- the room, a little darker while the metal is hot
     const room = sprite(ROOM.room);
@@ -213,11 +224,12 @@ export function createEvolve(o: ForgeOptions & { from: HammerVisual; accent: str
       put(ctx, light(o.accent), cx, head, tall * 1.9 * born, tall * 1.9 * born, 0.42 + 0.4 * (1 - clamp01((u - STEAM) / 1.4)));
     } else put(ctx, light('#FF6A10'), cx, head, tall * (1.1 + heat * 0.7), tall * (1.1 + heat * 0.7), heat * 0.75);
     ctx.globalCompositeOperation = 'source-over';
+    if (out) drawShafts(ctx, cx, head, tall * (1.95 + 0.2 * held), calm ? 0 : age, o.accent, calm ? 0.4 : clamp01((u - STEAM) / 0.25) * (0.5 + 0.4 * Math.exp(-(u - STEAM) * 2.4)));
     if (!standOnItsWay()) drawStand(ctx, cx, notch, tall);
 
     if (!out) {
       // ---- the old one: hotter with every blow, and pressed down by it
-      const squash = calm ? 0 : Math.exp(-blowAge * 13) * Math.cos(blowAge * 36) * 0.07;
+      const squash = calm ? 0 : Math.exp(-blowAge * 13) * Math.cos(blowAge * 36) * (0.07 + hits.length * 0.018);
       ctx.save();
       ctx.translate(cx, notch);
       ctx.scale(1 + squash, 1 - squash);
@@ -261,13 +273,15 @@ export function createEvolve(o: ForgeOptions & { from: HammerVisual; accent: str
       const turn = calm ? 1 : clamp01((u - STEAM - 0.22) / (TURNED - STEAM - 0.22));
       const swing = turn < 1 ? Math.sin(turn * Math.PI * 2) * 34 * (1 - turn * 0.25) : Math.sin((time * 1.1) % (Math.PI * 2)) * (calm ? 0 : 7) * clamp01(u - TURNED);
       ctx.save();
-      ctx.translate(cx, notch);
-      ctx.scale(0.86 + 0.14 * k, 0.86 + 0.14 * k);
+      ctx.translate(cx, notch - tall * (0.035 * held + (calm ? 0 : Math.sin(time * 1.9) * 0.006 * clamp01(since))));
+      const size = (0.86 + 0.14 * k) * (1 + 0.05 * held);
+      ctx.scale(size, size);
       if (!drawStanding(ctx, o.visual, 0, 0, tall, swing) && !onItsWay(o.visual)) drawHammerPreview(ctx, o.visual, 0, -tall * 0.5, tall * 0.8, 0);
       const white = flash(o.visual, '#FFF4DC');
       ctx.globalCompositeOperation = 'lighter';
       if (white) put(ctx, white, 0, tall * (0.5 - FOOT), tall, tall, 0.8 * (1 - clamp01((u - STEAM) / 0.3)));
       ctx.restore();
+      if (!calm) drawTaken(ctx, cx, notch - tall * 0.1, head, tall * 0.8, since, o.accent);
       // a glint that runs over the head as the turn ends
       const g = clamp01((u - TURNED + 0.15) / 0.5);
       if (g > 0 && g < 1 && !calm) {
@@ -279,8 +293,10 @@ export function createEvolve(o: ForgeOptions & { from: HammerVisual; accent: str
     }
 
     // ---- where a blow landed
-    if (!calm && blowAge < 0.6 && hits.length) {
+    if (!calm && blowAge < 0.75 && hits.length) {
       const y = crown;
+      drawQuake(ctx, cx, floor - tall * 0.03, tall, blowAge, hits.length * 13);
+      drawNeedles(ctx, cx, y, tall * (0.62 + hits.length * 0.13), blowAge, '#FF9A2E', hits.length * 0.9);
       ctx.globalCompositeOperation = 'lighter';
       put(ctx, light('#FFD27A'), cx, y, tall * 0.8, tall * 0.46, (1 - blowAge / 0.24) * 0.9);
       ctx.globalCompositeOperation = 'source-over';
@@ -293,7 +309,7 @@ export function createEvolve(o: ForgeOptions & { from: HammerVisual; accent: str
       ctx.ellipse(cx, y, tall * (0.12 + 0.42 * easeOut(p)), tall * (0.05 + 0.16 * easeOut(p)), 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
-      sparks(ctx, cx, y, tall * 0.62, blowAge, hits.length * 31, 14 + hits.length * 7);
+      sparks(ctx, cx, y, tall * 0.62, blowAge, hits.length * 31, 22 + hits.length * 9);
     }
 
     // ---- steam: it bursts from the stand, covers the change, and thins out upwards
