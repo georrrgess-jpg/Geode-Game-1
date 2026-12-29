@@ -724,11 +724,17 @@ function writeLine(ctx: Ctx, parts: ReadonlyArray<readonly [string, number, stri
 
 /** A stamp hangs on the plate's right corner: the words of the plate leave it this much room. */
 const STAMP = 50;
+const SHELF_STAMP = 84;
+/** The first of its kind, alone on its plate: it is stamped for the cabinet. */
+const forShelf = (r: Reveal): boolean => r.isNew && !r.twin;
+const stampRoom = (r: Reveal): number => (!stamped(r) ? 0 : forShelf(r) ? SHELF_STAMP : STAMP);
+/** Seconds after the plate at which that stamp lands. */
+const SHELF_LANDS = 0.42;
 const stamped = (r: Reveal): boolean => !r.twin && (r.isNew || !!r.newRadiant || !!r.best);
 
 /** The find's rank and name, painted once: the rarity's shape, colour and word together. A twin's holds both names. */
 function plateSprite(r: Reveal, width: number, h: number, dpr: number): HTMLCanvasElement {
-  const key = `${r.crystal.id}|${r.twin?.id ?? ''}|${r.golden}|${r.radiant ? 1 : 0}|${stamped(r) ? 1 : 0}|${Math.round(width)}|${Math.round(h)}|${dpr}`;
+  const key = `${r.crystal.id}|${r.twin?.id ?? ''}|${r.golden}|${r.radiant ? 1 : 0}|${stampRoom(r)}|${Math.round(width)}|${Math.round(h)}|${dpr}`;
   let canvas = plates.get(key);
   if (canvas) return canvas;
   const pad = 3;
@@ -756,7 +762,7 @@ function plateSprite(r: Reveal, width: number, h: number, dpr: number): HTMLCanv
   }
   if (r.radiant) drawRadiantBadge(ctx, h * 0.52, h / 2, h * 0.42);
   else drawRarityBadge(ctx, r.crystal.rarity, h * 0.54, h / 2, h * 0.5);
-  const free = stamped(r) ? STAMP : 0;
+  const free = stampRoom(r);
   const rank: readonly [string, number, string] = r.radiant
     ? [`Radiant x${RADIANT_PAY}`, h * 0.33, '#8A2B04'] : r.golden
     ? [`Golden x${GOLDEN_MULT}`, h * 0.33, '#8A2B04'] : [RARITY_LABEL[r.crystal.rarity], h * 0.32, colour];
@@ -820,8 +826,11 @@ export function drawRevealPlate(ctx: Ctx, stage: Stage, r: Reveal, t: number, ca
   ctx.save();
   ctx.translate(x + w / 2, cy);
   ctx.scale(pop, pop);
+  // the stamp's blow goes through the plate
+  const hit = forShelf(r) && !calm ? age - SHELF_LANDS : -1;
+  if (hit > 0 && hit < 0.4) ctx.translate(0, Math.exp(-hit * 11) * Math.cos(hit * 36) * 3);
   ctx.drawImage(img, -img.width / dpr / 2, -img.height / dpr / 2, img.width / dpr, img.height / dpr);
-  if (!r.twin) detail.draw(ctx, tall * 0.4 - (stamped(r) ? STAMP / 2 : 0), tall * 0.23);
+  if (!r.twin) detail.draw(ctx, tall * 0.4 - stampRoom(r) / 2, tall * 0.23);
   ctx.restore();
   // The stamp comes down a moment later, where the sum never reaches: on the plate's lower corner, or,
   // as two names fill the plate of a twin, on the shell above its own crystal.
@@ -830,7 +839,21 @@ export function drawRevealPlate(ctx: Ctx, stage: Stage, r: Reveal, t: number, ca
   const high = gy - R * 0.62;
   // (a pair's stamps hang on its crystals, and go when they do)
   const gone = !!r.twin && flown(r, t);
-  if (!gone && (r.isNew || r.newRadiant || r.best)) {
+  if (forShelf(r)) {
+    const [sx, sy, since] = [right - 47, cy, age - SHELF_LANDS + 0.13];
+    drawWord(ctx, 'shelf', dpr, sx, sy, since, 9, calm, Infinity, -0.06);
+    // sparks jump from under it as it lands, then one more now and then while it is read
+    const fly = clamp((age - SHELF_LANDS) / 0.5, 0, 1);
+    if (!calm && fly > 0 && fly < 1) {
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU + 0.3;
+        const far = easeOutCubic(fly);
+        sparkle(ctx, sx + Math.cos(a) * (30 + 26 * far), sy + Math.sin(a) * (12 + 20 * far), (i % 2 ? 6 : 9) * (1 - fly), i % 2 ? '#FFD23F' : '#FFFFFF', fly);
+      }
+    }
+    const wink = (age - SHELF_LANDS) % 0.9;
+    if (!calm && age > SHELF_LANDS + 0.6 && wink < 0.4) sparkle(ctx, sx + 34, sy - 13, 9 * Math.sin((wink / 0.4) * Math.PI), '#FFFFFF');
+  } else if (!gone && (r.isNew || r.newRadiant || r.best)) {
     const at = r.twin ? gx - R * 0.55 : right - (r.isNew || r.newRadiant ? 30 : 39);
     drawWord(ctx, r.isNew || r.newRadiant ? 'new' : 'best', dpr, at, r.twin ? high : cy + tall / 2 - (stage.h < 270 ? 16 : 8), age - 0.16, 9, calm, Infinity, -0.05);
   }
