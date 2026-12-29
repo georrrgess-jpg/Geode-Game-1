@@ -379,6 +379,7 @@ export function createTen({ stage, ui, finds, best, sceneOf, pause, look }: TenO
         const { card } = geo;
         const full = card * 1.12;
         if (!landed) {
+          stage.door.stay();
           stage.door.at(t);
           if (!clock.skipped) cues(t);
           base.dim(0.55 * easeInOut(clamp01((t - FIRST - 0.5) / 0.8)));
@@ -452,7 +453,7 @@ export function createTen({ stage, ui, finds, best, sceneOf, pause, look }: TenO
         // its light goes with the card that is shown
         for (const p of queue) {
           if (!p.show) continue;
-          const [x, y] = [p.x + (cx - p.x) * p.show, p.y + (geo.h * 0.41 - p.y) * p.show];
+          const [x, y] = [p.x + (geo.w / 2 - p.x) * p.show, p.y + (geo.h * 0.41 - p.y) * p.show];
           const r = (150 + 36 * p.tier) * u * (0.4 + 0.6 * p.show);
           fx.glow(x, y, r * 1.5, '#140702', 0.8 * p.show);
           ctx.globalCompositeOperation = 'lighter';
@@ -508,7 +509,7 @@ export function createTen({ stage, ui, finds, best, sceneOf, pause, look }: TenO
     if (!list.length) return;
     const total = life + gap * (list.length - 1);
     const big = Math.min(230 * base.u, geo.w * 0.6, geo.h * 0.34) / geo.card;
-    const [cx, cy] = [base.x, geo.h * 0.41];
+    const [cx, cy] = [geo.w / 2, geo.h * 0.41];
     if (!stage.calm) content.append(now);
     let named = -1;
     const home = new Set<Place>();

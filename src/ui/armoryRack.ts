@@ -363,7 +363,7 @@ export function createRack(ctx: SheetContext, page: () => HTMLElement, hooks: { 
       li.title = `${look.name}, Power ${look.level}`;
       row.append(li);
     });
-    return { title: usedFor('standard'), nodes: [notchTrack('standard'), row] };
+    return { title: usedFor('standard') || 'Waiting for its first rock', nodes: [notchTrack('standard'), row] };
   };
 
   // ---------------------------------------------------------------- the nodes

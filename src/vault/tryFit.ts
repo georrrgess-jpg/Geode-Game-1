@@ -62,7 +62,7 @@ export function swingAt(at: number, blows: readonly number[], calm: boolean, out
 }
 
 /** The hand sinks as the hammer leans back, which leaves the room above to the finest heads. */
-const DROP = 0.24;
+const DROP = 0.25;
 /** The grip as seen from the point of impact, in hammer lengths. `face`: how far the hammer's face reaches, likewise. */
 export const gripX = (face: number, lift: number): number => Math.cos(HIT) * face - Math.sin(HIT) * 0.8 + lift * 0.06;
 export const gripY = (face: number, lift: number): number => Math.sin(HIT) * face + Math.cos(HIT) * 0.8 + lift * DROP;

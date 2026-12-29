@@ -287,7 +287,7 @@ export const HAMMER_DESIGNS: Record<HammerVisual, HammerDesign> = {
     },
   },
   cosmic: {
-    face: 54, accent: '#4F9BFF', aura: '#2F6BE0', grade: 2,
+    face: 53.5, accent: '#4F9BFF', aura: '#2F6BE0', grade: 2,
     under(ctx, t) {
       orbit(ctx, t * 0.7, 4, false, (x, y, i) => sparkle(ctx, x, y, 4, i % 2 ? '#C9F6FF' : '#FFE9A8', t * 2 + i));
     },

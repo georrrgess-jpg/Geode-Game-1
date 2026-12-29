@@ -80,7 +80,8 @@ export function buildGeometry(kind: Silhouette, tier: number, seed: number, twin
   const steps = 11;
   for (let i = 0; i <= steps; i++) {
     const y = -1.3 + (i / steps) * 2.3;
-    split.push([(i % 2 ? 1 : -1) * (0.035 + r() * 0.075) + 0.01, y]);
+    // uneven, as stone breaks: never a saw
+    split.push([(i % 2 ? 1 : -1) * (0.01 + r() * 0.05) + Math.sin(i * 0.9 + (seed % 7)) * 0.05, y]);
   }
 
   const branches: Geometry['branches'] = [];
@@ -129,10 +130,10 @@ export function wedge(ctx: Ctx, pts: Pt[], w0: number, w1: number, fill: string)
 export const CUT = -0.04;
 
 export interface Fracture {
-  /** The cracks from the point of contact across the shell: the first runs along the line it will part on. */
+  /** The cracks that run out from the point of contact: the first becomes the line it parts on. */
   routes: Pt[][];
-  /** Finer cracks off them, and how far along (0 to 1) each one starts. */
-  web: Array<{ pts: Pt[]; at: number }>;
+  /** Where they fork: off which of them, and how far along (0 to 1). */
+  web: Array<{ pts: Pt[]; of: number; at: number }>;
 }
 
 const inShell = ([x, y]: Pt): boolean => Math.hypot(x, y - 0.02) < 0.92;
@@ -162,36 +163,54 @@ export function buildFracture(style: BreakStyle, seed: number, from: Pt, geo: Ge
   };
   const f: Fracture = { routes: [], web: [] };
   const [cx, cy] = from;
-  const way = cx < 0 ? -1 : 1;
   if (style === 'lid') {
     // round the front of the stone, where the rendered bowl has its lip (left to right)
     const lip = META.bowl[String(geo.tier)]?.lip;
     const edge: Pt[] = lip ? pairs(lip).slice(0, 25).reverse().filter((_, i) => i % 2 === 0)
       : Array.from({ length: 13 }, (_, i) => [-0.88 + (1.76 * i) / 12, lidEdge(seed, i)]);
-    if (way > 0) edge.reverse();
-    f.routes = [
-      [...jag([from, edge[2]!]), ...edge.slice(3)],
-      jag([from, [cx - way * 0.45, -0.72], [-way * 0.55, -0.5], edge[12]!]),
-    ];
+    if (cx >= 0) edge.reverse();
+    f.routes.push([...jag([from, edge[2]!]), ...edge.slice(3)]);
   } else {
     const line = geo.split.filter(([x, y]) => y > cy && inShell([x, y * 1.05]));
-    f.routes = [
-      [...jag([from, line[0] ?? [0, 0]]), ...line.slice(1)],
-      jag([from, [way * 0.72, 0], [way * 0.42, 0.58], [0.05, 0.78]]),
-    ];
+    f.routes.push([...jag([from, line[0] ?? [0, 0]]), ...line.slice(1)]);
+    // it runs on over the top of the stone as well
+    const up = geo.split.filter(([, y]) => y <= cy).reverse();
+    if (line[0] && up.length) f.web.push({ pts: [line[0], ...up], of: 0, at: 0.3 });
   }
-  // finer cracks: off every other corner, turning away from the line they leave
-  f.routes.forEach((route) => {
-    for (let i = 1; i < route.length - 1; i++) {
-      const [x, y] = route[i]!;
-      const [bx, by] = route[i - 1]!;
-      const dir = Math.atan2(y - by, x - bx) + (i % 2 ? 1 : -1) * (0.7 + roll() * 0.6);
-      const long = 0.24 + roll() * 0.3;
-      const mid: Pt = [x + Math.cos(dir) * long * 0.55, y + Math.sin(dir) * long * 0.55];
-      const end = dir + off(0.7);
-      f.web.push({ pts: [[x, y], mid, [mid[0] + Math.cos(end) * long * 0.5, mid[1] + Math.sin(end) * long * 0.5]], at: i / route.length });
+  /** A crack that wanders as it goes, `long` radii from here. */
+  const wander = ([x, y]: Pt, dir: number, long: number): Pt[] => {
+    const out: Pt[] = [[x, y]];
+    for (let gone = 0; gone < long;) {
+      const step = Math.min(long - gone, 0.07 + roll() * 0.15) + 0.001;
+      const turn = dir + off(0.62);
+      x += Math.cos(turn) * step;
+      y += Math.sin(turn) * step;
+      gone += step;
+      out.push([x, y]);
     }
-  });
+    return out;
+  };
+  const [nx, ny] = f.routes[0]![1]!;
+  const first = Math.atan2(ny - cy, nx - cx);
+  const RAYS = 5;
+  for (let i = 1; i <= RAYS; i++) {
+    const dir = first + (i / (RAYS + 1)) * TAU + off(0.24);
+    // no two alike: a long one, a short one
+    const ray = wander(from, dir, (i % 2 ? 0.95 : 0.5) + roll() * 0.4);
+    f.routes.push(ray);
+    for (const at of i % 2 ? [0.34, 0.66] : [0.5]) {
+      const n = Math.max(1, Math.round(at * (ray.length - 1)));
+      f.web.push({ pts: wander(ray[n]!, dir + (roll() < 0.5 ? -1 : 1) * (0.5 + roll() * 0.45), 0.2 + roll() * 0.3), of: i, at: n / (ray.length - 1) });
+    }
+  }
+  // the first forks too, to one side and the other
+  const main = f.routes[0]!;
+  for (const [at, side] of [[0.45, 1], [0.7, -1]] as const) {
+    const n = Math.max(1, Math.round(at * (main.length - 1)));
+    const [ax, ay] = main[n - 1]!;
+    const [bx, by] = main[n]!;
+    f.web.push({ pts: wander([bx, by], Math.atan2(by - ay, bx - ax) + side * (0.7 + roll() * 0.4), 0.25 + roll() * 0.3), of: 0, at: n / (main.length - 1) });
+  }
   return f;
 }
 
@@ -216,7 +235,7 @@ export function traceCrack(ctx: Ctx, pts: readonly Pt[], k: number, w: number): 
     }
     at += step;
     const d = Math.hypot(n[0] - p[0], n[1] - p[1]) || 1;
-    const half = (w / 2) * (1 - at / end) ** 0.65 * (i % 2 ? 1.25 : 0.8);
+    const half = (w / 2) * (1 - at / end) ** 0.85 * (i % 2 ? 1.15 : 0.85);
     rail.push(x, y, (-(n[1] - p[1]) / d) * half, ((n[0] - p[0]) / d) * half);
   }
   for (let i = 0; i < rail.length; i += 4) {
