@@ -10,6 +10,7 @@ import {
 } from '../game/balance';
 import { getSkill } from '../data/skills';
 import { blankBuddies, buddiesOf } from '../buddy/save';
+import { blankWardrobe, sanitiseWardrobe } from '../vault/capsule';
 import { sanitiseChapters } from '../game/chapters';
 import { sanitiseForge, sanitiseGemBoosts } from '../game/forging';
 import { blankRoadExtra, sanitiseRoadExtra } from '../game/roadExtra';
@@ -47,7 +48,7 @@ export function defaultSave(now: number = Date.now()): SaveState {
     titan: defaultTitan(), radiant: {}, radiantDry: 0, pass: defaultPass(), critter: { caught: 0, lastAt: 0 }, highFives: 0,
     records: { bestSize: {}, bestFever: 0, bestStreak: 0, bestRecut: 0 },
     chestKey: false, chestKeys: 0, chestDry: 1, freeCut: true, fortuneStar: 0,
-    buddies: blankBuddies(), forge: {}, chapters: {}, roadExtra: blankRoadExtra(),
+    buddies: blankBuddies(), forge: {}, chapters: {}, roadExtra: blankRoadExtra(), wardrobe: blankWardrobe(),
   };
 }
 
@@ -254,6 +255,7 @@ export function sanitizeSave(raw: unknown, now: number = Date.now()): SaveState 
     forge: sanitiseForge(raw.forge),
     chapters: sanitiseChapters(raw.chapters),
     roadExtra: sanitiseRoadExtra(raw.roadExtra),
+    wardrobe: sanitiseWardrobe(raw.wardrobe),
     ...(sanitiseGemBoosts(raw.gemBoosts) ? { gemBoosts: sanitiseGemBoosts(raw.gemBoosts) } : {}),
     ...(int(raw.born, 0, MAX_AMOUNT) > 0 ? { born: int(raw.born, 0, MAX_AMOUNT) } : {}),
   };

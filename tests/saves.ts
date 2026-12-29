@@ -26,6 +26,7 @@ const ADDED: Readonly<Record<number, readonly string[]>> = {
   6: ['vault'],
   7: ['titan', 'radiant', 'radiantDry', 'pass', 'critter', 'highFives', 'records', 'shardFloor'],
   8: ['chestKey', 'chestKeys', 'chestDry', 'freeCut', 'fortuneStar', 'buddies', 'forge', 'chapters', 'roadExtra'],
+  9: ['wardrobe'],
 };
 
 /** This save as the given version would have written it. */
