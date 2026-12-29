@@ -4,4 +4,4 @@
  */
 import { blankWardrobe } from '../../src/vault/capsule';
 
-export const LOOKS_WON = { ...blankWardrobe(), owned: ['worldturtle', 'voidfox'] };
+export const LOOKS_WON = { ...blankWardrobe(), owned: ['worldturtle', 'firstspark', 'voidfox'] };
