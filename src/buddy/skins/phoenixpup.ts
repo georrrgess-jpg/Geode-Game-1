@@ -18,7 +18,7 @@ const sparksA = row(0);
 const sparksB = row(0);
 const ring = row(0);
 const heart = row();
-const light = { plume, sparksA, sparksB, ring, heart };
+const light = { plume, starsA: sparksA, starsB: sparksB, glowring: ring, heart };
 
 /** The wings he hears with: 0 folded back, 1 spread, more on the upstroke. */
 function wings(set: SetPart, k: number): void {
@@ -33,7 +33,7 @@ function train(set: SetPart, k: number, t: number, swing = 0.05): void {
 }
 /** Sparks go up beside him and go out, two swarms in turn. */
 function swarm(set: SetPart, t: number): void {
-  for (const [name, r, off, x] of [['sparksA', sparksA, 0, -36], ['sparksB', sparksB, 0.5, 33]] as const) {
+  for (const [name, r, off, x] of [['starsA', sparksA, 0, -36], ['starsB', sparksB, 0.5, 33]] as const) {
     const u = (t / 3.4 + off) % 1;
     size(r, 0.95 * hold(u, 0.35));
     set(name, x + 5 * Math.sin(u * 5 + off * 9), 6 - 62 * u, 0.25 * Math.sin(u * 4));
@@ -46,9 +46,9 @@ const phoenixpup: BuddyModule = {
   size: 0.94,
   parts: partsOf(B, 'phoenixpup', [
     // the halo goes where his head goes: it is the neck of the figure
-    ['aura', null, 'aura'], ['halo', 'aura'], ['tailC', 'aura'], ['tailB', 'aura'], ['tailA', 'aura'], ['sparksB', null], ['legC', 'aura'], ['legD', 'aura'],
-    ['ring', null, 'effect'], ['body', 'aura'], ['legA', 'aura'], ['legB', 'aura'], ['outfit', 'body', 'outfit'], ['heart', 'body'], ['earA', 'halo'], ['earB', 'halo'],
-    ['head', 'halo'], ['lids', 'head'], ['muzzle', 'head'], ['tongue', 'head'], ['grin', 'head'], ['sparksA', null], ['plume', null],
+    ['aura', null, 'aura'], ['halo', 'aura'], ['tailC', 'aura'], ['tailB', 'aura'], ['tailA', 'aura'], ['starsB', null], ['legC', 'aura'], ['legD', 'aura'],
+    ['glowring', null, 'effect'], ['body', 'aura'], ['legA', 'aura'], ['legB', 'aura'], ['outfit', 'body', 'outfit'], ['heart', 'body'], ['earA', 'halo'], ['earB', 'halo'],
+    ['head', 'halo'], ['lids', 'head'], ['muzzle', 'head'], ['tongue', 'head'], ['grin', 'head'], ['starsA', null], ['plume', null],
   ]),
   poses: {
     idle: { ...light, lids: FOLDED, grin: FOLDED },

@@ -6,21 +6,22 @@
  */
 import type { UiSound } from '../../shared/types';
 import { vibrate } from '../../audio/haptics';
-import { loadPack, preloadSprites, sprite } from '../../render/sprites';
+import { loadPack, preloadSprites, sprite, spriteArrived } from '../../render/sprites';
 import { animate, button, el, reducedMotion, type UiContext } from '../../ui/dom';
 import { warmSkin, whenStills } from '../skinArt';
 import { skinModule } from '../skins';
 import { skinById } from '../catalog';
 import { maxStars, STAR_COPIES, STAR_LOOK, starLine, starsOf } from '../stars';
 import { CRAFT_COST, SKIN_RARITIES, SKIN_RARITY, type OpenResult, type SkinDef, type SkinRarity } from '../types';
-import { art, dustImg, load, paintSkin, skinPic, starPip, starRow } from '../uiArt';
+import { cardNode, dustImg, gemSvg, load, paintSkin, skinPic, starPip, starRow } from '../uiArt';
+import { DOOR_PACK } from '../doorParts';
 import { setPrimordialDay } from './_day';
 import type { CopyStage } from './_props';
 import { createFx } from '../fx';
 import { createShell, EMBER, GOLD } from './_shell';
 import { safeLight } from './index';
 import { primordialLine } from './primordial';
-import { createRoll, CUE, hangDoor, OPEN_WIDE, ROLL_SECONDS, SEAM } from './roll';
+import { createRoll, CUE, GLOW, hallArt, hangDoor, ROLL_SECONDS, SEAM } from './roll';
 import type { ScenePlayer, SceneStage, Shell, VaultScene } from './types';
 
 export type Find = OpenResult & { skin: SkinDef; copies: number };
@@ -39,6 +40,8 @@ const PATIENCE = 8;
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 export const easeOut = (k: number): number => 1 - Math.pow(1 - k, 3);
+/** A little too far, then home: with weight. */
+const easeOutBack = (k: number): number => 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2);
 
 // ---------------------------------------------------------------- the clock
 interface Job {
@@ -124,8 +127,10 @@ export interface Stage {
   ready(shows: ReadonlyArray<readonly [VaultScene, Find]>): Promise<void>;
   /** The key, the door and the geode with the truth in its seam. */
   roll(rarity: SkinRarity): Promise<void>;
-  /** The door already open, for a scene without the roll. */
-  openDoor(): void;
+  /** Inside the hall of a rarity, for a scene without the way in. */
+  openDoor(rarity?: SkinRarity): void;
+  /** Back before the wall, its door open: the table of ten stands there between two scenes. */
+  outside(): void;
   /** Play a scene to its end, or until it is skipped. Its last picture stays on. */
   play(scene: VaultScene, find: Find): Promise<void>;
   /** Another painter than a scene, for as long as it takes. Made again when the screen is turned. */
@@ -142,6 +147,11 @@ export interface Stage {
   close(): void;
 }
 
+/** How large the find of each rarity stands on its pedestal, design px. */
+const SIZE = [232, 240, 250, 266, 286, 270] as const;
+/** The pedestals, one below the other (art/vault_show9.py): design px of one, and where it begins under the middle of the geode. */
+const STANDS = 'scene/stands';
+const STAND = { w: 300, h: 130, top: 18, foot: 133, r: 134 } as const;
 /** What a Primordial stands on (art/scene_primordial.py). */
 const FOOT = 'scene/primordial_foot';
 
@@ -155,10 +165,6 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
   node.setAttribute('aria-modal', 'true');
   node.setAttribute('aria-label', o.label);
   const set = el('div', 'vo-set');
-  const hall = el('div', 'vo-hall');
-  const hallAt = art('roll_hall');
-  if (hallAt) hall.style.backgroundImage = `url(${hallAt})`;
-  set.append(hall);
   const door = hangDoor(set);
   const dimmer = el('i', 'vo-dim');
   const canvas = el('canvas', 'vo-canvas');
@@ -204,6 +210,8 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
     at.ground = at.y + 95 * at.u;
     node.classList.toggle('is-wide', w > h * 1.15);
     node.classList.toggle('is-side', beside);
+    // a hall is painted 900 by 960 round the place of the geode: a little larger where that would leave an edge free
+    node.style.setProperty('--k', String(Math.max(1, at.y / (438 * at.u), (h - at.y) / (518 * at.u), beside || w > h ? 1 : w / (896 * at.u))));
     node.style.setProperty('--u', `${at.u}px`);
     node.style.setProperty('--x', `${at.x}px`);
     node.style.setProperty('--y', `${at.y}px`);
@@ -240,7 +248,8 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
     sound.ui(kind);
   };
   /** The two rarest are won larger. A Primordial has a lower foot of its own, so it grows down to it and stays in the middle of its frame. */
-  const rank = o.rarity === 'PRIMORDIAL' ? { size: 270, lift: 40 } : o.rarity === 'CELESTIAL' ? { size: 240, lift: 53 } : { size: 210, lift: 40 };
+  const wide = SIZE[tierOf(o.rarity)]!;
+  const rank = o.rarity === 'PRIMORDIAL' ? { size: 270, lift: 40 } : { size: wide, lift: wide * 0.43 - 52 };
   const geometry = (): Pick<SceneStage, 'w' | 'h' | 'x' | 'y' | 'u' | 'ground' | 'home'> => ({
     ...at, home: { x: at.x, y: at.y - rank.lift * at.u, size: rank.size * at.u },
   });
@@ -288,23 +297,21 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
         ctx.restore();
         return;
       }
-      const pic = sprite('vault/plinth');
-      const w = 168 * at.u;
-      const h = (w * 240) / 360;
-      const foot = at.ground + 33 * at.u;
+      const pic = sprite(STANDS);
+      const { u, x, y } = at;
       ctx.save();
       // it comes up through the round plate, so the edge that hides it is round as well
       ctx.beginPath();
-      ctx.rect(at.x - w, foot - h * 1.2, w * 2, h * 1.2 - 22 * at.u);
-      ctx.ellipse(at.x, foot - 22 * at.u, w * 0.56, 24 * at.u, 0, 0, Math.PI);
+      ctx.rect(x - STAND.w * u, y - 60 * u, STAND.w * 2 * u, (STAND.foot + 60) * u);
+      ctx.ellipse(x, y + STAND.foot * u, STAND.r * u, 33 * u, 0, 0, Math.PI);
       ctx.clip();
-      const y = foot - h * easeOut(clamp01(k));
-      if (pic) ctx.drawImage(pic, at.x - w / 2, y, w, h);
+      const up = y + (STAND.top + (1 - easeOutBack(clamp01(k))) * 84) * u;
+      if (pic) ctx.drawImage(pic, 0, tierOf(o.rarity) * STAND.h * 2, STAND.w * 2, STAND.h * 2, x - (STAND.w / 2) * u, up, STAND.w * u, STAND.h * u);
       else {
         ctx.fillStyle = '#9c5a2a';
-        ctx.fillRect(at.x - w * 0.45, y + h * 0.15, w * 0.9, h);
+        ctx.fillRect(x - 92 * u, up + 36 * u, 184 * u, 60 * u);
         ctx.fillStyle = '#ffc53f';
-        ctx.fillRect(at.x - w * 0.5, y + h * 0.1, w, h * 0.12);
+        ctx.fillRect(x - 100 * u, up + 30 * u, 200 * u, 10 * u);
       }
       ctx.restore();
     },
@@ -408,7 +415,7 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
     ev.stopPropagation();
     if ((ev.target as HTMLElement).closest('button:not(.vo-slot)')) return;
     if (clock.taps) clock.next();
-    else clock.speed = HURRY;
+    clock.speed = HURRY;
   };
   const lift = (): void => void (clock.speed = 1);
   node.addEventListener('pointerdown', press);
@@ -512,6 +519,22 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
     stand?.remove();
   }
 
+  /** The collector's card of the find: its back first, then it turns over once. */
+  function turningCard(find: Find): HTMLElement {
+    const card = el('span', 'vo-card');
+    const flip = el('span', 'vo-flip');
+    const front = el('span', 'vo-face');
+    front.append(cardNode(el('span'), find.skin, false, true));
+    const back = el('span', 'vo-face vo-back', gemSvg(find.rarity));
+    flip.append(front, back);
+    card.append(flip);
+    animate(card, [{ transform: 'translateY(40px) scale(0.5) rotate(-14deg)', opacity: 0 }, { transform: 'translateY(-8px) scale(1.14) rotate(3deg)', opacity: 1, offset: 0.3 }, { transform: 'translateY(-8px) scale(1.14)', opacity: 1, offset: 0.72 }, { transform: 'none', opacity: 1 }],
+      { duration: 900, fill: 'backwards', easing: 'ease-out' });
+    animate(flip, [{ transform: 'rotateY(180deg)' }, { transform: 'rotateY(192deg)', offset: 0.3 }, { transform: 'rotateY(-14deg)', offset: 0.78 }, { transform: 'rotateY(0deg)' }],
+      { duration: 900, fill: 'backwards', easing: 'ease-in-out' });
+    return card;
+  }
+
   async function words(find: Find, passing = false): Promise<void> {
     over = !passing;
     hint.hidden = true;
@@ -543,8 +566,11 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
     if (find.rarity === 'PRIMORDIAL' && !o.replay) setPrimordialDay();
     if (burnt && !find.duplicate && !o.replay) text.append(el('p', 'vo-next is-told', primordialLine()));
     if (o.replay) text.querySelector('.vo-line')?.remove();
+    const card = turningCard(find);
+    text.prepend(card);
     content.replaceChildren(text);
     clearButtons();
+    if (!calm && !clock.skipped) sound.ui('cardFlip');
     if (!spoke) sound.ui(CUE[find.rarity]);
     // the dust of a copy runs into its meter
     if (isCopy(find) && find.dust > 0 && !passing) sound.ui('dustPour');
@@ -552,11 +578,20 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
       animate(letter, [{ transform: 'scale(1.3)', opacity: 0 }, { transform: 'scale(0.96)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }],
         { duration: 220, delay: i * 60, fill: 'backwards', easing: 'ease-out' });
     });
-    [...text.children].slice(1).forEach((line, i) => {
+    [...text.children].slice(2).forEach((line, i) => {
       if (burnt && (line === name || line.classList.contains('is-told'))) return;
       animate(line, [{ transform: 'translateY(14px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, delay: 90 + i * 70, fill: 'backwards', easing: 'ease-out' });
     });
     if (find.duplicate) await landStar(text, find);
+  }
+
+  /** Through the door, in the hall of a rarity. */
+  function inside(rarity: SkinRarity): void {
+    door.tint(GLOW[tierOf(rarity)]!);
+    door.hall(rarity);
+    door.wall(false);
+    base.dim(0);
+    base.camera(0);
   }
 
   return {
@@ -565,7 +600,7 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
     size: () => at,
     shell: shellOf,
     async ready(shows) {
-      const names = new Set(['vault/roll_', 'vault/plinth', 'vault/dial', 'vault/wheel', ...(o.rarity === 'PRIMORDIAL' ? [FOOT] : []), ...shows.flatMap(([scene]) => scene.assets)]);
+      const names = new Set(['vault/roll_', 'vault/door9_', STANDS, ...(o.rarity === 'PRIMORDIAL' ? [FOOT] : []), ...shows.flatMap(([scene]) => scene.assets)]);
       // painted once out of sight, and again when its still has come: that fetches the model and makes its glows
       const primer = document.createElement('canvas').getContext('2d');
       const prime = (): void => {
@@ -575,13 +610,8 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
       let all = false;
       await Promise.race([
         Promise.all([
-          loadPack('vault-roll').then(() => {
-            const url = art('roll_hall');
-            if (url && !hall.style.backgroundImage) hall.style.backgroundImage = `url(${url})`;
-            const plate = node.querySelector<HTMLImageElement>('.vo-plate');
-            const face = art('roll_door');
-            if (plate && face && plate.src !== face) plate.src = face;
-          }),
+          Promise.all([loadPack('vault-roll'), loadPack('vault-room9'), loadPack(DOOR_PACK)]).then(() => door.dress()),
+          ...[...new Set(shows.map(([, find]) => find.rarity))].map((rarity) => spriteArrived(hallArt(rarity)).then(() => door.picture(rarity)?.decode()).catch(() => undefined)),
           preloadSprites(...names),
           // some scenes cut a shape from the still of the skin
           whenStills().then(() => Promise.all(shows.map(([, find]) => load(skinPic(find.skin.id)).decode()))).catch(() => undefined),
@@ -607,17 +637,22 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
         node.classList.add('is-calm');
       }
     },
-    roll(rarity) {
-      if (calm) {
-        door.swing(OPEN_WIDE);
-        return Promise.resolve();
+    async roll(rarity) {
+      if (!calm) {
+        // a tap goes straight to the find; a finger held hurries what follows
+        clock.taps = true;
+        hint.textContent = 'Tap to go in';
+        await run(() => createRoll(base, rarity, door), ROLL_SECONDS[tierOf(rarity)]!);
+        clock.taps = false;
+        hint.textContent = HOLD;
       }
-      return run(() => createRoll(base, rarity, door), ROLL_SECONDS[tierOf(rarity)]!);
+      inside(rarity);
     },
-    openDoor() {
-      door.key(1);
-      door.turn(90);
-      door.swing(OPEN_WIDE);
+    openDoor: (rarity = o.rarity) => inside(rarity),
+    outside() {
+      base.dim(0);
+      door.wall(true);
+      door.hall(null);
     },
     async play(scene, find) {
       // the pictures of the rarest are many: the stone waits for them with its light on, and Skip ends the wait
@@ -631,6 +666,7 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
         embers?.clear();
       }
       if (clock.dead) return new Promise(() => undefined);
+      inside(find.rarity);
       const short = isCopy(find) && 'shortSeconds' in scene ? (scene as { shortSeconds: number }).shortSeconds : 0;
       return run(() => {
         const at0 = early.findIndex((e) => e.scene === scene && e.find === find);

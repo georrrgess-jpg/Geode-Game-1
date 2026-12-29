@@ -29,7 +29,7 @@ def place_stone(tier):
     return [
         lambda: G.stone('#3E3428', '#7C6A54', '#A8967A', '#D8C8A8', wet=0.35, moss='#6E9A28'),
         lambda: G.stone('#1C2028', '#3E4652', '#6E7480', '#C0B49C', wet=0.3, cracks=0.0, glint='#FFC24A'),
-        lambda: G.stone('#8A3A14', '#C8702E', '#E8A25C', '#FFDCA4', layers=0.6, cracks=0.5),
+        lambda: G.stone('#8A3414', '#CC6A2C', '#EDA45C', '#FFE0AC', layers=0.5, cracks=0.0),
         lambda: G.stone('#22143A', '#46306A', '#6E5494', '#B8A0DA', wet=0.3, glint='#C88CFF'),
         lambda: G.stone('#1E4468', '#4A86AE', '#8CC4E0', '#EAFBFF', wet=0.6, glint='#E8FBFF'),
     ][tier - 1]()
@@ -52,7 +52,7 @@ def rock_foot(c, z=-1.18, high=0.5, wide=1.0):
                 o = bpy.context.scene.collection.objects[-1]
                 o.matrix_world = Matrix.Translation((x, y, (h + z) / 2)) @ Matrix.Rotation(rad(90 + rnd.uniform(-4, 4)), 4, 'X')
     else:
-        G.rough_rock((0, 0.05, z + high * 0.36), (1.02 * wide, 0.7, high * 1.02), m, s, bumps=0.05 if tier != 3 else 0.03)
+        G.rough_rock((0, 0.05, z + high * 0.36), (1.02 * wide, 0.7, high * 1.02), m, s, bumps=0.05 if tier != 3 else 0.035, strata=0.2 if tier == 3 else 0.0, sub=5 if tier != 3 else 6)
         if wide < 1:
             return
         G.rough_rock((-0.8 * wide, -0.34, z + 0.1), (0.3, 0.24, 0.2), m, s + 1, 7, 0.03, False, 4)
@@ -76,7 +76,7 @@ def stand(c):
     elif kind == 'EPIC':
         walnut, brass = G.wood(), G.metal('brass')
         G.carved([(0.9, -1.24, 0), (1.09, -1.23, 0), (1.12, -1.17, 0), (1.05, -1.12, 0), (0.92, -1.1, 0)], brass)
-        G.carved([(1.0, -1.11, 0), (1.03, -1.08, 0), (1.0, -1.06, 0.3), (0.99, -1.0, 1), (0.93, -0.88, 1), (0.88, -0.81, 0.3), (0.86, -0.77, 0), (0.7, -0.74, 0)], walnut, lobes=30, cut=0.06, power=0.5)
+        G.carved([(1.0, -1.11, 0), (1.03, -1.08, 0), (1.0, -1.06, 0.3), (0.99, -1.0, 1), (0.93, -0.88, 1), (0.88, -0.81, 0.3), (0.86, -0.77, 0), (0.7, -0.74, 0)], walnut, lobes=24, cut=0.085, power=0.62)
         G.carved([(0.8, -0.79, 0), (0.92, -0.76, 0), (0.95, -0.7, 0), (0.9, -0.64, 0), (0.78, -0.62, 0), (0.1, -0.64, 0)], brass)
         G.beads(21, 0.945, -0.7, 0.028, G.metal('gold'), start=183, sweep=174)
         L.extrude(L.ngon(6, 0.24, rad(90), 0.0, -0.95), 0.09, brass, y=-0.72, bev=0.03)
@@ -166,13 +166,13 @@ def m_agate(c, m, side, deep):
                             (1.0, '#5A2814')])
     inner = rim(0.36, 1.6, 0.1, -0.03)
     outer = rim(0.965)
-    floor = Glass('floor', '#CFE0EE', '#FFFFFF', flaws=0, frost=0.3)
+    floor = Glass('floor', '#CFE0EE', '#FFFFFF', flaws=0, frost=0.3, depth=0.4, glow=0.5)
     C.brilliant(floor, inner[::4], 0.05, y=0.0, seed=3, center=(0.1, 0.21), table=0.8)
     vs = [(x, -0.17, z) for x, z in outer] + [(x * 0.98, -0.2, 0.24 + (z - 0.24) * 0.98) for x, z in outer] + [(x, -0.205, z) for x, z in inner] + \
          [(0.1 + (x - 0.1) * 0.8, 0.04, 0.21 + (z - 0.21) * 0.8) for x, z in inner]
     fs = [[a * n + i, a * n + (i + 1) % n, (a + 1) * n + (i + 1) % n, (a + 1) * n + i] for a in range(3) for i in range(n)] + [list(range(3 * n, 4 * n))]
     G.smooth_mesh(vs, fs, face, 30)['gem'] = 1
-    druse = Glass('druse', '#DCEBF6', '#FFFFFF', glow=0.5, flaws=0)
+    druse = Glass('druse', '#DCEBF6', '#FFFFFF', glow=0.8, depth=0.3, flaws=0)
     for i in range(46):
         a, q = rnd.uniform(0, TAU), rnd.uniform(0, 1) ** 0.5
         x, z = inner[int(a / TAU * n) % n]
@@ -228,7 +228,7 @@ def tiger_mat(*_, **__):
     slit = t.math('MULTIPLY', t.span(away, 0.17, 0.0), t.span(silk, 0.25, 0.6, 0.55, 1.15))
     halo = t.span(away, 0.62, 0.0, 0.0, 0.5)
     color = t.tint(halo, color, '#F0A030')
-    glow = t.new('Emission', Color=t.ramp(slit, (0.0, '#F09018'), (0.6, '#FFD860'), (1.0, '#FFFBE0')), Strength=t.math('MULTIPLY', slit, 1.5))
+    glow = t.new('Emission', Color=t.ramp(slit, (0.0, '#F09018'), (0.6, '#FFD860'), (1.0, '#FFFBE0')), Strength=t.math('MULTIPLY', t.math('MULTIPLY', slit, t.span(band, 0.3, 0.62, 0.5, 1.1)), 1.05))
     return t.out(t.add(t.body(color, 0.1, coat=1.0, normal=t.bump(silk, 0.1, 0.02)), glow))
 
 
@@ -247,7 +247,7 @@ def jasper_mat(*_, **__):
     a = t.noise(at, 2.0, 7, 0.65, 1.0)
     fern = t.span(t.math('ABSOLUTE', t.math('SUBTRACT', t.noise(at, 2.7, 8, 0.72, 1.8), 0.5)), 0.0, 0.05, 1.0, 0.0)
     spots = t.span(t.cells(at, 7.5), 0.24, 0.12)
-    color = t.ramp(a, (0.32, '#22400F'), (0.46, '#5C8A2A'), (0.58, '#9CC24A'), (0.72, '#DCEB9A'))
+    color = t.ramp(a, (0.32, '#142C08'), (0.47, '#40701A'), (0.6, '#7FA834'), (0.76, '#C6DC78'))
     color = t.tint(t.math('MULTIPLY', spots, 0.55), color, '#C8DC7A')
     color = t.tint(t.math('MULTIPLY', fern, 0.85), color, '#142A0A')
     x, z = t.new('SeparateXYZ', 0, i0=at), t.new('SeparateXYZ', 2, i0=at)
@@ -258,7 +258,7 @@ def jasper_mat(*_, **__):
     color = t.tint(t.span(off, 0.15, 0.13), color, rust)
     color = t.tint(t.span(t.math('ABSOLUTE', t.math('SUBTRACT', off, 0.155)), 0.026, 0.006), color, '#FFF0CC')
     color = t.tint(t.math('MULTIPLY', G.edges(t, 0.03), 0.5), color, '#F2FFC8')
-    return t.out(t.body(color, 0.15, coat=0.9, sub=0.1, glow=color, glow_k=0.07, normal=t.bump(t.math('ADD', a, t.math('MULTIPLY', t.noise(at, 22, 3), 0.25)), 0.12, 0.03)))
+    return t.out(t.body(color, 0.3, coat=0.25, glow=color, glow_k=0.02, normal=t.bump(t.math('ADD', a, t.math('MULTIPLY', t.noise(at, 22, 3), 0.25)), 0.12, 0.03)))
 
 
 def m_topaz(c, m, side, deep):
@@ -267,6 +267,77 @@ def m_topaz(c, m, side, deep):
     o = [(-w + k, cz + h), (-w, cz + h - k), (-w, cz - h + k), (-w + k, cz - h), (w - k, cz - h), (w, cz - h + k), (w, cz + h - k), (w - k, cz + h)]
     C.brilliant(m, o, 0.36, seed=s, table=0.62, back=1.1, glint=(0, 7, 6), step=True, bev=0.012)
     C.chips_at(c, side, deep, [(-0.66, 0.86, -38, -0.1), (0.66, 0.7, 40, -0.05), (-0.3, 0.4, -12, -0.45), (0.4, 0.34, 20, -0.45)])
+
+
+def m_leaf(c, m, side, deep):
+    """Three leaves carved out of jade: each half bends up from the midrib, with fine raised veins and a toothed rim."""
+    s, pale = c['seed'], G.jade(L.mix(c['color2'], c['color'], 0.35), '#FFFFFF')
+
+    def leaf(mat, x, z, ln, w, angle, y):
+        rows, cols, verts, faces = 64, 24, [], []
+
+        def at(u, t):  # u from -1 (left rim) to 1, t from stalk to tip; ripples run out along the side veins
+            wide = math.sin(math.pi * min(1, t) ** 0.8) ** 0.85 * w * (1 + 0.035 * math.sin(t * 74))
+            px = math.sin(t * math.pi) * w * 0.16 + u * wide
+            vein = (t * 9.5 - abs(u) * 2.3) % 1
+            lift = 0.3 * w * (1 - abs(u) ** 1.6) - 0.16 * w * math.exp(-(u / 0.1) ** 2) + 0.03 * w * math.cos(vein * TAU) * min(1, abs(u) * 5) * (1 - u * u)
+            (qx, qz), = C.spun([(px, ln * t)], x, z, angle)
+            return qx, qz, lift
+
+        for back in (0, 1):
+            for i in range(rows + 1):
+                for j in range(cols + 1):
+                    qx, qz, lift = at(j / cols * 2 - 1, 0.012 + 0.985 * i / rows)
+                    verts.append((qx, y + (0.03 + 0.2 * lift if back else -lift), qz))
+        n = (rows + 1) * (cols + 1)
+        for i in range(rows):
+            for j in range(cols):
+                a, b = i * (cols + 1) + j, (i + 1) * (cols + 1) + j
+                faces += [[a, a + 1, b + 1, b], [n + a, n + b, n + b + 1, n + a + 1]]
+        for i in range(rows):
+            for j in (0, cols):
+                a, b = i * (cols + 1) + j, (i + 1) * (cols + 1) + j
+                faces.append([a, b, n + b, n + a] if j == 0 else [b, a, n + a, n + b])
+        G.smooth_mesh(verts, faces, mat, 60)['gem'] = 1
+        line = []
+        for t in (0.0, 0.2, 0.4, 0.6, 0.8, 0.96):
+            qx, qz, lift = at(0, max(0.012, t))
+            line.append((qx, y - lift - 0.006, qz))
+        L.tube(line, w * 0.05, pale, taper=[1.5, 1.25, 1.0, 0.8, 0.55, 0.15])
+        qx, qz, _ = at(0, 1)
+        C.TIPS.append(Vector((qx, y, qz)))
+
+    z = C.BASE_Z - 0.12
+    leaf(G.jade(L.mix(c['color'], '#0A6A4A', 0.35), c['color2']), -0.16, z, 1.28, 0.32, -50, 0.14)
+    leaf(G.jade(c['color'], c['color2']), 0.18, z, 1.14, 0.3, 56, 0.1)
+    leaf(G.jade(c['color'], c['color2']), 0.0, z, 1.92, 0.5, 9, -0.1)
+
+
+def round_blade(gem, at, along, normal, r, long_, seed, thick=0.055, glint=False):
+    """A blade of the desert rose with an uneven, worn outline instead of a cut one."""
+    a = Vector(along).normalized()
+    nrm = Vector(normal)
+    nrm = (nrm - a * nrm.dot(a)).normalized()
+    b, n, rnd = nrm.cross(a), 40, random.Random(seed)
+    ph = [rnd.uniform(0, TAU) for _ in range(4)]
+    rim = []
+    for i in range(n):
+        q = i * TAU / n
+        k = 1 + 0.045 * math.sin(3 * q + ph[0]) + 0.035 * math.sin(5 * q + ph[1]) + 0.022 * math.sin(11 * q + ph[2]) + rnd.uniform(-0.012, 0.012)
+        rim.append((math.cos(q) * long_ * k, math.sin(q) * r * k))
+    mid, verts, faces = Vector(at), [], []
+    for k, h in ((0.55, 1.05), (0.88, 0.9), (0.98, 0.5), (0.98, -0.5), (0.88, -0.9), (0.55, -1.05)):
+        verts += [mid + (a * u + b * v) * k + nrm * thick * h for u, v in rim]
+    for q in range(5):
+        faces += [[q * n + i, (q + 1) * n + i, (q + 1) * n + (i + 1) % n, q * n + (i + 1) % n] for i in range(n)]
+    faces += [list(range(n)), list(reversed(range(5 * n, 6 * n)))]
+    obj = G.smooth_mesh(verts, faces, gem, 50)
+    obj['gem'] = 1
+    if glint:
+        C.TIPS.append(mid + a * long_)
+
+
+C.blade_disc = round_blade
 
 
 def m_dew(c, m, side, deep):
@@ -279,7 +350,7 @@ def m_dew(c, m, side, deep):
 
 
 SPECIAL['dew-prism'] = m_dew
-WHOLE = (C.v_boulder, C.v_desert_rose, C.s_leaf)
+WHOLE = (C.v_boulder, C.v_desert_rose)
 
 
 def sand_mat(name, *_, **__):
@@ -290,20 +361,38 @@ def honey_glass(name, color, color2, **_):
     return Glass(name, color, color2, depth=0.5 if name == 'honey' else 0.8, glow=0.6 if name == 'honey' else 0.4)
 
 
+HEARTS = dict(rim=dict(glow=0.8, depth=0.4), white=dict(glow=1.7, depth=0.2), core=dict(glow=1.0, depth=0.5), sun=dict(glow=0.7, depth=0.55), dark=dict(glow=0.7, depth=0.55), green=dict(glow=0.8, depth=0.5),
+              leaf=dict(glow=0.8, depth=0.55))
+
+
+def lit_glass(name, color, color2='#FFFFFF', **_):
+    """The parts that a shape names itself: hearts shine, the floor of the geode is rock."""
+    if name == 'hollow':
+        return G.stone('#1C0A3C', '#3A1676', '#5E2CB4', '#9A6AF0', glint='#D8A8FF', cracks=0.0)
+    return Glass(name, color, color2, **HEARTS.get(name, {}))
+
+
 def play_glass(name, color, color2, **_):
     return Glass(name, color, L.mix(color, color2, 0.5), play=0.16, glow=0.4, depth=1.3)
 
 
+def m_geode(c, m, side, deep):
+    with_gem(C.v_geode, lit_glass)(c, m, side, deep)
+    G.lamp((-0.35, -0.75, 0.75), 16, '#F0D8FF', 0.25)
+
+
 SPECIAL.update({
     'sun-topaz': m_topaz, 'milky-opal': m_opal_egg, 'tiger-eye': m_tiger, 'moss-jasper': with_gem(C.v_boulder, jasper_mat),
-    'desert-rose': with_gem(C.v_desert_rose, sand_mat), 'jade-leaf': with_gem(C.s_leaf, lambda n, a, b, **_: G.jade(a, b)),
+    'desert-rose': with_gem(C.v_desert_rose, sand_mat), 'jade-leaf': m_leaf,
+    'violet-geode': m_geode, 'arctic-nova': with_gem(C.v_nova, lit_glass), 'dawn-star': with_gem(C.s_star, lit_glass),
+    'solar-crown': with_gem(C.v_solar, lit_glass), 'emerald-spire': with_gem(C.v_spire, lit_glass),
     'honey-calcite': with_gem(C.v_honey, honey_glass), 'boreal-opal': with_gem(C.v_aurora, play_glass),
 })
 # what makes a stone its own: cloudiness from the root, frost on the skin, how deep its colour runs
 WAYS = {
-    'chalk-quartz': dict(milk=0.8), 'ice-shard': dict(frost=0.12, glow=0.36), 'glacier-quartz': dict(milk=0.25, glow=0.34), 'smoky-quartz': dict(depth=0.8, glow=0.5),
-    'royal-amethyst': dict(depth=0.8, milk=0.3), 'plum-quartz': dict(milk=0.2, glow=0.6, depth=0.8, main='#C048C4'), 'dusk-sovereign': dict(depth=0.75, glow=0.55), 'mint-beryl': dict(glow=0.5, depth=0.65), 'emerald-spire': dict(glow=0.75, depth=0.75),
-    'diamond-needle': dict(ior=1.9),
+    'chalk-quartz': dict(milk=0.6), 'ice-shard': dict(frost=0.12, glow=0.36), 'glacier-quartz': dict(milk=0.25, glow=0.34), 'smoky-quartz': dict(depth=1.5, glow=0.34, main='#6A4430', milk=0.25),
+    'royal-amethyst': dict(depth=0.8, milk=0.3), 'plum-quartz': dict(milk=0.2, glow=0.6, depth=0.8, main='#C048C4'), 'dusk-sovereign': dict(depth=0.75, glow=0.55), 'mint-beryl': dict(glow=0.55, depth=0.6), 'emerald-spire': dict(glow=0.8, depth=0.55), 'oasis-heart': dict(main='#1BCFCB', depth=0.45, glow=0.6),
+    'diamond-needle': dict(ior=1.9), 'violet-geode': dict(main='#B258F4', depth=0.4, glow=1.0),
 }
 
 

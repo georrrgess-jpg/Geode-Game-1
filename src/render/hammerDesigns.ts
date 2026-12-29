@@ -1,5 +1,5 @@
 /**
- * Per-hammer data for the fourteen rendered hammers (art/hammers.py, art/hammers_special.py), the parts
+ * Per-hammer data for the fourteen rendered hammers (art/hammers9.py), the parts
  * that forging adds to nine of them, and the small animated flourishes laid over each sprite. Effects are drawn in head-local space: (0,0) is the head
  * centre, the striking face points to -x.
  */
@@ -132,7 +132,8 @@ export function setEarlyPower(level: number): void {
   early = level;
 }
 
-/** One cell of hammer/wood-dress (art/hammers.py dress): 320x240 of the still's 448, from (64, 28), its head 160 units to 448. */
+/** One cell of hammer/wood-dress (art/hammers9.py dress), measured on a still 448 wide that shows 160 units: 320x240 from (64, 28).
+ *  The picture itself may be sharper than that. */
 const Q = 448 / 160;
 const CELL_WIDE = 320;
 /** Only down to where the head is cut from the haft (HEAD_BOTTOM in hammerRenderer.ts). */
@@ -143,7 +144,10 @@ export function dressMallet(ctx: Ctx, t: number, level = early): void {
   if (level < BANDS_AT) return;
   const img = sprite('hammer/wood-dress');
   const lit = level >= RUNE_AT;
-  if (img) ctx.drawImage(img, lit ? CELL_WIDE : 0, 0, CELL_WIDE, CELL_TALL, 64 / Q - 80, 28 / Q - 54, CELL_WIDE / Q, CELL_TALL / Q);
+  if (img) {
+    const px = img.naturalWidth / 2;
+    ctx.drawImage(img, lit ? px : 0, 0, px, (CELL_TALL * px) / CELL_WIDE, 64 / Q - 80, 28 / Q - 54, CELL_WIDE / Q, CELL_TALL / Q);
+  }
   if (lit) glow(ctx, 7, 4, 22, '#FF8A1E', 0.2 + 0.3 * beat(t, 2.6));
 }
 

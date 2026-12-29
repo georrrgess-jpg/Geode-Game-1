@@ -642,8 +642,693 @@ def fox_lights(who, fig):
     F.fox_glow(who, fig)
 
 
-CAST = {'solarfox': solarfox}
-EXTRAS = {'solarfox': solar_extras}
+# ---------------------------------------------------------------- stormwing: a thunderbird with the weather in his chest
+def feather_mesh(l, w, mat, stops, curl=0.16, thick=0.22, quill=None):
+    """One plume along +Z from its root, its back to +Y; to be laid out by `lay_feathers`."""
+    o = K.loft([(0, 0, 0), (0, -curl * l * 0.55, l * 0.35), (0, -curl * l * 0.7, l * 0.7), (0, -curl * l * 0.2, l)], [w * 0.5, w, w * 0.92, w * 0.10], [w * thick, w * thick * 1.1, w * thick * 0.8, 0.12], mat,
+               n=12, sides=12, power=1.12, colors=['#FFFFFF'] * 4)
+    a = o.data.color_attributes['col']
+    for i in range(len(o.data.vertices)):
+        a.data[i].color = tones(stops, (i // 12) / 11)
+    if quill:
+        k = tube([(0, -curl * l * 0.55 - w * thick * 1.05, l * 0.3), (0, -curl * l * 0.72 - w * thick * 0.9, l * 0.66), (0, -curl * l * 0.3 - 0.2, l * 0.95)], 0.32, quill, radii=[1.2, 1, 0.3], res=4)
+        k.parent = o
+    return o
+
+
+def lay_feathers(meshes, centre, radii, rows, keep, scale=1.0, lift=10, seed=1, tilt=0.0):
+    """Plumes in rows over an egg, tips down, each row over the one below. rows = (latitude in degrees, how many round, size)."""
+    from mathutils import Matrix
+    rnd = random.Random(seed)
+    out = []
+    c, rad = Vector(centre), Vector(radii)
+    for j, (lat, count, size) in enumerate(rows):
+        for i in range(count):
+            lon = 360 * (i + 0.5 * (j % 2)) / count - 180
+            la, lo = math.radians(lat), math.radians(lon)
+            p = Vector((math.cos(la) * math.sin(lo), -math.cos(la) * math.cos(lo), math.sin(la)))
+            n = Vector((p.x / rad.x, p.y / rad.y, p.z / rad.z)).normalized()
+            q = c + Vector((p.x * rad.x, p.y * rad.y, p.z * rad.z))
+            if not keep(q, n):
+                continue
+            down = Vector((0, 0, -1))
+            t = (down - n * down.dot(n)).normalized()
+            t = (t * math.cos(math.radians(lift)) + n * math.sin(math.radians(lift))).normalized()
+            side = t.cross(-n).normalized() * -1
+            y = t.cross(side).normalized()
+            side = y.cross(t).normalized()
+            m = Matrix((side, y, t)).transposed().to_4x4()
+            src = meshes(q, rnd) if callable(meshes) else meshes[rnd.randrange(len(meshes))]
+            o = src.copy()
+            L.link(o)
+            o.matrix_world = Matrix.Translation(q * U) @ m @ Matrix.Diagonal((size * scale, size * scale, size * scale * rnd.uniform(0.94, 1.08), 1))
+            for kid in src.children:
+                k = kid.copy()
+                L.link(k)
+                k.parent = o
+            out.append(o)
+    return out
+
+
+def drop(objs):
+    for o in objs:
+        for k in list(o.children):
+            bpy.data.objects.remove(k)
+        bpy.data.objects.remove(o)
+
+
+BOLT = [(-1.6, 20), (5.4, 21), (2.2, 11.6), (7.2, 12.2), (-3.2, -7), (-0.4, 6.0), (-5.6, 5.2)]
+
+
+def zigzag(l, w, n=5, lean=0.0, seed=1):
+    """A jagged stroke as an outline, thick at its root and sharp at its end."""
+    rnd = random.Random(seed)
+    left, right = [], []
+    for i in range(n + 1):
+        u = i / n
+        x = (0 if i in (0, n) else (1 if i % 2 else -1) * w * rnd.uniform(0.8, 1.3)) + lean * u * l
+        t = w * 0.55 * (1 - u) ** 0.8 + 0.12
+        left.append((x - t, l * u))
+        right.append((x + t, l * u))
+    return left + right[::-1]
+
+
+def storm_feather(n, cu, pane, vein, dark):
+    """A flight feather: a pane of storm-blue glass in a copper frame."""
+    out = [(-2.8, -3), (2.8, -3), (5.6, n * 0.26), (8.0, n * 0.62), (6.8, n * 0.84), (1.2, n + 3), (-3.6, n * 0.90), (-6.6, n * 0.66), (-5.4, n * 0.28)]
+    out = soft(out, 2)
+    o = extrude(out, 2.6, pane, bevel=0.9)
+    tint(o, lambda p, nr: tones([(0, '#0B1540'), (0.34, '#14347F'), (0.7, '#2272CC'), (1, '#6FD4F8')], p.z / n + 0.06 * math.sin(p.x * 1.3)))
+    tube([(x, -0.2, z) for x, z in out], 1.05, cu, closed=True, res=4)
+    tube([(0, -1.8, -1), (0.4, -2.2, n * 0.5), (0.9, -1.8, n * 0.98)], 0.9, cu, radii=[1.5, 1, 0.4])
+    for k in (0.24, 0.38, 0.52, 0.66, 0.79):
+        for s in (-1, 1):
+            w = (6.6 if s > 0 else 5.6) * (0.75 + 0.35 * math.sin(k * math.pi))
+            tube([(0.3, -1.9, n * k), (s * w * 0.6, -1.8, n * (k + 0.035)), (s * w, -1.0, n * (k + 0.10))], 0.42, cu, radii=[1.1, 1, 0.7])
+    lathe([(0.5, -1.2), (3.4, -1), (3.9, 0.4), (2.4, 1.6), (0.4, 1.9)], cu, at=(0, -1.8, 0), rot=(90, 0, 0))
+    del vein, dark
+
+
+def storm_palette():
+    cu = worked('#5A1E0C', '#D9723A', '#FFA870', '#FFE4C8', metal=1.0, rough=0.2, coat=0.45, relief='hammered', strength=0.10, scale=2.2, wear=1.0, dirt=0.85, reach=3.6)
+    pale = worked('#8A3A18', '#F2995E', '#FFC89A', '#FFF2E0', metal=1.0, rough=0.13, coat=0.5, wear=0.8, dirt=0.5)
+    down = pelt(rough=0.42, emit=0.10, rim='#BFE4FF', fibre=0.45, coat=0.3, vary=0.3)
+    pane = K.vcol(rough=0.05, metal_=0.35, coat=1.0, emit=0.26, rim='#C8F4FF')
+    spark = glow('#D6FBFF', 2.6)
+    return cu, pale, down, pane, spark
+
+
+def storm_eye(fc, x, y, z, r, cu, pale, spark, side):
+    cyl(r + 2.2, 7, cu, at=(x, y + 2.6, z), rot=(90, 0, 0), bevel=1.7)
+    fc.above(lambda: torus(r + 0.6, 1.5, pale, at=(x, y - 0.8, z), rot=(90, 0, 0)))
+    for i in range(8):
+        a = math.tau * (i + 0.5) / 8
+        fc.above(lambda a=a: rivet(pale, (x + (r + 2.1) * math.cos(a), y + 0.4, z + (r + 2.1) * math.sin(a)), 0.95))
+
+    # what is seen when it is shut: a dome of blue down, hidden behind the lens
+    ball(1, K.fresnel('#1C3F92', '#5FA4E6', emit=0.14, rough=0.38, metal_=0.0, blend=0.4), at=(x, y + 0.2, z), scale=(r * 0.98, 4.0, r * 0.98))
+
+    def lens():
+        ball(1, rig.material('w', '#F2FBFF', rough=0.07, coat=1.0, emit='#CFEFFF', emit_strength=0.3), at=(x, y, z), scale=(r, 4.2, r))
+        px = x + 0.8
+        iris = K.fresnel('#4FF0FF', '#1530A8', emit=0.75, rough=0.05, metal_=0.0, blend=0.55, mid='#2A9CFF')
+        ball(1, iris, at=(px, y - 2.0, z), scale=(r * 0.80, 2.9, r * 0.80))
+        torus(1, 0.09, spark, at=(px, y - 3.7, z), rot=(90, 0, 0), scale=(r * 0.58, r * 0.58, 4))
+        ball(1, rig.material('pupil', '#070A1E', rough=0.05, coat=1), at=(px, y - 3.4, z), scale=(r * 0.54, 2.1, r * 0.57))
+        ball(r * 0.24, fc.spark, at=(px - r * 0.27, y - 6.0, z + r * 0.32), detail=3)
+        ball(r * 0.11, fc.spark, at=(px + r * 0.28, y - 5.7, z - r * 0.30), detail=3)
+    fc.open(lens)
+
+
+def cloud_form(puffs, mat, low, high, voxel=1.0, stops=((0, '#4A5C9A'), (0.35, '#8FA6D6'), (0.7, '#DCE8FA'), (1, '#FFFFFF'))):
+    return sculpt(lambda: [ball(1, mat, at=(x, y, z), scale=(r, r * 0.9, r * 0.86), detail=4) for x, y, z, r in puffs], mat,
+                  lambda p, nr: tones(stops, 0.55 * (p.z - low) / (high - low) + 0.45 * (0.5 + 0.5 * nr.z)), voxel=voxel, relax=4)
+
+
+def stormwing():
+    f = start(13)
+    fc = Face()
+    cu, pale, down, pane, spark = storm_palette()
+    navy = [(0, '#0C163C'), (0.45, '#1C3A86'), (0.85, '#3C78CC'), (1, '#8CC6F4')]
+    mid = [(0, '#101E4C'), (0.45, '#27509E'), (0.85, '#4E94DE'), (1, '#B4E0FA')]
+    mist = [(0, '#5A74AC'), (0.5, '#A8C2E4'), (1, '#F4FAFF')]
+    for s, side in ((-1, 'A'), (1, 'B')):
+        for i, (a, n) in enumerate(((104, 52), (122, 55), (140, 51), (158, 44))):
+            place = dict(at=(s * 23, 8 - i * 1.2, 55), rot=(0, s * a, 0))
+            with f.part(f'wing{side}{i + 1}', (s * 23, 6, 55), flat=True):
+                g = L.group(L.collect(lambda: storm_feather(n, cu, pane, None, None)), **place)
+                g.scale = (s, 1, 1)
+            if i < 3:
+                with f.part(f'zap{side}{i + 1}', (s * 23, 6, 55), flat=True):
+                    def bolt(i=i, n=n, s=s):
+                        z = zigzag(n * 0.86, 2.7, 6, 0.02, 11 + i + (s > 0) * 5)
+                        extrude(z, 0.8, spark, at=(0, -3.4, n * 0.06), bevel=0.2)
+                        rnd = random.Random(i + 7 * (s > 0))
+                        for k in (0.34, 0.56, 0.72):
+                            q = zigzag(n * 0.2, 1.0, 3, 0, int(k * 100))
+                            extrude(q, 0.7, spark, at=(0, -3.3, n * k), rot=(0, rnd.choice((-1, 1)) * 38, 0), bevel=0.15)
+                    L.group(L.collect(bolt), **place)
+    with f.part('legL', (-9, -2, 16)):
+        def shank():
+            K.loft([(-9, 0, 22), (-10, -2, 14), (-10, -3, 8.6)], [8.6, 7.4, 4.4], [8.6, 7.4, 4.4], down, n=12)
+        sculpt(shank, down, lambda p, nr: tones(navy, 1 - (p.z - 8) / 16), voxel=0.7, relax=3, ruffle=0.9)
+        torus(4.8, 1.5, cu, at=(-10, -3, 8.6))
+        for a in (-40, 0, 40):
+            r = math.radians(a)
+            pts = [(-10, -4, 6.4), (-10 + 7 * math.sin(r), -4 - 7 * math.cos(r), 5.0), (-10 + 12.4 * math.sin(r), -4 - 12.4 * math.cos(r), 2.6)]
+            tube(pts, 2.9, cu, radii=[1.1, 1.15, 0.85])
+            for k in (0.4, 0.66):
+                torus(3.1, 0.6, pale, at=(-10 + 12.4 * k * math.sin(r), -4 - 12.4 * k * math.cos(r), 5.8 - 2.6 * k), rot=(72, 0, a))
+            K.loft([tuple(Vector(pts[2]) + Vector((0, 0, 0.6))), (-10 + 15.4 * math.sin(r), -4 - 15.4 * math.cos(r), 2.8), (-10 + 17.6 * math.sin(r), -4 - 17.6 * math.cos(r), 0.2)], [2.2, 1.7, 0.2], [2.2, 1.7, 0.2], fc.ink, n=10)
+    with f.part('body', (0, 0, 22)):
+        ball(1, down, at=(0, 0, 38), scale=(24.5, 22, 25))
+        tint(bpy.context.scene.collection.objects[-1], lambda p, nr: K.lin('#0E1A44'))
+        small = [feather_mesh(12.5, 5.0, down, st, quill=None) for st in (navy, mid, navy, mid)]
+        pal = [feather_mesh(12.5, 5.0, down, mist)]
+        rows = [(-58, 12, 0.9), (-40, 16, 0.95), (-23, 18, 1.0), (-7, 19, 1.0), (9, 19, 1.0), (25, 18, 0.95), (42, 15, 0.9), (60, 10, 0.8)]
+
+        def pick(q, rnd):
+            return pal[0] if abs(q.x) < 15.5 + 0.20 * (q.z - 38) and q.y < 0 and rnd.random() < 0.93 else small[rnd.randrange(4)]
+        lay_feathers(pick, (0, 0, 38), (24.4, 22, 24.6), rows, lambda q, n: q.y < 9 and math.hypot(q.x, (q.z - 36)) > 11.5 or (q.y < 9 and q.y > 0), lift=13, seed=3)
+        drop(small + pal)
+        # the port hole his weather lives behind
+        L.group(L.collect(lambda: (lathe([(10.6, -2.4), (13.4, -2.2), (14.2, 0.2), (13.0, 2.4), (11.0, 2.8), (10.4, 1.4)], cu),
+                                   lathe([(0.2, -2.0), (10.8, -2.0), (10.8, -1.4), (0.2, -1.6)], rig.material('deep', '#0A1236', rough=0.25, coat=1, emit='#16307E', emit_strength=0.5)),
+                                   [rivet(pale, (12.7 * math.cos(math.tau * i / 10), 12.7 * math.sin(math.tau * i / 10), 2.4), 1.25) for i in range(10)])), at=(0, -24.5, 36), rot=(90, 0, 0))
+        for s in (-1, 1):
+            # shoulders of beaten copper
+            ball(1, cu, at=(s * 22.5, 1, 55), scale=(6.6, 8, 7.4))
+            torus(1, 0.12, pale, at=(s * 24.4, -1, 54.6), rot=(0, 90, s * 20), scale=(7.2, 7.6, 8))
+            rivet(pale, (s * 26.0, -5.4, 56), 2)
+    with f.part('swirl', (0, -27.4, 36), flat=True):
+        c = f.root.matrix_world.inverted()
+        del c
+        a = math.radians(13)
+        cx, cy = 24.9 * math.sin(a) * 1.0, -24.9 * math.cos(a)
+        fluff = pelt(rough=0.6, emit=0.35, rim='#D8F0FF', fibre=0.2, coat=0.1, vary=0.15)
+        cyl(10.4, 0.6, K.fresnel('#0E2468', '#2E9CE8', emit=0.45, rough=0.2, blend=0.3), at=(cx, cy + 1.0, 36), rot=(90, 0, 0), bevel=0.1)
+        for arm in range(3):
+            q = []
+            for i in range(26):
+                u = i / 25
+                th = arm * math.tau / 3 + 4.4 * u
+                rr = 0.8 + 8.4 * u
+                q.append((cx + rr * math.cos(th), cy + 0.2 + 0.3 * math.sin(i * 1.9), 36 + rr * math.sin(th)))
+            K.loft(q, [0.5, 1.5, 2.1, 2.0, 1.3, 0.1], [0.4, 1.1, 1.5, 1.4, 0.9, 0.1], fluff, n=60, sides=14, colors=['#FFFFFF', '#E4F2FF', '#B4D4F8', '#7FB0EE', '#4C8CE0'],
+                   cross=lambda u, a: (1 + 0.16 * math.sin(u * 46), 1 + 0.16 * math.sin(u * 46)))
+        ball(1.7, spark, at=(cx, cy - 1.6, 36), detail=4)
+        f.swirl = (cx, cy, 36)
+    f.parts['swirl']['joint'] = f.see((cx, cy, 36), True)
+    with f.part('zapC', (cx, cy, 36), flat=True):
+        L.group(L.collect(lambda: [extrude(zigzag(l, 1.9, 4, 0, sd), 0.8, spark, rot=(0, r, 0), bevel=0.2) for l, r, sd in ((9.6, 20, 3), (9.4, 150, 5), (9.2, 262, 8))]), at=(cx, cy - 3.0, 36))
+    with f.part('cloud', (0, 0, 58)):
+        rnd = random.Random(4)
+        puffs = []
+        for i in range(17):
+            a = math.tau * i / 17
+            r = rnd.uniform(6.0, 8.4)
+            puffs.append((21 * math.sin(a), -17.5 * math.cos(a) - 1, 56.5 + rnd.uniform(-2.4, 2.4) - 2 * math.cos(a), r))
+        cloud_form(puffs, pelt(rough=0.75, emit=0.16, rim='#FFFFFF', fibre=0.12, coat=0.0, vary=0.08, lean=(1, 1, 1)), 46, 66, voxel=0.8)
+    with f.part('head', (0, 0, 62)):
+        ball(1, down, at=(0, 0, 76), scale=(26.5, 22.5, 19.6))
+        tint(bpy.context.scene.collection.objects[-1], lambda p, nr: mix(K.lin('#16296A'), K.lin('#0C163C'), ease(-6, 8, p.y)))
+        cap = [feather_mesh(10.5, 4.4, down, st) for st in (navy, mid, mid)]
+        lay_feathers(cap, (0, 0, 76), (26.4, 22.4, 19.4), [(-20, 20, 0.85), (-2, 22, 0.95), (14, 22, 1), (30, 20, 1), (46, 16, 1), (62, 11, 0.95), (78, 6, 0.9)], lambda q, n: q.y < 8 and not (q.y < -8 and q.z < 86 and abs(q.x) < 25), lift=15, seed=8)
+        drop(cap)
+        # the pale mask of an owl, one ring of plumes round each eye
+        ring = [feather_mesh(8.6, 3.4, down, mist), feather_mesh(8.6, 3.4, down, [(0, '#48629C'), (0.5, '#8EB0DC'), (1, '#E6F4FF')])]
+        for s in (-1, 1):
+            for j, (rad, n, k) in enumerate(((14.6, 17, 1.0), (11.6, 14, 0.9))):
+                for i in range(n):
+                    a = math.tau * (i + 0.5 * j) / n
+                    if s * math.cos(a) < -0.72 and abs(math.sin(a)) < 0.6:
+                        continue
+                    o = ring[(i + j) % 2].copy()
+                    L.link(o)
+                    o.location = Vector((s * 12.2 + rad * 0.62 * math.cos(a), -17.4 - 1.6 * j + 0.012 * (rad * math.cos(a)) ** 2, 75 + rad * 0.62 * math.sin(a))) * U
+                    o.rotation_euler = (math.radians(4), math.pi / 2 - a, 0)
+                    o.scale = (k,) * 3
+        drop(ring)
+        for s in (-1, 1):
+            storm_eye(fc, s * 12.2, -23.6, 75, 11.4, cu, pale, spark, s)
+            # a brow that means business, and is not very good at it
+            fc.above(lambda s=s: lock([(s * 3.0, -28.6, 80.4), (s * 10, -29.4, 87.4), (s * 20, -25.0, 91.2), (s * 30, -15, 97)], 4.0, down, [(0, '#0C163C'), (0.5, '#1C3A86'), (1, '#7FC0F4')], thick=0.62, n=22, shape=(0.42, 0.95, 1.0, 0.7, 0.04)))
+            # horns: two strokes of lightning, cast in copper with live edges
+            L.group(L.collect(lambda s=s: (extrude([(s * x * 1.12, z * 1.34) for x, z in BOLT], 3.6, cu, bevel=0.9),
+                                           extrude([(s * (0.4 + (x - 0.4) * 0.52) * 1.12, 8 + (z - 8) * 0.72 * 1.34) for x, z in BOLT], 4.6, K.fresnel('#1FA8FF', '#D8FBFF', emit=0.55, rough=0.04, metal_=0.1, blend=0.42, mid='#5CE0FF'), bevel=0.7))),
+                    at=(s * 17.5, -3, 96), rot=(-6, s * 24, 0))
+            for k, (dx, l, lean) in enumerate(((-5.5, 15, 8), (5.4, 14, 44))):
+                a = math.radians(lean)
+                bx = s * (15.5 + dx)
+                lock([(bx, -6, 88), (bx + s * l * 0.5 * math.sin(a), -6, 88 + l * 0.55), (bx + s * l * math.sin(a) + s * 2, -3, 88 + l)], 4.4, down, navy, thick=0.5, n=14)
+        L.group(L.collect(lambda: (K.loft([(0, 4, 9), (0, -5.4, 5), (0, -8.6, -2), (0, -5.0, -10.5)], [4.2, 6.2, 4.6, 0.4], [3.6, 5.4, 4.4, 0.4], pale, power=1.15),
+                                   [ball(1, fc.ink, at=(s * 3.2, -6.4, 4.6), scale=(1.1, 0.8, 0.7), rot=(0, s * 30, 0), detail=3) for s in (-1, 1)])), at=(0, -24, 68))
+        for x in (-23, 24):
+            ball(1, fc.blush, at=(x, -18.0, 63.8), scale=(3.2, 1.6, 2.0))
+    with f.part('lids', (0, -24, 88)):
+        skin = K.fresnel('#1C3A86', '#4E94DE', emit=0.12, rough=0.4, metal_=0.0)
+        for s in (-1, 1):
+            ball(1, skin, at=(s * 12.2, -24.6, 75), scale=(11.8, 5, 11.8))['over'] = True
+            x, y, z, rx = s * 12.2, -28.8, 72.6, 8.4
+            tube([(x - rx * 0.95, y + 1.4, z + 1.4), (x, y - 1.0, z - 2.6), (x + rx * 0.95, y + 1.4, z + 1.4)], 1.1, glow('#9CF4FF', 1.6), radii=[0.45, 1.1, 0.45])
+    with f.part('grin', (0, -28, 62)):
+        ball(1, fc.ink, at=(0, -26, 57.8), scale=(5.4, 3, 4.8))
+        ball(1, fc.tongue, at=(0, -28.2, 56.8), scale=(3.4, 1.6, 2.7))
+        L.group(L.collect(lambda: K.loft([(-5.0, 0, 1), (-3.2, -2, -3.8), (0, -3, -5.4), (3.2, -2, -3.8), (5.0, 0, 1)], [0.7, 1.5, 1.9, 1.5, 0.7], [1, 1.4, 1.6, 1.4, 1], pale)), at=(0, -27, 57.0))
+    with f.part('legR', (10, -4, 17)):
+        def thigh():
+            K.loft([(8.6, -1, 16.5), (17, -7, 12), (24.5, -11, 10.8)], [9.0, 7.6, 4.4], [9.0, 7.6, 4.4], down, n=14)
+        sculpt(thigh, down, lambda p, nr: tones(navy, (p.x - 4) / 20), voxel=0.7, relax=3, ruffle=0.9, comb=(0.22, 1, 1))
+        torus(4.8, 1.6, cu, at=(24, -11, 10.6), rot=(0, 80, -20))
+        tube([(24, -11, 10.6), (31, -15, 12.6), (39, -18, 20)], 3.0, cu)
+        for x, y, z, r in ((27.6, -13, 11.4, 60), (34.6, -16.4, 15.6, 45), (36.8, -17.2, 18, 45)):
+            torus(3.2, 0.7, pale, at=(x, y, z), rot=(0, r, -20))
+        ball(3.8, pale, at=(31, -15, 12.6), detail=4)
+    ang = 50
+    ax, ay, az = 42, -21, 22
+
+    def rod():
+        lathe([(0.5, -17), (3.4, -16.6), (4.4, -14), (3.0, -11), (3.0, 6), (4.4, 7.4), (4.8, 10), (3.0, 12), (0.4, 12.4)], cu)
+        for i in range(9):
+            torus(3.3, 0.85, pale if i % 2 else cu, at=(0, 0, -9 + i * 1.75))
+        ball(2.8, glow('#7FF0FF', 1.8), at=(0, 0, -17.6), detail=4)
+        # a fork that holds the stroke
+        for s in (-1, 1):
+            tube([(s * 1.5, 0, 11), (s * 6.4, 0, 14), (s * 7.0, 0, 21), (s * 5.0, 0, 26)], 1.35, cu, radii=[1.2, 1.2, 1, 0.5])
+            ball(1.7, pale, at=(s * 4.9, 0, 26.4), detail=3)
+        stroke = [(-2.2, 12), (3.2, 12), (4.6, 23.5), (1.2, 22.6), (5.8, 32), (0.4, 41), (0.6, 32.6), (-3.6, 33.6), (-1.8, 24), (-5.2, 24.6)]
+        extrude(stroke, 3.0, K.fresnel('#2FB8FF', '#1450E0', emit=0.75, rough=0.05, metal_=0.1, blend=0.4), bevel=0.8)
+        extrude([(0.3 + (x - 0.3) * 0.5, 26 + (z - 26) * 0.74) for x, z in stroke], 3.8, glow('#B8F6FF', 1.2), bevel=0.4)
+    with f.part('chisel', (ax, ay, az)):
+        L.group(L.collect(rod), at=(ax, ay, az), rot=(0, ang, 0))
+    with f.part('claw', (39, -19, 20)):
+        for k, (dx, dz) in enumerate(((-3.4, 4.0), (0.6, 0.6), (4.4, -3.0))):
+            tube([(38 + dx * 0.4, -19, 20 + dz * 0.4), (40 + dx, -26, 23.6 + dz), (44 + dx, -27.4, 22.6 + dz), (46.6 + dx, -24, 18.6 + dz)], 2.5, cu, radii=[1.1, 1.15, 1.05, 0.8])
+            crystal(5, 1.8, fc.ink, at=(46.2 + dx, -24.6, 19 + dz), rot=(-20, 150, 0), sides=10, tip=0.8)
+        ball(4.4, cu, at=(39, -19, 19), detail=4)
+    with f.part('outfit', (0, 0, 58)):
+        # a flyer's scarf the colour of the last light before a storm
+        silk = worked('#5C0E1E', '#D8283A', '#FF6A62', '#FFC0A8', rough=0.42, coat=0.3, relief='fine', strength=0.14, wear=0.3, dirt=0.7)
+        torus(1, 0.20, silk, at=(0, -1, 57.6), rot=(6, 0, 0), scale=(23, 20.6, 22))
+        torus(1, 0.13, silk, at=(0, -1.6, 61.4), rot=(9, 3, 0), scale=(21.4, 19.4, 22))
+        K.loft([(-15, -17, 57), (-30, -17, 54), (-44, -12, 60), (-60, -8, 55)], [5, 6.4, 7.4, 8.4], [2.4, 1.6, 1.4, 0.8], silk, n=30, normal=(0, -1, 0), cross=lambda u, a: (1, 1 + 0.5 * math.sin(u * 14)))
+        K.loft([(-14, -18, 55), (-26, -19, 46), (-38, -15, 46), (-50, -11, 39)], [4.4, 5.6, 6.4, 7.0], [2.2, 1.5, 1.3, 0.8], silk, n=30, normal=(0, -1, 0), cross=lambda u, a: (1, 1 + 0.5 * math.sin(u * 12 + 2)))
+        ball(1, silk, at=(-14, -18, 57), scale=(5.4, 4.4, 5.0), detail=4)
+        set_gem(3.2, 3.2, rig.gem('st', '#4FE8FF', glow=0.7), pale, at=(-14, -22.4, 57), claws=0)
+    q = math.radians(ang)
+    f.point('tip', (ax + 40 * math.sin(q), ay, az + 40 * math.cos(q)))
+    return f
+
+
+def jagged(size, strokes, colour, halo, px=6, soft_=2.2):
+    """Lightning by hand: strokes = lists of (x, y, width) in units; a white core in its own light."""
+    from PIL import ImageDraw
+    w, h = size
+    q = 3
+    core = Image.new('L', (w * px * q, h * px * q))
+    d = ImageDraw.Draw(core)
+    for st in strokes:
+        for (x0, y0, w0), (x1, y1, w1) in zip(st, st[1:]):
+            for k in range(24):
+                u = k / 23
+                x, y, rr = x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, (w0 + (w1 - w0) * u) / 2
+                d.ellipse([(x - rr) * px * q, (y - rr) * px * q, (x + rr) * px * q, (y + rr) * px * q], fill=255)
+    core = np.asarray(core.resize((w * px, h * px), Image.LANCZOS), float) / 255
+    im = Image.fromarray((core * 255).astype('uint8'))
+    g1 = np.asarray(im.filter(ImageFilter.GaussianBlur(px * soft_ * 0.35)), float) / 255
+    g2 = np.asarray(im.filter(ImageFilter.GaussianBlur(px * soft_)), float) / 255
+    a = np.clip(core + g1 * 0.9 + g2 * 1.1, 0, 1)
+    k = np.clip(core * 1.2 + g1 * 0.4, 0, 1)[..., None]
+    col = rgb(halo) * (1 - k) + rgb(colour) * k
+    return np.dstack([col, a * 255])
+
+
+def storm_extras(only=()):
+    want = lambda n: not only or n in only  # noqa: E731
+    if want('arc'):
+        rnd = random.Random(12)
+        st = [[(8 + 44 * i / 9, 22 - 13 * math.sin(math.pi * i / 9) + (0 if i in (0, 9) else rnd.uniform(-4, 4)), 0.7 + 0.8 * math.sin(math.pi * i / 9)) for i in range(10)],
+              [(8 + 44 * i / 7, 22 - 4 * math.sin(math.pi * i / 7) + (0 if i in (0, 7) else rnd.uniform(-3, 3)), 0.6) for i in range(8)]]
+        paint('stormwing_arc', jagged((60, 30), st, '#FFFFFF', '#49C8FF', soft_=1.6), 60, 30, (1, -117), (1, -119), 60)
+    if want('rain'):
+        n = [(3, 1), (9, 8), (14, 2), (20, 10), (26, 4), (5, 14), (17, 17), (24, 18), (11, 21)]
+        paint('stormwing_rain', jagged((30, 28), [[(x, y, 0.3), (x - 0.7, y + 4.4, 1.7)] for x, y in n], '#E8F8FF', '#58A8F0', px=5, soft_=0.5), 30, 28, (0, -118), (0, -118), 60)
+    fluff = lambda: pelt(rough=0.8, emit=0.14, rim='#FFFFFF', fibre=0.10, coat=0.0, vary=0.08, lean=(1, 1, 1))  # noqa: E731
+    if want('puff'):
+        model('stormwing_puff', lambda: cloud_form([(-11, 0, 0, 7), (-3, -2, 4, 9), (7, 0, 2.4, 8), (14, 1, -1, 5.6), (2, -4, -2, 8), (-7, -3, -3, 6), (9, -4, -3, 6)], fluff(), -9, 13, 0.6,
+                                                   ((0, '#33406E'), (0.4, '#6478AC'), (0.75, '#B4C6E6'), (1, '#F4F8FF'))), (0, -138), at=(0, -138))
+    if want('bank'):
+        def bank():
+            rnd = random.Random(21)
+            p = [(-88 + 176 * i / 23, rnd.uniform(-4, 8), 5 * math.sin(i * 1.1) + rnd.uniform(-3, 6), rnd.uniform(9, 16)) for i in range(24)]
+            p += [(-80 + 160 * i / 15, -8, -13 + rnd.uniform(-3, 3), rnd.uniform(10, 14)) for i in range(16)]
+            q = [(x * 0.84, y * 0.8, z * 0.8, rr * 0.8) for x, y, z, rr in p]
+            cloud_form(q, fluff(), -24, 20, 1.4, ((0, '#141C44'), (0.35, '#33467E'), (0.7, '#7D95C8'), (1, '#E2ECFC')))
+        model('stormwing_bank', bank, px=3.2, line=0, quality=70)
+    if want('shade'):
+        have = json.load(open(B.BOXES))
+        k = 2.4
+        big = Image.new('RGBA', (int(180 * k), int(170 * k)))
+        ox, oy = 90 * k, 150 * k
+        wide = (1.12, 1.0, 0.86, 0.7)
+        names = [f'wing{s_}{i + 1}' for s_ in 'AB' for i in range(4)] + ['legL', 'body', 'cloud', 'head']
+        for n in names:
+            b = have[f'stormwing_{n}']
+            img = Image.open(os.path.join(rig.ASSETS, 'buddy', f'stormwing_{n}.webp')).convert('RGBA')
+            img = img.resize((max(1, round(b['box'][2] * k)), max(1, round(b['box'][3] * k))), Image.LANCZOS)
+            lay = Image.new('RGBA', big.size)
+            lay.paste(img, (round(ox + b['box'][0] * k), round(oy + b['box'][1] * k)))
+            if n.startswith('wing'):
+                sign = -1 if n[4] == 'A' else 1
+                turn = -sign * wide[int(n[5]) - 1]
+                lay = lay.rotate(-math.degrees(turn), Image.BICUBIC, center=(ox + b['joint'][0] * k, oy + b['joint'][1] * k))
+            big.alpha_composite(lay)
+        a = np.asarray(big.getchannel('A').filter(ImageFilter.GaussianBlur(1.0)), float)
+        inner = np.asarray(big.getchannel('A').filter(ImageFilter.GaussianBlur(5)), float) / 255
+        edge = np.clip((1 - inner) * 2.2, 0, 1)[..., None]
+        col = rgb('#0A1030') * (1 - edge) + rgb('#5FA8F0') * edge
+        img = Image.fromarray(np.dstack([col, a]).astype('uint8'), 'RGBA')
+        bb = img.getchannel('A').getbbox()
+        B.painted('stormwing_shade', img.crop(bb), [round((bb[0] - ox) / k, 2), round((bb[1] - oy) / k, 2), round((bb[2] - bb[0]) / k, 2), round((bb[3] - bb[1]) / k, 2)], (0, 0), 50)
+
+
+# ---------------------------------------------------------------- aurorakit: an otter of clear ice with the northern lights for a tail
+LIGHTS_ = [(0, '#EFFFF4'), (0.10, '#8CFFC8'), (0.30, '#2CE8A4'), (0.52, '#1FB8E0'), (0.74, '#6A62F4'), (0.90, '#C04CE8'), (1, '#FF62B8')]
+
+
+def aurora_ice(deep=(('#082A6C', 0.30), ('#0E5CB4', 0.44), ('#16B8A8', 0.54), ('#52F0B0', 0.62), ('#5A54E0', 0.74)), rim='#F2FFFF', mid='#5CC8F2', emit=0.42, scale=1.0, rough=0.035):
+    """Clear ice with a light shut in it: hues that drift in its heart, pale and cold where one looks along the surface."""
+    m = rig.material('ice', '#2A9CE0', metal=0.12, rough=rough, coat=1.0)
+    n, l, p = L._nodes(m)
+    tex = n.new('ShaderNodeTexNoise')
+    tex.inputs['Scale'].default_value = 0.85 * scale
+    tex.inputs['Detail'].default_value = 2.5
+    tex.inputs['Distortion'].default_value = 1.6
+    geo = n.new('ShaderNodeNewGeometry')
+    l.new(geo.outputs['Position'], tex.inputs['Vector'])
+    heart = L._ramp(n, l, tex.outputs['Fac'], *((a, c) for c, a in deep))
+    lw = n.new('ShaderNodeLayerWeight')
+    lw.inputs['Blend'].default_value = 0.42
+    ring = L._ramp(n, l, lw.outputs['Facing'], (0.0, '#000000'), (0.34, '#3A3A3A'), (0.70, '#C0C0C0'), (0.95, '#FFFFFF'))
+    ice = L._ramp(n, l, lw.outputs['Facing'], (0.35, mid), (0.85, rim))
+    out = L._mix(n, l, heart, ice, ring)
+    # fine cracks and bubbles inside
+    vor = n.new('ShaderNodeTexVoronoi')
+    vor.feature = 'DISTANCE_TO_EDGE'
+    vor.inputs['Scale'].default_value = 1.7 * scale
+    l.new(geo.outputs['Position'], vor.inputs['Vector'])
+    crack = L._ramp(n, l, vor.outputs['Distance'], (0.0, '#4A4A4A'), (0.02, '#000000'))
+    out = L._mix(n, l, out, '#E6FFFF', crack)
+    l.new(out, p.inputs['Base Color'])
+    l.new(out, p.inputs['Emission Color'])
+    p.inputs['Emission Strength'].default_value = emit
+    return m
+
+
+def veil_mat():
+    """Light that hangs in the air: colour and strength from the vertices, no surface to speak of."""
+    m = rig.material('veil', '#FFFFFF', rough=0.4, coat=0.2)
+    n, l, p = L._nodes(m)
+    at = n.new('ShaderNodeAttribute')
+    at.attribute_name = 'col'
+    l.new(at.outputs['Color'], p.inputs['Base Color'])
+    l.new(at.outputs['Color'], p.inputs['Emission Color'])
+    l.new(at.outputs['Alpha'], p.inputs['Alpha'])
+    p.inputs['Emission Strength'].default_value = 0.72
+    return m
+
+
+def ribbon(path, high, mat, seed=1, lean=(0, 0, 1), folds=5.0, first=0.0, cord=None, nu=130, nv=16, out=0.0):
+    """One curtain of the northern lights along a path: a bright hem, rays that stand on it and fade."""
+    rnd = random.Random(seed)
+    ph = [rnd.uniform(0, 6.3) for _ in range(6)]
+    pts = K.spline(path, nu)
+    fr = K.frames(pts)
+    up0 = Vector(lean).normalized()
+    bm = bmesh.new()
+    rows, cols = [], []
+    for i, p in enumerate(pts):
+        u = i / (nu - 1)
+        t, s, _ = fr[i]
+        nrm = Vector((-t.z, 0, t.x))
+        if nrm.dot(up0) < 0:
+            nrm = -nrm
+        d = (up0 * (1 - out) + nrm * out).normalized()
+        env = math.sin(min(1, u * 1.25 + 0.06) * math.pi * 0.5) * (1 - ease(0.90, 1.0, u)) * ease(0.0, 0.10, u)
+        ray = 0.72 + 0.16 * math.sin(u * 37 + ph[0]) + 0.13 * math.sin(u * 71 + ph[1]) + 0.10 * math.sin(u * 131 + ph[2])
+        h = high * env * (0.86 + 0.22 * math.sin(u * 9 + ph[3])) * (0.8 + 0.25 * ray)
+        fold = 3.4 * math.sin(u * folds * math.tau + ph[4])
+        row = []
+        for j in range(nv):
+            v = j / (nv - 1)
+            q = Vector(p) + d * (h * v) + Vector((0, fold * (0.35 + 0.65 * v), 0))
+            row.append(bm.verts.new(q * U))
+            lit = 0.72 + 0.28 * math.cos(u * folds * math.tau + ph[4] + 1.2)
+            c = tones(LIGHTS_, min(1, v * 0.86 + first + 0.12 * math.sin(u * 5 + ph[5])))
+            streak = 0.62 + 0.38 * math.sin(u * 71 + ph[1]) * math.sin(u * 37 + ph[0])
+            a = (1 - v) ** 0.85 * (1 - v * 0.55 * (1 - streak)) * min(1, env * 3)
+            cols.append((c[0] * lit, c[1] * lit, c[2] * lit, max(0, min(1, a))))
+        rows.append(row)
+    for a, b in zip(rows, rows[1:]):
+        for j in range(nv - 1):
+            bm.faces.new((a[j], b[j], b[j + 1], a[j + 1]))
+    o = L.mesh_obj('veil', bm, mat, True)
+    K.paint(o.data, cols)
+    if cord:
+        hem = [tuple(Vector(p) + Vector((0, 3.4 * math.sin(i / (nu - 1) * folds * math.tau + ph[4]) * 0.35 - 0.6, 0))) for i, p in enumerate(pts)]
+        c = K.loft(hem[::3], [0.4, 1.7, 2.0, 1.6, 0.9, 0.1], [0.4, 1.7, 2.0, 1.6, 0.9, 0.1], cord, n=90, sides=12, colors=['#1FB8E0', '#2CE8A4', '#9CFFD4', '#EFFFF4', '#8CFFC8', '#FFFFFF'])
+        del c
+    return o
+
+
+def flake(r, mat, at=(0, 0, 0), rot=(0, 0, 0), w=0.55):
+    """A six-armed snow star."""
+    def arms():
+        for i in range(6):
+            a = math.tau * i / 6 + math.pi / 2
+            d = Vector((math.cos(a), 0, math.sin(a)))
+            tube([(0, 0, 0), tuple(d * r)], w, mat, radii=[1.3, 0.7], res=4)
+            for k, ln in ((0.45, 0.34), (0.72, 0.24)):
+                for s_ in (-1, 1):
+                    b = a + s_ * 0.95
+                    tube([tuple(d * r * k), tuple(d * r * k + Vector((math.cos(b), 0, math.sin(b))) * r * ln)], w * 0.8, mat, radii=[1, 0.6], res=4)
+        ball(w * 2.2, mat, detail=3)
+    return L.group(L.collect(arms), at=at, rot=rot)
+
+
+def aurora_eye(fc, x, y, z, rx, rz):
+    ball(1, rig.material('rim', '#0B1E4C', rough=0.12, coat=1.0), at=(x, y + 1.6, z), scale=(rx + 1.0, 4, rz + 1.1))
+    ball(1, fc.white, at=(x, y + 0.5, z), scale=(rx, 4, rz))
+    px = x + rx * 0.10
+
+    def paint_(p, nr):
+        k = 0.5 + 0.5 * p.z
+        return tones([(0, '#7CFFC4'), (0.35, '#22D8C0'), (0.65, '#2A86F0'), (1, '#5A34C8')], k)
+    o = ball(1, K.vcol(rough=0.05, metal_=0.0, coat=1.0, emit=0.62), at=(px, y - 2.0, z - 0.2), scale=(rx * 0.93, 2.5, rz * 0.90), detail=5)
+    b = max(abs(v.co.z) for v in o.data.vertices)
+    tint(o, lambda p, nr: paint_(p * (U / b), nr))
+    ball(1, rig.material('pupil', '#07102E', rough=0.05, coat=1), at=(px, y - 3.4, z - 0.2), scale=(rx * 0.60, 1.8, rz * 0.62))
+    ball(rx * 0.29, fc.spark, at=(px - rx * 0.30, y - 5.4, z + rz * 0.32), detail=3)
+    ball(rx * 0.14, fc.spark, at=(px + rx * 0.30, y - 5.1, z - rz * 0.34), detail=3)
+
+
+def aurorakit():
+    f = start(8)
+    fc = Face()
+    ice = aurora_ice()
+    pale = aurora_ice((('#1C6CC8', 0.32), ('#3CB4E8', 0.46), ('#6CF0D0', 0.58), ('#8C8CF8', 0.72)), emit=0.46, scale=1.5)
+    snow = pelt(rough=0.62, emit=0.13, rim='#D6F4FF', fibre=0.4, coat=0.12, vary=0.12, lean=(5, 5, 1.2))
+    white = [(0, '#7CBCF0'), (0.45, '#C6E8FF'), (1, '#F0FAFF')]
+    silver = worked('#4E5E86', '#C2D2EC', '#F0F7FF', '#FFFFFF', metal=1.0, rough=0.13, coat=0.4, wear=0.8, dirt=0.7)
+    frost = rig.material('frost', '#F4FDFF', rough=0.5, emit='#C8F2FF', emit_strength=0.35)
+    pad = K.fresnel('#FF7CC4', '#FFD4F0', emit=0.4, rough=0.2, metal_=0.0)
+    gems = [rig.gem(f'g{i}', c, glow=0.75) for i, c in enumerate(('#2CF0A0', '#27C8F8', '#8A62FF', '#FF62C4'))]
+    with f.part('floe', (0, 0, 2)):
+        rnd = random.Random(12)
+        pts = [(54 * k * math.cos(a), 23 * k * math.sin(a)) for a, k in ((math.tau * i / 17, 1 + rnd.uniform(-0.08, 0.08)) for i in range(17))]
+        L.group([extrude(pts, 6.4, aurora_ice((('#061C54', 0.34), ('#0C4CA0', 0.48), ('#14A8A0', 0.58), ('#4A48D0', 0.72)), emit=0.34, scale=1.3), bevel=1.6)], at=(-2, 0, 2.0), rot=(90, 0, 0))
+        # snow lies on it, and lights are frozen into its edge
+        L.group([extrude(soft([(x * 0.90 + 1.5 * math.sin(i * 2.2), y * 0.84) for i, (x, y) in enumerate(pts)], 2), 2.0, frost, bevel=0.9)], at=(-2, 0, 5.4), rot=(90, 0, 0))
+        for i, (x, y, h, r, g) in enumerate(((-49, -7, 11, 3.6, 2), (-54, 0, 16, 4.2, 1), (-45, 3, 9, 3, 0), (45, -8, 9, 3.2, 0), (50, -4, 13, 3.6, 1), (47, 4, 8, 3, 3))):
+            crystal(h, r, gems[g] if i % 3 == 0 else pale, at=(x, y, 4), rot=(6, x * 0.42, 0), tip=0.6)
+    cord = K.vcol(rough=0.12, metal_=0.1, coat=1.0, emit=0.85)
+    veil = veil_mat()
+    with f.part('ribC', (-34, 6, 20), flat=True):
+        ribbon([(-30, 10, 18), (-48, 10, 13), (-63, 10, 22), (-67, 10, 40), (-56, 10, 52)], 14, veil, 5, (-0.5, 0, 1), 3.4, 0.30, cord, out=0.55)
+    with f.part('ribA', (-34, 6, 20), flat=True):
+        ribbon([(-28, 8, 17), (-46, 8, 18), (-57, 8, 33), (-54, 8, 54), (-40, 8, 68), (-24, 8, 82), (-28, 8, 98)], 24, veil, 2, (-0.55, 0, 0.8), 4.6, 0.0, cord, out=0.6)
+    with f.part('ribB', (-34, 6, 20), flat=True):
+        ribbon([(-28, 6, 19), (-42, 6, 26), (-46, 6, 42), (-34, 6, 54), (-18, 6, 60), (-10, 6, 74)], 17, veil, 9, (-0.4, 0, 1), 3.6, 0.42, cord, out=0.5)
+    for n, x, y, z in (('footL', -40, 6, 38), ('footR', -31, -14, 33)):
+        with f.part(n, (x + 5, y, z - 14)):
+            def foot():
+                K.loft([(x + 8, y, z - 17), (x + 2, y - 1, z - 6), (x, y - 1, z)], [7.4, 6.6, 7.0], [7, 6, 5.4], ice, n=14)
+                ball(1, ice, at=(x, y - 1.5, z + 3), scale=(9.6, 5.2, 10), rot=(0, -14, 0))
+                for k in (-1, 0, 1):
+                    ball(1, ice, at=(x + k * 5.8 - 1.8, y - 2, z + 11 - abs(k) * 2.2), scale=(3.6, 3.8, 4.6), detail=4)
+            sculpt(foot, ice, lambda p, nr: (1, 1, 1, 1), voxel=0.6, relax=3)
+            for k in (-1, 0, 1):
+                ball(1, pad, at=(x + k * 5.6 - 1.8, y - 5.4, z + 10.8 - abs(k) * 2.2), scale=(2.0, 1.2, 2.4), detail=4)
+            ball(1, pad, at=(x - 0.4, y - 6.2, z + 1.8), scale=(5.0, 1.8, 4.2), detail=4)
+            torus(6.8, 1.5, silver, at=(x + 3.6, y - 0.6, z - 7.6), rot=(4, -22, 0))
+    with f.part('body', (-6, 0, 16)):
+        def trunk():
+            K.loft([(-40, 2, 21), (-24, 1, 18.8), (-4, 0, 18.6), (14, -1, 23), (28, -2, 36)], [8, 15.4, 15.8, 15.6, 14.8, 12], [8, 15, 16.6, 16, 14, 12], ice, n=60, sides=32)
+            ball(1, ice, at=(29, -2, 38), scale=(13.4, 12.4, 12))
+            ball(1, ice, at=(-36, 1, 21), scale=(12, 12.8, 12))
+        sculpt(trunk, ice, lambda p, nr: (1, 1, 1, 1), voxel=0.8, relax=5)
+
+        def belly():
+            K.loft([(-32, -6, 25), (-20, -8.4, 25), (-2, -9, 25), (13, -9.4, 29), (26, -9, 41)], [3, 8.6, 10, 10, 9, 6], [4, 9.0, 10.4, 10.2, 9, 6], snow, n=50, sides=28)
+        sculpt(belly, snow, lambda p, nr: tones(white, 0.5 + 0.6 * nr.z - 0.1 * nr.y), voxel=0.7, relax=5, ruffle=0.7, comb=(0.25, 1, 1))
+        # snow stars grown on his flank
+        for x, z, r in ((-26, 10.5, 5.4), (-6, 7.6, 4.2), (12, 13, 5.0)):
+            flake(r, frost, at=(x, -16.2, z), rot=(20, x, 0), w=0.5)
+        # a necklace of snow
+        rnd = random.Random(3)
+        for i in range(17):
+            a = math.radians(-100 + i * 12.5)
+            d = Vector((math.sin(a), -math.cos(a), 0))
+            c = Vector((30, -2, 45))
+            ln = rnd.uniform(9, 14)
+            lock([tuple(c + d * 9), tuple(c + d * 14 + Vector((0, 0, -ln * 0.35))), tuple(c + d * 16.5 + Vector((0, 0, -ln)))], 4.4, snow, [(0, '#FFFFFF'), (0.6, '#EAF8FF'), (1, '#A4DCF8')], thick=0.6, n=12, normal=tuple(d))
+    with f.part('armL', (14, -8, 33)):
+        def arm():
+            K.loft([(17, -14, 30), (8, -21, 33), (-3, -21, 33)], [5.6, 5.0, 5.4], [5.6, 5.0, 5.4], ice, n=14)
+            ball(1, ice, at=(-5, -21.4, 33), scale=(6.8, 5.8, 6.4))
+            for k in (-1, 0, 1):
+                ball(2.9, ice, at=(-10, -23, 33 + k * 3.8), detail=4)
+        sculpt(arm, ice, lambda p, nr: (1, 1, 1, 1), voxel=0.55, relax=3)
+        torus(6.0, 1.3, silver, at=(1.4, -21.2, 33), rot=(0, 90, 0))
+    hx, hy, hz = 31, -8, 58
+    with f.part('head', (30, -2, 40)):
+        def skull():
+            ball(1, ice, at=(hx, hy, hz), scale=(24.5, 20, 21))
+            for s_ in (-1, 1):
+                ball(1, ice, at=(hx + s_ * 20, hy + 3, hz + 13.8), scale=(7.0, 4.6, 7.2), detail=4)
+        sculpt(skull, ice, lambda p, nr: (1, 1, 1, 1), voxel=0.7, relax=5)
+        for s_ in (-1, 1):
+            ball(1, pad, at=(hx + s_ * 20.6, hy - 1.0, hz + 14.0), scale=(3.8, 1.8, 4.2), detail=4)
+
+        def mask():
+            ball(1, snow, at=(hx, hy - 6.4, hz - 5), scale=(20.4, 15, 14.0))
+            for s_ in (-1, 1):
+                ball(1, snow, at=(hx + s_ * 9.6, hy - 9.6, hz + 5.4), scale=(9.6, 9.8, 10.6))
+                ball(1, snow, at=(hx + s_ * 5, hy - 18.4, hz - 7.8), scale=(7.4, 6.2, 6.0))
+                for dz, ln, a in ((0, 11, -4), (-6, 13, 14), (-12, 11, 34)):
+                    r = math.radians(a)
+                    K.loft([(hx + s_ * 14, hy - 7, hz + dz), (hx + s_ * 20, hy - 6, hz + dz - 1), (hx + s_ * (19 + ln * math.cos(r)), hy - 3, hz + dz - ln * math.sin(r))], [5.4, 4.4, 0.4], [4.6, 3.4, 0.4], snow, n=12, sides=12)
+        sculpt(mask, snow, lambda p, nr: tones(white, 0.55 + 0.45 * nr.z - 0.16 * nr.y - 0.02 * max(0, abs(p.x - hx) - 20) * 1.2), voxel=0.6, relax=4, ruffle=0.35)
+        ball(1, rig.material('nose', '#123070', rough=0.08, coat=1.0), at=(hx, hy - 24.6, hz - 3.2), scale=(4.6, 3.1, 3.4))
+        ball(0.9, fc.spark, at=(hx - 1.4, hy - 27.4, hz - 1.8), scale=(1.5, 0.6, 0.9), detail=3)
+        for s_ in (-1, 1):
+            fc.open(lambda s_=s_: aurora_eye(fc, hx + s_ * 9.8, hy - 18.8, hz + 5.4, 7.5, 9.6))
+            ball(1, fc.blush, at=(hx + s_ * 16.4, hy - 17.0, hz - 7.0), scale=(3.6, 1.6, 2.2))
+            fc.above(lambda s_=s_: tube([(hx + s_ * 3.4, hy - 20.4, hz + 15.4), (hx + s_ * 9, hy - 19.6, hz + 17.4), (hx + s_ * 16.0, hy - 16.6, hz + 14.6)], 1.5, rig.material('brow', '#F4FCFF', rough=0.3, coat=0.6), radii=[0.5, 1.1, 0.4]))
+            for k in (-1, 0, 1):
+                tube([(hx + s_ * 9, hy - 23.6, hz - 7.4 + k * 1.8), (hx + s_ * 18, hy - 22, hz - 6.4 + k * 4.2), (hx + s_ * 28, hy - 18, hz - 7.4 + k * 6.6)], 0.5, silver, radii=[1.2, 0.9, 0.3])
+        tube([(hx - 9.4, hy - 23.2, hz - 7.2), (hx - 7.2, hy - 24.6, hz - 10.8), (hx - 3.4, hy - 25.6, hz - 12.8), (hx, hy - 25.6, hz - 11.0), (hx + 3.4, hy - 25.6, hz - 12.8), (hx + 7.2, hy - 24.6, hz - 10.8), (hx + 9.4, hy - 23.2, hz - 7.2)],
+             1.0, fc.ink, radii=[0.5, 0.9, 1, 0.9, 1, 0.9, 0.5])
+        # a crown the frost made: seven spires in the colours of the lights, on a silver band
+        band = [(hx + 21.4 * math.sin(math.radians(a)), hy + 2 - 17.4 * math.cos(math.radians(a)) * 0.52, hz + 9.4 + 9.6 * math.cos(math.radians(a))) for a in range(-78, 79, 13)]
+        tube(band, 1.35, silver, res=5)
+        for i, (a, n, r) in enumerate(((-54, 11, 2.9), (-36, 16, 3.5), (-18, 21, 4.0), (0, 28, 4.8), (18, 21, 4.0), (36, 16, 3.5), (54, 11, 2.9))):
+            q = math.radians(a)
+            b = (hx + 21.0 * math.sin(q), hy + 2 - 17.0 * math.cos(q) * 0.52, hz + 9.6 + 9.8 * math.cos(q))
+            crystal(n, r, aurora_ice(((('#0FA888', 0.35), ('#3CF0AC', 0.55), ('#C8FFE4', 0.7)), (('#1480D8', 0.35), ('#3CC8F8', 0.55), ('#C8F4FF', 0.7)), (('#4430C0', 0.35), ('#8A6CFF', 0.55), ('#F0C0FF', 0.7)), (('#4430C0', 0.35), ('#8A6CFF', 0.55), ('#F0C0FF', 0.7)))[abs(i - 3)], emit=0.6, scale=3), at=b, rot=(-4, a * 0.92, 0), sides=6, tip=0.6)
+            ball(1.7, silver, at=(b[0], b[1] - 2.6, b[2] - 0.6), detail=4)
+        flake(6.0, silver, at=(hx, hy - 10.4, hz + 20.4), rot=(-20, 0, 0), w=0.75)
+        ball(1.9, gems[1], at=(hx, hy - 11.8, hz + 20.4), detail=4)
+    with f.part('lids', (31, -28, 72)):
+        for s_ in (-1, 1):
+            fc.lid(hx + s_ * 9.8, hy - 18.8, hz + 5.4, 7.5, 9.6, snow, rig.material('lash', '#17408C', rough=0.2, coat=1))
+    with f.part('grin', (31, -32, 48)):
+        fc.grin(hx, hy - 26.0, hz - 13, 5.8, 5.2)
+        for s_ in (-1, 1):
+            box(2.4, 1.6, 2.6, fc.white, at=(hx + s_ * 1.4, hy - 28.0, hz - 11.6), bevel=0.5)
+    with f.part('armR', (42, -8, 38)):
+        sculpt(lambda: K.loft([(39, -6, 32), (50, -15, 26), (59, -21, 32)], [6.2, 5.2, 5.0], [6.2, 5.2, 5.0], ice, n=16), ice, lambda p, nr: (1, 1, 1, 1), voxel=0.6, relax=2)
+        torus(6.0, 1.3, silver, at=(56, -19.4, 29.4), rot=(0, 40, -30))
+    ang = 34
+    ax, ay, az = 60, -23, 36
+    with f.part('icicle', (ax, ay, az)):
+        def wand():
+            blade = [(-3.2, 4), (3.2, 4), (4.4, 16), (3.4, 31), (0, 42.5), (-3.4, 31), (-4.4, 16)]
+            o = B.leaf(blade, [(0, 8), (0, 36)], aurora_ice((('#0E7CC8', 0.32), ('#2CE8B0', 0.46), ('#9CFFE0', 0.56), ('#7A62F8', 0.7)), emit=0.6, scale=2.2), 2.8)
+            del o
+            tube([(0, -3.2, 7), (0, -3.6, 20), (0, -2.0, 40)], 0.6, frost, radii=[1.2, 1, 0.2])
+            lathe([(0.4, -14), (2.2, -13), (2.6, -10), (2.0, -6), (2.4, 0), (3.6, 2.4), (3.0, 4.4)], silver)
+            ball(3.0, gems[2], at=(0, 0, -14.6), detail=4)
+            for s_ in (-1, 1):
+                tube([(0, 0, 3), (s_ * 5.4, 0, 2.6), (s_ * 8.4, 0, 5.8), (s_ * 7.4, 0, 9.6)], 1.25, silver, radii=[1.3, 1.1, 0.9, 0.3])
+            flake(4.0, silver, at=(0, -3.2, 4.0), w=0.6)
+            ball(1.5, gems[0], at=(0, -4.4, 4.0), detail=4)
+        L.group(L.collect(wand), at=(ax, ay, az), rot=(0, ang, 0))
+    with f.part('hand', (59, -23, 34)):
+        def paw_():
+            ball(1, ice, at=(59.6, -24, 34.6), scale=(6.8, 6.2, 6.6))
+            for k in range(3):
+                ball(3.0, ice, at=(62.4 - k * 1.4, -29, 38 - k * 3.8), scale=(1.3, 1, 1), detail=4)
+        sculpt(paw_, ice, lambda p, nr: (1, 1, 1, 1), voxel=0.5, relax=2)
+    with f.part('outfit', (31, -6, 42)):
+        # a scarf in the last colour of the lights, knitted with snow stars
+        wool = worked('#7A1458', '#E8469C', '#FF8CC8', '#FFD0EA', rough=0.85, coat=0, relief='pebble', strength=0.4, wear=0.2, dirt=0.6)
+        torus(1, 0.26, wool, at=(31, -5, 40), rot=(16, 0, 0), scale=(15.4, 13.4, 15))
+        K.loft([(22, -17, 38), (14, -20, 34), (6, -21.6, 26), (3, -20, 15)], [4.6, 5.6, 6.2, 6.6], [2.6, 2.2, 1.8, 1.6], wool, n=24, normal=(0, -1, 0))
+        for x, y, z in ((13, -22.8, 33), (6.6, -24.0, 24.6)):
+            flake(3.4, frost, at=(x, y, z), rot=(0, 20, 0), w=0.5)
+        for i in range(6):
+            tube([(-2 + i * 2.4, -20, 14.6), (-2.6 + i * 2.5, -20, 9.6)], 0.9, frost, radii=[1, 0.6])
+        ball(1, wool, at=(22, -17.6, 38.4), scale=(5.4, 4.2, 5.4), detail=4)
+    q = math.radians(ang)
+    f.point('tip', (ax + 44 * math.sin(q), ay, az + 44 * math.cos(q)))
+    return f
+
+
+def aurora_extras(only=()):
+    want = lambda n: not only or n in only  # noqa: E731
+    if want('star'):
+        model('aurorakit_star', lambda: (flake(9.5, rig.material('snow', '#F2FCFF', rough=0.35, emit='#BDF0FF', emit_strength=0.45, coat=0.6), w=0.95),
+                                         ball(1.9, rig.gem('g', '#2CF0C0', glow=1.0), at=(0, -1.2, 0), detail=4)), (34, -100), at=(34, -100))
+    if want('arch'):
+        # the lights as a bow behind him: a hem that waves, rays on it
+        w, h = 178, 118
+        x, y = grid(w * 3, h * 3)
+        x, y = (x + 1) * w / 2, (y + 1) * h / 2
+        a = np.arctan2(108 - y, x - w / 2)
+        r = np.hypot((x - w / 2) * 0.92, 108 - y)
+        hem = 66 + 2.6 * np.sin(a * 9) + 1.4 * np.sin(a * 17 + 1)
+        v = (r - hem) / (24 + 5 * np.sin(a * 13 + 2) + 4 * np.sin(a * 31))
+        ray = 0.68 + 0.20 * np.sin(a * 47) + 0.14 * np.sin(a * 83 + 1)
+        body = np.where(v >= 0, np.clip(1 - v, 0, 1) ** 1.1 * ray, np.exp(-(v * 11) ** 2))
+        ends = np.clip(np.sin(np.clip(a, 0, np.pi)) * 2.4 - 0.25, 0, 1)
+        line_ = np.exp(-((r - hem) / 1.3) ** 2)
+        t = np.clip(v * 0.9 + 0.1, 0, 1)
+        col = np.zeros(x.shape + (3,))
+        st = [(k, np.array(rgb(c), float)) for k, c in LIGHTS_]
+        for (k0, c0), (k1, c1) in zip(st, st[1:]):
+            m = (t >= k0) & (t <= k1)
+            f_ = ((t - k0) / (k1 - k0))[..., None]
+            col[m] = (c0 * (1 - f_) + c1 * f_)[m]
+        col = col * (1 - 0.8 * line_[..., None]) + 255 * 0.8 * line_[..., None]
+        al = np.clip(body * 0.92 + line_ * 0.8, 0, 1) * ends
+        paint('aurorakit_arch', np.dstack([col, al * 255]), w, h, (0, -10), (2, -70), 70)
+    if want('shard'):
+        model('aurorakit_shard', lambda: crystal(18, 5, aurora_ice((('#1480D8', 0.35), ('#3CE8C8', 0.5), ('#D8FFF4', 0.66)), emit=0.6, scale=3), at=(0, 0, -9), rot=(-8, 0, 0), tip=0.5))
+    if want('berg'):
+        def berg():
+            big = aurora_ice((('#0A3C8C', 0.30), ('#1488C8', 0.44), ('#34E0B8', 0.56), ('#7C74F0', 0.72)), emit=0.42, scale=0.9)
+            rnd = random.Random(7)
+            for x, y, h, r, lean in ((0, 0, 92, 21, 0), (-20, 2, 66, 14, -11), (21, 1, 72, 14, 10), (-33, -3, 42, 10, -22), (35, -2, 46, 10, 22), (-12, -12, 40, 9, -7), (13, -13, 34, 9, 9), (-46, -4, 22, 7, -34), (48, -4, 24, 7, 34)):
+                crystal(h, r, big, at=(x, y, -3), rot=(rnd.uniform(-3, 5), lean, 0), sides=6, tip=0.72)
+            snow = rig.material('drift', '#EAF8FF', rough=0.6, emit='#9CD8FF', emit_strength=0.25)
+            for i in range(13):
+                ball(1, snow, at=(-54 + i * 9, -10 + rnd.uniform(-3, 3), 0), scale=(rnd.uniform(8, 12), 7, rnd.uniform(3, 6)))
+        model('aurorakit_berg', berg, (0, 0), px=4.0, quality=74, at=(0, 0))
+
+
+CAST = {'solarfox': solarfox, 'stormwing': stormwing, 'aurorakit': aurorakit}
+EXTRAS = {'solarfox': solar_extras, 'stormwing': storm_extras, 'aurorakit': aurora_extras}
 LIGHTS = {'solarfox': fox_lights}
 B.CAST = CAST
 B.FACE = {k: 'head' for k in CAST}
@@ -659,7 +1344,10 @@ def squeeze(who, most=228_000):
     for f in files:
         n = os.path.basename(f)[:-5]
         m = os.path.join(B.SCRATCH, 'master', n + '.png')
-        imgs[f] = (n.split('_')[1], Image.open(m if os.path.exists(m) else f).convert('RGBA').copy())
+        part = n.split('_')[1]
+        img = Image.open(m if os.path.exists(m) else f).convert('RGBA').copy()
+        k = next((v for a, v in FINER.items() if part.startswith(a)), 1)
+        imgs[f] = (part, img.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS) if k != 1 else img)
     for q in range(84, 40, -3):
         out = {}
         for f, (n, img) in imgs.items():
@@ -675,7 +1363,9 @@ def squeeze(who, most=228_000):
     print('SQUEEZED', who, 'quality', q, 'bytes', total, flush=True)
 
 
-SOFT = {'aura', 'glowL', 'glowR', 'halo', 'corona', 'dawn', 'disc'}
+# many of a kind, or seen in motion only: a little coarser
+FINER = {'rib': 0.75, 'arch': 0.8, 'berg': 0.9, 'wing': 0.84, 'zap': 0.7, 'outfit': 0.86, 'still': 0.86}
+SOFT = {'ribA', 'ribB', 'ribC', 'arch', 'shade', 'bank', 'aura', 'glowL', 'glowR', 'halo', 'corona', 'dawn', 'disc'}
 
 
 def look(who, px=3.0, *only):
@@ -693,6 +1383,40 @@ def look(who, px=3.0, *only):
     os.makedirs(B.SCRATCH, exist_ok=True)
     out.convert('RGB').save(os.path.join(B.SCRATCH, f'look_{who}.png'))
 
+
+NOW = ['']
+plain_show, plain_line = B.show, B.keyline
+
+
+def show(fig, name):
+    NOW[0] = name if isinstance(name, str) else ''
+    plain_show(fig, name)
+
+
+def keyline(img, *a, **kw):
+    """Lightning has no ink round it: its own light instead."""
+    if NOW[0].startswith('rib'):
+        # light has no edge; its hem glows a little into the air
+        al = np.asarray(img.getchannel('A'), float)
+        wide = np.asarray(img.filter(ImageFilter.GaussianBlur(B.PX * 1.4)).getchannel('A'), float) * 0.55
+        soft_ = np.asarray(img.convert('RGBa').filter(ImageFilter.GaussianBlur(B.PX * 1.4)).convert('RGBA'), float)
+        k = np.clip(al / np.maximum(1, np.maximum(al, wide)), 0, 1)[..., None]
+        rgb_ = soft_[..., :3] * (1 - k) + np.asarray(img, float)[..., :3] * k
+        return Image.fromarray(np.dstack([rgb_, np.maximum(al, wide)]).astype('uint8'), 'RGBA')
+    if not NOW[0].startswith('zap'):
+        return plain_line(img, *a, **kw)
+    al = img.getchannel('A')
+    k = B.PX
+    soft_ = np.maximum(np.asarray(al.filter(ImageFilter.GaussianBlur(k * 0.5)), float) * 0.95, np.asarray(al.filter(ImageFilter.GaussianBlur(k * 1.3)), float) * 1.0)
+    out = Image.new('RGBA', img.size, (72, 190, 255, 0))
+    out.putalpha(Image.fromarray(np.clip(soft_, 0, 255).astype('uint8')))
+    white = Image.new('RGBA', img.size, (244, 254, 255, 255))
+    white.putalpha(al)
+    out.alpha_composite(white)
+    return out
+
+
+B.show, B.keyline = show, keyline
 
 if __name__ == '__main__':
     B.BOXES = os.path.join(rig.ROOT, 'art', 'buddyskin_c.json')

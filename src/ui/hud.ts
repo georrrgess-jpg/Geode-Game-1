@@ -345,6 +345,11 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   });
   // the Vault shows where its wanted crystal is found (openPage.ts)
   root.addEventListener('go-place', (ev) => open('map', { tier: (ev as CustomEvent<number>).detail }, false));
+  // the Vault's button "Your skins" (openPage.ts): they live in the hammer room
+  root.addEventListener('go-skins', () => {
+    vaultScreen.hide();
+    open('shop', { part: 'skins' }, false);
+  });
   setWornSkin(engine.state().vault.worn);
   const vaultScreen = createVaultScreen(vaultLayer, ui);
   const vaultEntry = createVaultEntry(ui, { fx: fxLayer, screen: vaultLayer }, {

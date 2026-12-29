@@ -28,6 +28,8 @@ export type DrawerKind = 'map' | 'shop' | 'shelf' | 'goals' | 'road' | 'upgrade'
 export interface OpenOptions {
   tier?: number;
   upgrade?: UpgradeKind;
+  /** Which part of the hammer room. */
+  part?: 'hammers' | 'skins';
   fromKeyboard?: boolean;
 }
 

@@ -126,6 +126,7 @@ test('a key opens a skin that is saved before the show and can be worn', async (
   await page.screenshot({ path: shot('20_vault_reveal.png') });
   await press(page.getByTestId('vault-wear-won'));
   expect((await readSave(page)).vault.worn).toBe(Object.keys(saved.owned)[0]);
+  await press(page.getByTestId('vault-skins-btn'));
   await expect(page.getByTestId('vault-in-use')).toBeVisible();
   await page.reload();
   await ready(page);
@@ -152,7 +153,7 @@ test('ten keys open ten, summed up at the end', async ({ page }) => {
 test('crafting asks before it spends dust, then forges the skin', async ({ page }) => {
   await boot(page, { vault: vaultSave({ dust: 2500, dustEarned: 2500 }) });
   await press(page.getByTestId('vault-btn'));
-  await press(page.getByTestId('vault-tab-skins'));
+  await press(page.getByTestId('vault-skins-btn'));
   await press(page.getByTestId('vault-card-phoenix'));
   await press(page.getByTestId('vault-craft'));
   await expect(page.getByTestId('vault-craft-ask')).toBeVisible();
@@ -218,11 +219,10 @@ test('every card of the skins stretches its picture, as Safari needs', async ({ 
   // width 100% then shrinks to nothing and only the name is left. Chromium does not, so the rule itself is looked at.
   await boot(page, { vault: vaultSave() });
   await press(page.getByTestId('vault-btn'));
-  await press(page.getByTestId('vault-tab-skins'));
-  await press(page.getByTestId('vault-filter-own'));
-  await press(page.getByTestId('vault-filter-all'));
-  await expect(page.locator('.vk-list .vk-card').nth(60)).toBeAttached();
-  const squeezed = await page.locator('.vk-list .vk-card').evaluateAll((cards) =>
+  await press(page.getByTestId('vault-skins-btn'));
+  if ((await page.getByTestId('vault-filter-own').textContent())!.startsWith('Owned')) await press(page.getByTestId('vault-filter-own'));
+  await expect(page.locator('.ar-list .ar-card').nth(60)).toBeAttached();
+  const squeezed = await page.locator('.ar-list .ar-card').evaluateAll((cards) =>
     cards.filter((c) => getComputedStyle(c).display === 'block' && !/^(normal|stretch)$/.test(getComputedStyle(c).alignItems))
       .map((c) => (c as HTMLElement).dataset.testid));
   expect(squeezed).toEqual([]);
@@ -323,6 +323,8 @@ test('an opening without its pictures can still be played', async ({ page }) => 
   await press(page.getByTestId('vault-open-1'));
   await expect(page.getByTestId('vault-result-name')).toBeVisible({ timeout: 15_000 });
   await press(page.getByTestId('vault-wear-won'));
+  // the skins live in the hammer room: there it says that it is in use
+  await press(page.getByTestId('vault-skins-btn'));
   await expect(page.getByTestId('vault-in-use')).toBeVisible();
 });
 
