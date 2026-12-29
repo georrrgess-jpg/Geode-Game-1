@@ -1,10 +1,10 @@
 # claude/focused-lamport-p8itqt
 - Status: active
-- Chat: account C, version 9: looks of rocks, crystals, hammers, the Vault, skins inside the Hammers page, buddy skins
-- Claimed: 2026-12-29 19:45 UTC. Last update: 2026-12-29 22:15 UTC
-- Goal: `docs/DESIGN_V9.md`
+- Chat: account C, version 10 (and 9): looks of rocks, crystals, hammers, the Vault, skins inside the Hammers page, buddy skins
+- Claimed: 2026-12-29 19:45 UTC. Last update: 2026-12-29 23:00 UTC
+- Goal: `docs/DESIGN_V10.md` (version 9: `docs/DESIGN_V9.md`)
 - Files: `src/render/`, `src/vault/`, `src/buddy/`, `src/ui/sheetShop.ts` and the other files of the table in section 8 of the design, their art and tests.
-- Helpers: branches `claude/v9-*` belong to this update.
+- Helpers: branches `claude/v10-*` and `claude/v9-*` belong to this chat.
 - Touches prices, saves, build or the game link: saves (a new section for buddy skins, old saves unchanged) and build. Not the game link.
 
 ## Handoff

@@ -17,8 +17,10 @@ export interface Board {
   cell(i: number): HTMLButtonElement;
   /** A blow lands: the block jumps. */
   jolt(i: number, hard: boolean): void;
+  /** What the block looks like now: its picture and its cracks, for the pieces that fly. */
+  look(i: number): { tile: string; crack: string };
   /** The boss flinches. */
-  bossHit(hard: boolean): void;
+  bossHit(hard: boolean, from?: number): void;
   /** It brings its weight down on the pit. */
   bossSlam(): void;
   /** Out of the dark: eyes first, then all of it at once. */
@@ -74,6 +76,8 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
     crack: HTMLImageElement;
     peek: HTMLImageElement;
     sig: string;
+    /** How far it is cracked: 0 to 3. */
+    stage: number;
     held: number;
     /** The floor last painted, and whether a crystal here was within reach. */
     floor: number;
@@ -109,7 +113,7 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
       if (ev.detail === 0) onTap(i);
     });
     node.appendChild(btn);
-    return { btn, tile, crack, peek, sig: '', held: 0, floor: -1, lit: false };
+    return { btn, tile, crack, peek, sig: '', stage: 0, held: 0, floor: -1, lit: false };
   });
 
   // above the rock and under what shows through it, so a find always stands out
@@ -198,7 +202,12 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
     const solid = !c.open && !under;
     src(p.tile, `${mood.key}_${c.open && c.show === 'stairs' ? 'stairs' : solid ? `b${c.kind}${variant}` : 'pit'}`);
     p.btn.style.setProperty('--rock', solid ? mood.chips[c.kind]! : ''); // what is seen while the pictures are missing
-    src(p.crack, solid && c.hp < c.max ? `fx_crack${c.hp === 1 ? 2 : 1}` : '');
+    // three stages: a first fine crack, the same one wide open, then the whole face broken with light behind it
+    const stage = !solid || c.hp >= c.max ? 0 : c.hp === 1 ? 3 : c.hp < c.max - 1 ? 2 : 1;
+    src(p.crack, stage ? `fx_crack${stage === 3 ? 2 : 1}` : '');
+    p.crack.classList.toggle('is-fine', stage === 1);
+    if (stage > p.stage && p.floor === floor) runCrack(p.btn, p.crack);
+    p.stage = stage;
     const gem = solid && c.show === 'crystal';
     // grown into the rock, in two builds, so that neighbours differ; the shelf's own picture is what flies out
     const peek = !solid || !c.show ? '' : gem ? `vein_${c.tint}${(rowOf(i) + colOf(i)) % 2}` : PEEKS[c.show] ?? '';
@@ -232,6 +241,15 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
     const what = under ? 'The boss' : c.open ? (c.show === 'stairs' ? 'The stairs down: tap to go deeper' : `Dug out${c.draught ? ', cold air' : ''}`)
       : `${KINDS[c.kind]}, ${c.hp} ${c.hp === 1 ? 'hit' : 'hits'} left${c.show ? `, showing ${NAMES[c.show]}` : ''}${c.reach ? '' : ', out of reach'}`;
     p.btn.setAttribute('aria-label', `Row ${rowOf(i) + 1}, block ${colOf(i) + 1}: ${what}`);
+  }
+
+  /** The new crack runs out from the blow, white hot for a moment. */
+  function runCrack(btn: HTMLElement, crack: HTMLElement): void {
+    animate(crack, [
+      { clipPath: 'circle(6% at 50% 46%)', transform: 'scale(1.06)' }, { clipPath: 'circle(75% at 50% 46%)', transform: 'scale(1)' },
+    ], { duration: 190, easing: 'cubic-bezier(.1,.8,.3,1)' });
+    const heat = btn.querySelector('.dg-heat');
+    if (heat) animate(heat, [{ opacity: 0.95 }, { opacity: 0.6, offset: 0.35 }, {}], { duration: 420, easing: 'ease-out' });
   }
 
   function popCrystal(btn: HTMLElement, peek: HTMLElement): void {
@@ -316,23 +334,30 @@ export function createBoard(onTap: (cell: number) => void, onGleam: (cell: numbe
       dark = null;
     },
     cell: (i) => parts[i]!.btn,
+    look: (i) => ({ tile: parts[i]!.tile.dataset.name ?? '', crack: parts[i]!.crack.hidden ? '' : parts[i]!.crack.dataset.name ?? '' }),
     jolt(i, hard) {
       animate(parts[i]!.btn, [
         { transform: 'scale(1)' }, { transform: `scale(${hard ? 0.84 : 0.9})`, offset: 0.2 },
         { transform: `scale(${hard ? 1.09 : 1.05}) rotate(${i % 2 ? 2 : -2}deg)`, offset: 0.55 }, { transform: 'scale(1)' },
       ], { duration: 240, easing: 'ease-out' });
     },
-    bossHit(hard) {
+    bossHit(hard, from = -1) {
       if (gone) return;
       hurtUntil = performance.now() + (hard ? 620 : 420);
       face(performance.now());
-      const d = hard ? 9 : 5;
+      // it is thrown away from the side the blow came from, and swings back past its place
+      const side = from >= 0 && colOf(from) !== 2 ? (colOf(from) < 2 ? 1 : -1) : Math.random() < 0.5 ? 1 : -1;
+      const d = side * (hard ? 17 : 10);
+      const deg = side * (hard ? 8 : 4.5);
+      const drop = from >= 0 && rowOf(from) >= 4 ? -0.35 : 0.35;
       animate(bossImg, [
         { transform: 'translate(0,0) scale(1)', filter: 'brightness(2.4)' },
-        { transform: `translate(${-d}px,${d * 0.6}px) scale(1.06, 0.92)`, filter: 'brightness(1.5)', offset: 0.25 },
-        { transform: `translate(${d * 0.7}px,0) scale(0.97, 1.03)`, filter: 'brightness(1)', offset: 0.6 },
-        { transform: 'translate(0,0) scale(1)' },
-      ], { duration: 280, easing: 'ease-out' });
+        { transform: `translate(${d}px,${Math.abs(d) * drop}px) rotate(${deg}deg) scale(0.93, 1.05)`, filter: 'brightness(1.6)', offset: 0.18 },
+        { transform: `translate(${d * 0.8}px,${Math.abs(d) * drop}px) rotate(${deg * 0.8}deg) scale(1.05, 0.95)`, filter: 'brightness(1)', offset: 0.36 },
+        { transform: `translate(${-d * 0.35}px,0) rotate(${-deg * 0.4}deg) scale(0.98, 1.02)`, offset: 0.66 },
+        { transform: 'translate(0,0) rotate(0) scale(1)' },
+      ], { duration: hard ? 430 : 340, easing: 'ease-out' });
+      if (!weak.hidden) animate(weak, [{ transform: 'scale(1.5)' }, { transform: 'scale(0.85)', offset: 0.5 }, { transform: 'scale(1)' }], { duration: 300, easing: 'ease-out' });
     },
     refresh() {
       for (const p of parts) p.sig = '';

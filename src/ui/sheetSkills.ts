@@ -319,14 +319,14 @@ export const skillsSheet: SheetFactory = (ctx) => {
         ], { duration: LAND_MS, easing: 'cubic-bezier(.45,.05,.8,.7)' });
       }
 
-      /** The gem catches the point: a flash, a quarter turn, a swell. */
+      /** The gem catches the point: a flash, and it turns once round in its socket. */
       function wake({ cut, flash }: Stone): void {
         animate(flash, [{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], { duration: 250, easing: 'ease-out' });
         animate(cut, [
-          { transform: 'scale(1) rotate(-90deg)' },
-          { transform: 'scale(1.12) rotate(-14deg)', offset: 0.6 },
-          { transform: 'scale(1) rotate(0deg)' },
-        ], { duration: 250, easing: 'cubic-bezier(.2,.7,.3,1)' });
+          { transform: 'scale(1) rotateY(0deg)' },
+          { transform: 'scale(1.2) rotateY(200deg)', offset: 0.45 },
+          { transform: 'scale(1) rotateY(360deg)' },
+        ], { duration: 640, easing: 'cubic-bezier(.3,.6,.3,1)' });
       }
 
       function fill(id: SkillId, rank: number): void {
