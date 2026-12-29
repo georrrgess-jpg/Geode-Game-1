@@ -12,4 +12,4 @@
 - Left for the owner of `src/vault/vault.css`: the old styles `.vk-*`, `.vp-skins` and `.vs-tabs` are no longer used
 - Tests on the merged build: types, 1234 unit tests, skins 19, hammers 34, layout gate and missing pictures pass; the vault tests pass (one failed under load and passed alone)
 - Failing, and not from this work: `paint-budget`, openings `jellybell` (3.2 of 3) and `timeglass` (5.1 of 4.6), the same with the old skin pictures; `overlap`, pages `levels` (`jl-pal`), `buddy` (`bd-pedestal`) and the vault's ten (`vo-leaf`)
-- Not tested: a real iPhone; `sixty strikes in a row` ran out of time beside other tests and was not run alone
+- Not tested: a real iPhone. The whole browser suite was not run in one go: `geode`, `journey`, `dig`, `buddies` and others outside this area were left out
