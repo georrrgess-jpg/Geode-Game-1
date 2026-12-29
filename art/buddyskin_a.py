@@ -6,6 +6,7 @@
 Feet, size, tip and grip are the buddy's own; everything one sees is new. Pictures of the unlock scenes are named
 <id>_x<name>, so that a skin is one group of files.
 """
+import json
 import math
 import os
 import random
@@ -596,6 +597,438 @@ def rosequartz():
     return f
 
 
+# ---------------------------------------------------------------- the golem of the sun temple (golem)
+def sandstone(k=0):
+    tone = (('#8A5A30', '#DDB074', '#F2D9A8'), ('#7A4C28', '#C99A5E', '#E6C48C'), ('#9C7044', '#EBCB94', '#FFF0CC'))[k]
+    return worked(*tone, '#FFF2CC', rough=0.82, coat=0.0, relief='pebble', strength=0.3, wear=1.0, dirt=1.0, soot='#3E1C0C', scale=0.9)
+
+
+def block(sx, sy, sz, mat, at=(0, 0, 0), rot=(0, 0, 0), seed=1, chip=1.5, taper=1.0):
+    """A dressed stone whose edges the centuries have eaten."""
+    import bmesh
+    rnd = random.Random(seed)
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges, cuts=6, use_grid_fill=True)
+    for v in bm.verts:
+        far = [abs(abs(c) - 0.5) < 1e-4 for c in v.co]
+        inset = 0
+        if sum(far) >= 2:
+            inset = rnd.uniform(0.25, 0.6) + (rnd.uniform(0.5, chip) if rnd.random() < 0.34 else 0)
+        k = 1 - (1 - taper) * (v.co.z + 0.5)
+        co = [v.co.x * sx * k, v.co.y * sy * k, v.co.z * sz]
+        for i in range(3):
+            if far[i] and sum(far) >= 2:
+                co[i] -= math.copysign(inset, co[i])
+        v.co = Vector(co) * U
+    o = L.mesh_obj('block', bm, mat, True, 0.35, 2)
+    o.modifiers['bevel'].angle_limit = math.radians(24)
+    return L.place(o, at, rot)
+
+
+def course(wide, deep, z, high, n, mats, seed, y=0.0, gap=0.7):
+    """One course of masonry, its stones not all of one length."""
+    rnd = random.Random(seed)
+    cut = [0] + sorted((i + rnd.uniform(-0.16, 0.16)) / n for i in range(1, n)) + [1]
+    box(wide - 3, deep - 3, high, rig.material('mortar', '#3A1C0C', rough=0.9), at=(0, y, z), bevel=0.5)
+    for i in range(n):
+        x0, x1 = (cut[i] - 0.5) * wide, (cut[i + 1] - 0.5) * wide
+        block(x1 - x0 - gap, deep, high - gap, mats[(i + seed) % len(mats)], at=((x0 + x1) / 2, y, z), seed=seed * 10 + i)
+
+
+GLYPHS = {
+    'A': [[(-4, -4), (-4, 4), (4, 4), (4, -2), (-0.8, -2), (-0.8, 1)]],                      # a spiral
+    'B': [[(-5, -4), (-5, -1), (-2, -1), (-2, 2), (2, 2), (2, -1), (5, -1), (5, -4)]],       # a stair up and down
+    'C': [[(0, -5), (0, -2)], [(0, 5), (0, 2)], [(-5, 0), (-2, 0)], [(5, 0), (2, 0)], [(-1.4, -1.4), (-1.4, 1.4), (1.4, 1.4), (1.4, -1.4), (-1.4, -1.4)]],  # the sun
+    'D': [[(-5, 2), (-2.5, 4), (0, 2), (2.5, 4), (5, 2)], [(-5, -3), (-2.5, -1), (0, -3), (2.5, -1), (5, -3)]],  # water
+    'E': [[(-4, 4), (0, -4), (4, 4)], [(-1.6, 3.4), (1.6, 3.4)]],                              # a bird
+}
+#: where each stands: x, y, z, how far it is turned to the side, on what
+PLACES = {'glyphB': ('B', -20, -23.6, 28.2, 0, 'body'), 'glyphC': ('C', 0.6, -25.4, 28.2, 0, 'body'), 'glyphD': ('D', 21, -23.6, 28.2, 0, 'body'),
+          'glyphA': ('A', -48.5, -22.2, 39.5, 0, 'armL'), 'hand': ('E', 48.5, -22.2, 39.5, 0, 'armR')}
+
+
+def glyph(key, mat, at, r=0.75, deep=0.0):
+    x, y, z = at
+    for line in GLYPHS[key]:
+        tube([(x + a, y + deep, z + b) for a, b in line], r, mat, smooth=False)
+
+
+def sungolem():
+    f = start(16)
+    fc = Face()
+    au, pol = gold(0.2, 0.9, 'hammered', 0.10), polish()
+    st = [sandstone(0), sandstone(1), sandstone(2)]
+    blue = K.noisy(rig.material('turquoise', '#12B8AC', rough=0.28, coat=0.8), [(0.34, '#06645E'), (0.46, '#0FA79C'), (0.62, '#2AD6C4'), (0.8, '#A8FFF0')], scale=3.4, detail=6, distort=1.0, bump=0.2)
+    lapis = enamel('#1D4FB8', '#0A1E5C', '#5E96F4', 0.2)
+    coral = enamel('#E2452A', '#7A140A', '#FF9A78', 0.25)
+    amber = tones('#FF8A12', '#A83A00', '#FFE09A', 0.7)
+    groove = rig.material('groove', '#54290F', rough=0.9)
+    hollow = rig.material('hollow', '#1C0E0A', rough=0.55)
+    eye = L.ember_glow('#8CFFF0', '#00A89E', 1.0)
+    dark = rig.material('dark', '#03262A', rough=0.1, coat=1.0)
+    leafy = [enamel(c, d, l, 0.5) for c, d, l in (('#4E9A34', '#1E4A14', '#9AD862'), ('#3C8430', '#163C12', '#7CC452'))]
+    with f.part('disc', (0, 20, 71), flat=True):
+        # the sun he carries: rays long and short, rings of turquoise and lapis, a stone in the middle
+        for i in range(24):
+            a = 360 * i / 24
+            r = math.radians(a)
+            big = i % 2 == 0
+            k = 31
+            extrude([(-2.9, 0), (2.9, 0), (1.5 if big else 0.2, 7), (0, 14.5 if big else 8.5), (-1.5 if big else -0.2, 7)], 2.8, pol if big else coral, at=(k * math.sin(r), 22, 71 + k * math.cos(r)), rot=(0, a, 0), bevel=0.6)
+        cyl(32.5, 5, au, at=(0, 21, 71), rot=(90, 0, 0), bevel=1.4)
+        torus(31.4, 1.5, pol, at=(0, 18.4, 71), rot=(90, 0, 0))
+        K.ring_plate([(29 * math.cos(q), 29 * math.sin(q)) for q in [math.tau * i / 96 for i in range(96)]], [(22.5 * math.cos(q), 22.5 * math.sin(q)) for q in [math.tau * i / 96 for i in range(96)]], 2.4, blue, at=(0, 18.6, 71), bevel=0.3)
+        for i in range(12):
+            q = math.tau * i / 12
+            extrude(soft([(-2.6, -2.2), (2.6, -2.2), (0, 2.8)], 1), 1.6, pol, at=(25.8 * math.sin(q), 17.2, 71 + 25.8 * math.cos(q)), rot=(0, math.degrees(q), 0), bevel=0.4)
+        torus(21.6, 1.2, au, at=(0, 18, 71), rot=(90, 0, 0))
+        cyl(20.8, 3, lapis, at=(0, 19, 71), rot=(90, 0, 0), bevel=0.4)
+        for i in range(8):
+            q = math.tau * i / 8
+            stone(2.2, 3.4, amber, pol, (15 * math.sin(q), 17, 71 + 15 * math.cos(q)), rot=(0, math.degrees(q), 0), claws=0)
+    for s, n in ((-1, 'legL'), (1, 'legR')):
+        with f.part(n, (s * 12, -2, 20)):
+            block(17, 17, 13, st[1], at=(s * 12.5, -3, 15.5), seed=60 + s)
+            block(20, 23, 5, st[2], at=(s * 13, -5, 6.8), seed=62 + s)
+            box(22, 26, 4.6, au, at=(s * 13, -5.5, 2.3), bevel=1.4)
+            for x in (-6, 0, 6):
+                extrude(soft([(-2.2, -2), (2.2, -2), (0, 2.6)], 1), 1.4, blue, at=(s * 13 + x, -18.8, 2.4), bevel=0.3)
+    with f.part('body', (0, 0, 22)):
+        # a small temple in steps, his face in its gate
+        course(70, 46, 28, 13, 3, st, 3)
+        course(80, 50, 41, 13, 4, st, 5)
+        course(78, 49, 54.5, 13, 4, [st[2], st[0], st[1]], 8)
+        course(62, 40, 66.4, 10, 3, st, 12)
+        course(46, 32, 75.6, 8.4, 3, [st[2], st[1], st[0]], 15)
+        for z, w, d, r in ((21.6, 66, 44, 1.6), (34.8, 73, 48.6, 1.5), (61.6, 79, 50.4, 1.8), (71.6, 63, 41.4, 1.4), (80.2, 47, 33, 1.3)):
+            box(w, d, r * 1.7, au, at=(0, 0, z), bevel=0.7)
+        # the altar on top with a flame of amber
+        block(24, 20, 6, st[0], at=(0, 0, 84), seed=77)
+        lathe([(5, 86.6), (8.6, 88), (9.4, 90.6), (8.4, 91.2)], au)
+        for x, y, h, a in ((0, -2, 13, 0), (-4, 0, 9.5, -16), (4.2, 0, 10, 15)):
+            faceted(crystal(h, 3.2, amber[0], at=(x, y, 89), rot=(0, a, 0), tip=0.55), amber)
+        # glyphs cut into the lowest course: dark until their turn comes
+        for name, (key, x, y, z, _, on) in PLACES.items():
+            if on == 'body':
+                glyph(key, groove, (x, y + 0.2, z), 0.8)
+        # stairs of turquoise down both flanks
+        for s in (-1, 1):
+            for i, (x, z) in enumerate(((34, 57.4), (31, 54), (34, 50.6))):
+                box(4.4, 1.6, 2.4, blue if i % 2 == 0 else coral, at=(s * x, -25.2, z), bevel=0.4)
+            for x, z in ((25.6, 66.6), (17.4, 75.8)):
+                extrude(soft([(-3.6, -2.4), (3.6, -2.4), (0, 3)], 1), 1.8, blue, at=(s * x, -20.6 if x > 20 else -16.6, z), bevel=0.4)
+        stone(3.4, 3.4, amber, pol, (0, -16.8, 75.6), claws=4)
+        # the mask
+        mask = soft([(-19, 15), (-14, 19), (14, 19), (19, 15), (20.5, 2), (16, -13), (9, -18.5), (-9, -18.5), (-16, -13), (-20.5, 2)], 2)
+        extrude(mask, 9, gold(0.19, 0.9), at=(1, -25, 50), bevel=2.6, taper=0.95)
+        extrude([(x * 0.86, z * 0.86) for x, z in mask], 3, pol, at=(1, -29.4, 50), bevel=1.3, taper=0.97)
+        for x in (-8.2, 10.2):
+            fc.above(lambda: torus(1, 0.13, au, at=(x, -31.4, 52), rot=(90, 0, 0), scale=(7.6, 8.4, 10)))
+            ball(1, hollow, at=(x, -30.4, 52), scale=(7.4, 2.6, 8.2))
+            fc.open(lambda: (ball(1, eye, at=(x, -32.0, 52), scale=(6.0, 2.2, 6.8)),
+                             ball(1, dark, at=(x + 1.0, -33.6, 51.4), scale=(3.3, 1.3, 4.1)),
+                             ball(1.7, fc.spark, at=(x - 0.8, -35, 54.0), detail=3),
+                             ball(0.75, fc.spark, at=(x + 2.4, -34.9, 49.6), detail=3)))
+        # brow and nose in one, like a stair
+        fc.above(lambda: (extrude([(-17, 0), (-17, 4), (-10, 4), (-10, 6.4), (10, 6.4), (10, 4), (17, 4), (17, 0), (3.2, 0), (3.2, -9), (-3.2, -9), (-3.2, 0)], 3.2, au, at=(1, -32.0, 61.4), bevel=0.8),
+                          stone(2.4, 2.4, amber, pol, (1, -34.0, 64.6), claws=0)))
+        for s in (-1, 1):
+            cyl(3.5, 1.8, coral, at=(1 + s * 14.6, -31.0, 41.8), rot=(90, 0, 0), bevel=0.5)
+            torus(3.6, 0.6, pol, at=(1 + s * 14.6, -31.8, 41.8), rot=(90, 0, 0))
+        tube([(-6.4, -32.2, 39.6), (-3, -32.6, 37.4), (1, -32.8, 36.6), (5, -32.6, 37.4), (8.4, -32.2, 39.6)], 1.15, hollow, radii=[0.6, 1, 1.1, 1, 0.6])
+        # what grows in old walls
+        rnd = random.Random(11)
+        for bx, by, bz, n in ((-29, -14, 71.6, 7), (-34, -20, 62.4, 4), (27, -12, 71.8, 5), (20, -10, 80.8, 4)):
+            for i in range(n):
+                petal(0.3, rnd.uniform(-100, 100), rnd.uniform(6.5, 10.5), 1.9, leafy[i % 2], 0.85, 0.5, cup=0.3, n=7, thick=0.5, at=(bx + rnd.uniform(-2, 2), by, bz))
+        tube([(-36, -25, 62), (-38, -27, 54), (-36.4, -26.6, 46), (-38.6, -26.4, 39)], 0.8, leafy[1])
+        for i, (x, z) in enumerate(((-37.6, 57), (-37.6, 51), (-36.6, 46), (-38, 41))):
+            ball(1, leafy[i % 2], at=(x + (2 if i % 2 else -2), -27.6, z), scale=(2.8, 0.8, 1.8), rot=(0, 40 if i % 2 else -40, 0), detail=3)
+    with f.part('lids', (1, -31, 60)):
+        for x in (-8.2, 10.2):
+            fc.lid(x, -28.6, 52, 6.0, 6.8, hollow, eye, 1.7)
+    with f.part('grin', (1, -32, 41)):
+        fc.grin(1, -33.4, 39.4, 7.4, 4.6)
+    for s, n in ((-1, 'armL'), (1, 'armR')):
+        with f.part(n, (s * 38, -4, 60)):
+            block(26, 27, 15, st[1 if s < 0 else 0], at=(s * 42, -4, 61), seed=81 + s, taper=0.9)
+            box(28, 29, 2.6, au, at=(s * 42, -4, 53.6), bevel=0.8)
+            block(18, 19, 6, st[2], at=(s * 42, -4, 71.4), seed=84 + s)
+            stone(3.4, 3.4, amber, pol, (s * 42, -18.2, 61), claws=4)
+            for x in (-8.6, 8.6):
+                extrude(soft([(-2.4, -3), (2.4, -3), (0, 3.4)], 1), 1.6, blue, at=(s * 42 + x, -17.6, 61), bevel=0.4)
+            block(20.5, 21, 23, st[0 if s < 0 else 2], at=(s * 48.5, -11, 40), seed=88 + s)
+            box(23, 24, 3, au, at=(s * 48.5, -11, 28.4), bevel=1)
+            box(17, 17, 5, groove, at=(s * 48.7, -11.4, 25.6), bevel=1)
+            k = PLACES['glyphA' if s < 0 else 'hand']
+            glyph(k[0], groove, (k[1], k[2] + 0.4, k[3]), 0.8)
+            box(28, 26, 22, au, at=(s * 49, -12, 14), bevel=5.5)
+            box(29, 10, 4.4, pol, at=(s * 49, -21, 21.4), bevel=1.6)
+            for i in range(4):
+                x = s * 49 - 9.6 + i * 6.4
+                box(5.4, 5, 9, au, at=(x, -25.4, 10.4), bevel=2.0)
+                ball(1, blue, at=(x, -27.6, 15.4), scale=(2.3, 1.6, 2.3), detail=3)
+    with f.part('outfit', (0, -16, 82)):
+        # a crest of feathers for feast days
+        for i in range(9):
+            a = -64 + i * 16
+            r = math.radians(a)
+            long = 27 - abs(i - 4) * 1.8
+            c = ((coral, blue), (blue, lapis), (lapis, coral))[i % 3]
+            g = L.collect(lambda: (extrude(soft([(-1.2, 0), (-4.4, long * 0.55), (-3.6, long * 0.86), (0, long), (3.6, long * 0.86), (4.4, long * 0.55), (1.2, 0)], 1), 1.3, c[0], bevel=0.4),
+                                   extrude(soft([(-2.6, long * 0.62), (0, long * 0.94), (2.6, long * 0.62), (0, long * 0.5)], 1), 1.9, c[1], bevel=0.4),
+                                   tube([(0, -0.9, 0), (0, -0.9, long * 0.8)], 0.55, pol)))
+            L.group(g, at=(15 * math.sin(r), -15 + 0.15 * abs(i - 4), 78 + 9 * math.cos(r)), rot=(-7, a, 0))
+        tube([(-24, -17.4, 76), (-15, -18.6, 85.5), (0, -19.2, 88.6), (15, -18.6, 85.5), (24, -17.4, 76)], 1.9, au)
+        for i in range(-3, 4):
+            stone(1.9, 1.9, amber if i % 2 else amber, pol, (i * 6.6, -20.8, 88 - i * i * 0.95), claws=0)
+    with f.part('scarab', (0, -20, 98)):
+        ball(1, blue, at=(0, -18, 98), scale=(4.6, 4, 3.6))
+        ball(2.4, au, at=(4.4, -18.6, 98.4), detail=3)
+        for s in (-1, 1):
+            leaf([(0, 0), (-3 + s, 8), (-8 + s * 2, 13), (-12 + s, 11), (-9, 4)], [(-2, 2), (-6 + s, 7), (-8, 9)], amber, 0.9, at=(-1, -18 + s * 2, 100), rot=(0, s * 14, 0))
+        for x in (-2.5, 0.5, 3):
+            tube([(x, -20, 96), (x + 0.6, -21.6, 94)], 0.5, au)
+        ball(0.7, fc.ink, at=(5.6, -20.4, 99), detail=2)
+    f.point('tip', (50, -14, 3))
+    return f
+
+
+# ---------------------------------------------------------------- the deep diver (sprocket)
+def canvas(dark, main, light):
+    m = worked(dark, main, light, L_mix(light, '#FFFFFF', 0.4), rough=0.72, coat=0.08, relief='fine', strength=0.35, wear=0.5, dirt=0.9)
+    return m
+
+
+def deepdiver():
+    f = start(26)
+    fc = Face()
+    au, pol = gold(0.2, 0.95, 'hammered', 0.08), polish()
+    copper = worked('#6A1E08', '#D2602A', '#F08A4A', '#FFD8B0', metal=1, rough=0.2, coat=0.5, wear=0.9, dirt=0.85, soot='#0E4A44')
+    suit = canvas('#05303A', '#127C86', '#3CC0BE')
+    pad = canvas('#4A1A10', '#C4502C', '#FF9468')
+    strap = hide('#6A3418', '#2C1206', '#B87038')
+    wood = worked('#3E1606', '#A8501E', '#D87C38', '#FFC888', rough=0.35, coat=0.6, relief='grain', strength=0.3, wear=0.7, dirt=0.8)
+    claw = enamel('#F0442E', '#8E0E12', '#FFA27C', 0.3)
+    claw2 = enamel('#FF7A3E', '#B82A14', '#FFD0A0', 0.25)
+    aqua = L.ember_glow('#E6FFF4', '#1EC6CE', 1.1)
+    warm = L.ember_glow('#FFF6D0', '#FFB03A', 2.2)
+    violet = enamel('#B04CF0', '#4A128E', '#F0B0FF', 0.16)
+    pink = enamel('#FF9AD8', '#C83C92', '#FFE0F4', 0.3)
+    white = pearl(emit=0.2)
+    ink = fc.ink
+
+    def sleeve(pts, r):
+        limb(suit, pts, r)
+        path = K.spline(pts, 6)
+        for p, q in zip(path[1:-1], path[2:]):
+            d = Vector(q) - Vector(p)
+            t = torus(r * 1.0, r * 0.26, suit, at=tuple(p))
+            t.rotation_mode = 'QUATERNION'
+            t.rotation_quaternion = d.to_track_quat('Z', 'Y')
+
+    with f.part('armL', (-9, -2, 51)):
+        sleeve([(-10, -2, 50), (-21, -7, 43), (-26, -13, 34)], 4.6)
+        torus(5.0, 1.7, pol, at=(-26, -13.4, 33.4), rot=(24, -20, 0))
+        mitt(au, (-27, -15, 28), 6.6, 1, pol)
+    with f.part('wheel', (0, 0, 13), flat=True):
+        # a ship's helm is what he rolls on
+        torus(9.6, 2.3, wood, at=(0, 0, 13), rot=(90, 0, 0), scale=(1, 1, 1.5))
+        torus(9.6, 0.8, pol, at=(0, -3.0, 13), rot=(90, 0, 0))
+        for i in range(8):
+            a = math.tau * i / 8 + 0.2
+            c, s_ = math.cos(a), math.sin(a)
+            tube([(0, -0.6, 13), (9 * c, -0.6, 13 + 9 * s_)], 1.15, wood)
+            tube([(10.6 * c, -0.6, 13 + 10.6 * s_), (12.6 * c, -0.6, 13 + 12.6 * s_), (14.4 * c, -0.6, 13 + 14.4 * s_)], 1.5, wood, radii=[0.7, 1.15, 0.8])
+            ball(0.9, pol, at=(9.6 * c, -3.4, 13 + 9.6 * s_), detail=3)
+        cyl(3.9, 7, au, at=(0, -1, 13), rot=(90, 0, 0), bevel=1)
+        stone(1.9, 1.9, tones('#18D8D0', '#046A74', '#C8FFF6', 0.6), pol, (0, -5.2, 13), claws=0)
+    with f.part('body', (0, 0, 26), under=('head',)):
+        for y in (-7.4, 7.4):
+            limb(au, [(0, y, 13), (0, y, 24), (0, y * 0.5, 31)], 2.3)
+        ball(3.4, pol, at=(0, -9.4, 13), detail=4)
+        smooth_lathe([(3, 24), (9, 25), (14, 28.5), (15.4, 34), (13.4, 40), (13.8, 45), (14.4, 50), (9, 55), (3, 56)], suit)
+        for z, r in ((30.5, 14.9), (43.4, 13.5)):
+            torus(r, 0.9, suit, at=(0, 0, z), rot=(4, 3, 0))
+        # belt of lead, a big buckle
+        torus(14.2, 2.3, strap, at=(0, 0, 37.6), scale=(1, 1, 1.25))
+        for a in (-74, -44, 44, 74):
+            r = math.radians(a)
+            box(6.4, 3.4, 7.4, au, at=(16.0 * math.sin(r), -16.0 * math.cos(r), 37.4), rot=(0, 0, a), bevel=1.2)
+        extrude(soft([(-5.4, -4.6), (5.4, -4.6), (5.4, 4.6), (-5.4, 4.6)], 2), 2.6, pol, at=(0, -16.4, 37.6), bevel=0.9)
+        torus(2.6, 0.8, au, at=(0, -18, 37.6), rot=(90, 0, 0))
+        tube([(0, -18.2, 41), (0, -18.2, 34.4)], 0.8, au)
+        tube([(-2.8, -18.2, 36), (0, -18.2, 34.2), (2.8, -18.2, 36)], 0.75, au)
+        # the brass collar, wide over the shoulders, bolted all round
+        smooth_lathe([(17.4, 45.4), (18.4, 46.4), (17.6, 49), (14.4, 53), (11.6, 56.6), (11, 60), (6, 60)], au)
+        torus(17.8, 1.3, pol, at=(0, 0, 46.2))
+        torus(12.0, 1.9, copper, at=(0, 0, 58.4))
+        for i in range(12):
+            r = math.radians(-165 + 30 * i)
+            ball(1.35, pol, at=(16.6 * math.sin(r), -16.6 * math.cos(r), 49.8), detail=3)
+        for s in (-1, 1):
+            limb(strap, [(s * 8.4, -13.8, 49), (s * 9.6, -14.6, 43), (s * 9.4, -14.6, 38)], 1.3)
+            extrude(soft([(-2, -1.6), (2, -1.6), (2, 1.6), (-2, 1.6)], 1), 1.2, pol, at=(s * 9.6, -15.8, 43), bevel=0.4)
+    with f.part('neck', (0, 0, 56)):
+        for i in range(6):
+            torus(8.6 - 0.3 * i, 1.7, copper if i % 2 else au, at=(-0.4 * i + 0.1 * i * i, 0, 57.4 + i * 2.6))
+        # the hose that brings his air
+        path = [(-2, 20, 80), (-17, 25, 74), (-23, 20, 60), (-15, 13, 46)]
+        tube(path, 2.5, pad)
+        for p, q in zip(K.spline(path, 13)[:-1], K.spline(path, 13)[1:]):
+            t = torus(2.6, 0.75, au, at=tuple(p))
+            t.rotation_mode = 'QUATERNION'
+            t.rotation_quaternion = (Vector(q) - Vector(p)).to_track_quat('Z', 'Y')
+    HX, HZ, HR = 3, 85, 22.5
+    turned = dict(at=(HX, 0, HZ), rot=(3, 0, 2))
+
+    def on(a, e, r=HR):
+        """A place on the helmet: a to his left (degrees), e up."""
+        a, e = math.radians(a), math.radians(e)
+        return (r * math.sin(a) * math.cos(e), -r * math.cos(a) * math.cos(e), r * math.sin(e))
+
+    def helmet():
+        ball(HR, au, at=(0, 0, 0), detail=6)
+        smooth_lathe([(16, -22), (17.6, -20.6), (16.8, -17), (15, -14)], copper)
+        torus(17.2, 1.6, pol, at=(0, 0, -20.4))
+        # seams and rivets
+        tube([(0, -(HR + 0.2) * math.cos(math.radians(e)), (HR + 0.2) * math.sin(math.radians(e))) for e in range(44, 200, 6)], 1.1, copper)
+        for i in range(18):
+            e = 50 + i * 6.4
+            for s in (-1, 1):
+                ball(0.85, pol, at=(s * 2.4, -HR * math.cos(math.radians(e)), HR * math.sin(math.radians(e))), detail=2)
+        # portholes at the sides, with their bars
+        for a in (-86, 86):
+            def port():
+                torus(7.6, 2.0, copper, rot=(90, 0, 0))
+                torus(7.8, 0.7, pol, at=(0, -1.8, 0), rot=(90, 0, 0))
+                ball(1, aqua, scale=(7.2, 2.2, 7.2))
+                for x in (-2.6, 2.6):
+                    tube([(x, -2.0, -6.6), (x, -3.4, 0), (x, -2.0, 6.6)], 0.8, pol)
+            L.group(L.collect(port), at=on(a, 2, HR - 0.6), rot=(0, 0, a))
+        def face():
+            # the great porthole and the face in its light
+            ball(1, rig.material('hollow', '#04242C', rough=0.4), at=(0, -11.4, 0), scale=(16.4, 10.6, 16.0))
+            ball(1, aqua, at=(0, -16.2, 0), scale=(15.4, 7.0, 15.2))
+            torus(16.4, 3.3, copper, at=(0, -15.6, 0), rot=(90, 0, 0))
+            torus(16.6, 1.0, pol, at=(0, -18.9, 0), rot=(90, 0, 0))
+            torus(14.2, 0.7, pol, at=(0, -18.0, 0), rot=(90, 0, 0))
+            for i in range(8):
+                a = math.tau * (i + 0.5) / 8
+                cyl(2.1, 2.4, pol, at=(17.6 * math.cos(a), -18.6, 17.6 * math.sin(a)), rot=(90, 0, 0), bevel=0.6)
+                ball(0.9, au, at=(17.6 * math.cos(a), -20.0, 17.6 * math.sin(a)), detail=2)
+            for x in (-6.0, 6.0):
+                fc.open(lambda: (ball(1, ink, at=(x, -21.6, 1.6), scale=(4.2, 2.0, 5.9)),
+                                 ball(1, rig.gem('sea', '#1E7CFF', glow=0.5), at=(x + 0.2, -22.9, -0.6), scale=(2.9, 1.0, 2.8)),
+                                 ball(1.75, fc.spark, at=(x - 1.2, -24.0, 4.0), detail=3),
+                                 ball(0.8, fc.spark, at=(x + 1.6, -24.0, -1.2), detail=3)))
+            for s, x in ((-1, -6.2), (1, 6.2)):
+                fc.above(lambda: tube([(x - s * 2.6, -21.0, 9.0), (x + s * 0.8, -20.8, 10.2), (x + s * 3.8, -19.6, 9.4)], 0.9, ink, radii=[0.9, 1.0, 0.4]))
+            for x in (-10.6, 10.6):
+                ball(1, fc.blush, at=(x, -18.4, -4.6), scale=(2.8, 1.2, 1.7))
+            tube([(-3.2, -22.4, -5.4), (0, -22.6, -7.2), (3.2, -22.4, -5.4)], 0.9, ink, radii=[0.5, 1.0, 0.5])
+            # a shine on the glass
+            tube([(-11.0, -19.6, 6.0), (-9.0, -19.8, 9.4), (-5.6, -19.8, 12.0)], 0.7, fc.spark, radii=[0.4, 1.0, 0.4])
+        w = L.group(L.collect(face), at=(0, 0.6, -1.0))
+        w.scale = (1.17, 1.0, 1.17)
+        # his lamp
+        L.group(L.collect(lambda: (
+            smooth_lathe([(2.6, -5), (4.8, -4.4), (5.6, 0), (7.6, 4.2), (7.8, 5.6), (5, 5)], copper),
+            torus(7.6, 1.1, pol, at=(0, 0, 5.4)), ball(1, warm, at=(0, 0, 4.6), scale=(6.6, 6.6, 3.4)))), at=on(26, 58, HR + 5.4), rot=(80, 0, 16))
+        limb(au, [on(28, 64, HR - 1), on(27, 62, HR + 5)], 2.0)
+        # the valve behind
+        cyl(3.4, 5, copper, at=on(58, 44, HR + 1), rot=(-46, 0, 58), bevel=1)
+        torus(3.4, 0.9, pol, at=on(58, 44, HR + 3.2), rot=(46, 0, 58))
+
+    with f.part('head', (3, 0, 72)):
+        L.group(L.collect(helmet), **turned)
+    lidm = glow('#8FF0E6', 0.95, base='#8FF0E6')
+    with f.part('lids', (3, -18, 94)):
+        L.group(L.collect(lambda: [fc.lid(x * 1.17, -20.0, 0.9, 5.4, 7.5, lidm, w=1.6) for x in (-6.0, 6.0)]), **turned)
+    with f.part('grin', (10, -20, 78)):
+        L.group(L.collect(lambda: fc.grin(0, -22.4, -8.8, 5.8, 5.2)), **turned)
+
+    # the friend: he sits on the helmet, holds on with all arms but one
+    SA, SE = -38, 62
+    top = Vector(on(SA, SE)).normalized()
+    side = Vector((0, 0, 1)).cross(top).normalized()
+    up = top.cross(side)
+
+    def lay(turn, far, lift):
+        """From the friend's seat over the brass: turn round him, how far (degrees)."""
+        d = side * math.cos(turn) + up * math.sin(turn)
+        k = math.radians(far)
+        return tuple((top * math.cos(k) + d * math.sin(k)) * (HR + lift))
+
+    def octo():
+        for i, turn in enumerate((-2.75, -2.05, -1.35, -0.6, 0.35, 2.7)):
+            pts = [lay(turn + 0.34 * math.sin(j * 1.15 + i), 7 + j * (6.6 if i % 2 else 5.7), 1.9 - 0.12 * j) for j in range(6)]
+            end = lay(turn + 0.5, 7 + 5 * (6.6 if i % 2 else 5.7), 3.6)
+            tube(pts + [end], 2.6, violet, radii=[1.25, 1.1, 0.95, 0.8, 0.62, 0.45, 0.3])
+            for j in (2, 3, 4):
+                ball(0.75, pink, at=lay(turn + 0.34 * math.sin(j * 1.15 + i) + 0.10, 7 + j * (6.6 if i % 2 else 5.7), 3.6 - 0.3 * j), detail=2)
+        c = top * (HR + 7.6)
+        g = L.collect(lambda: (
+            ball(1, violet, at=(0, 0, 3.0), scale=(8.6, 8.0, 8.8), detail=5), ball(1, violet, at=(0, -0.4, -2.6), scale=(7.0, 6.6, 4.6)),
+            [ball(1, pink, at=(x, y, z), scale=(r, r, r * 0.6), detail=3) for x, y, z, r in ((-4.4, -3.4, 9.2, 1.5), (0.6, -3.2, 11.0, 1.2), (4.6, -2.8, 9.0, 1.0))],
+            [(ball(1, white, at=(x, -6.7, 1.6), scale=(3.1, 1.8, 3.5)), ball(1, ink, at=(x + 0.5, -8.1, 1.4), scale=(1.9, 0.9, 2.4)), ball(0.75, fc.spark, at=(x - 0.1, -9.0, 2.5), detail=2)) for x in (-3.5, 3.5)],
+            [ball(1, pink, at=(x, -6.5, -2.0), scale=(1.5, 0.8, 0.9)) for x in (-5.4, 5.4)],
+            tube([(-1.2, -7.6, -2.0), (0, -7.8, -2.8), (1.2, -7.6, -2.0)], 0.5, ink)))
+        # he looks out at us, not where his friend looks
+        L.group(g, at=tuple(c), rot=(-6, -14, -14))
+    sx, sy, sz = Vector((HX, 0, HZ)) + top * HR
+    with f.part('octo', (sx - 6, -8, sz - 1)):
+        L.group(L.collect(octo), **turned)
+    with f.part('octoarm', (sx - 11, sy - 4, sz + 5)):
+        base = Vector((sx - 11, sy - 3, sz + 4))
+        pts = [tuple(base + Vector(v)) for v in ((2, 0, -1), (-4, -1, 0), (-8.4, -2, 4), (-9.6, -2.4, 9.4), (-7.4, -2.4, 13), (-4.6, -2.4, 12), (-5.4, -2.4, 9.8))]
+        tube(pts, 2.4, violet, radii=[1.25, 1.1, 0.95, 0.8, 0.65, 0.5, 0.35])
+        for i, p in enumerate(K.spline(pts, 13)[3:9]):
+            ball(0.8 - 0.05 * i, pink, at=(p[0] + 0.7, p[1] - 1.9 + 0.12 * i, p[2]), detail=2)
+    with f.part('armR', (9, -3, 51)):
+        sleeve([(10, -3, 50), (20, -10, 43), (30, -16, 46)], 4.4)
+        torus(4.9, 1.7, pol, at=(30, -16.2, 45.8), rot=(0, 72, 0))
+    for n, s in (('jawB', -1), ('jawA', 1)):
+        with f.part(n, (36, -20, 47)):
+            def jaw(s=s):
+                # half of a great lobster's claw, edged with gold: shut, the two make a point
+                if s > 0:
+                    pts = [(-3.0, -3), (3.2, -3), (6.2, 8), (8.8, 18), (8.6, 28), (5.6, 38), (1.2, 47.5), (0.2, 38), (-1.4, 30), (0.2, 24), (-2.0, 18), (-2.4, 8)]
+                else:
+                    pts = [(-3.0, -3), (3.0, -3), (2.2, 10), (0.6, 18), (1.8, 25), (0.2, 31), (0.6, 38), (-1.2, 46.5), (-4.6, 37), (-6.6, 27), (-6.0, 15), (-3.8, 6)]
+                extrude([(a, b) for a, b in soft(pts, 1)], 5.4 if s > 0 else 4.6, claw if s > 0 else claw2, bevel=1.9)
+                for x, z in (((-1.2, 12), (-1.4, 17), (-0.4, 22), (0.0, 28), (0.2, 34)) if s > 0 else ((1.8, 8), (1.4, 13), (1.2, 19), (1.4, 25), (0.8, 32))):
+                    ball(1.35, white, at=(x, -0.6, z), detail=3)
+                back = [(x, -2.4, z) for x, z in (((4.6, 3), (7.6, 14), (7.7, 26), (4.9, 37), (1.4, 45)) if s > 0 else ((-3.4, 6), (-5.4, 15), (-5.7, 27), (-3.9, 37), (-1.2, 45)))]
+                tube(back, 0.95, pol, radii=[1.1, 1, 1, 0.8, 0.4])
+                for x, z, r in (((3.2, 10, 1.5), (4.6, 17, 1.8), (4.2, 25, 1.4)) if s > 0 else ((-2.4, 14, 1.2), (-2.6, 22, 1.3))):
+                    ball(1, claw2 if s > 0 else claw, at=(x, -3.0, z), scale=(r, 0.8, r), detail=3)
+            L.group(L.collect(jaw), at=(36, -20 - s * 1.7, 47), rot=(0, 42 + s * 13, 0))
+            if s > 0:
+                cyl(5.0, 9, au, at=(36, -20, 47), rot=(90, 0, 0), bevel=1.4)
+                stone(2.6, 2.6, tones('#18D8D0', '#046A74', '#C8FFF6', 0.6), pol, (36, -25, 47), claws=0)
+    with f.part('hand', (36, -22, 46)):
+        mitt(au, (34.4, -25, 42.6), 6.6, -1)
+    with f.part('outfit', (0, 0, 52)):
+        # what the sea gave him: two strings of pearls, a star, a golden anchor
+        for n_, z0, dip in ((17, 50.2, 3.0), (21, 46.6, 6.0)):
+            for i in range(n_):
+                r = math.radians(-96 + 192 * i / (n_ - 1))
+                e = math.cos(r / 1.1) ** 2 if abs(r) < 1.6 else 0
+                rad = 18.6 + (2.2 if dip > 4 else 0)
+                ball(1.75 if i % 2 else 1.4, white, at=(rad * math.sin(r), -rad * math.cos(r), z0 - dip * e), detail=3)
+        at = (0, -21.6, 34.6)
+        tube([(at[0], at[1], at[2] + 6), (at[0], at[1], at[2] - 7)], 1.3, pol)
+        tube([(-6.6, at[1], at[2] - 2.6), (-4.4, at[1], at[2] - 6.2), (0, at[1], at[2] - 7.8), (4.4, at[1], at[2] - 6.2), (6.6, at[1], at[2] - 2.6)], 1.3, pol)
+        tube([(-3.6, at[1], at[2] + 3), (3.6, at[1], at[2] + 3)], 1.1, pol)
+        torus(2.0, 0.8, pol, at=(0, at[1], at[2] + 7.4), rot=(90, 0, 0))
+        extrude(soft(star_points(6.4, 2.9), 1), 2.6, claw2, at=(-14.4, -16.8, 51.6), rot=(-18, 12, -40), bevel=1.1)
+        ball(1.4, pol, at=(-15.2, -18.6, 52), detail=3)
+    f.point('tip', (36 + 47 * math.sin(math.radians(42)), -20, 47 + 47 * math.cos(math.radians(42))))
+    return f
+
+
 # ---------------------------------------------------------------- lights, painted
 def hexed(c):
     return tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
@@ -770,16 +1203,57 @@ def scene_rosequartz(which):
         L.group(L.collect(lambda: (petal(0.5, 0, l, l * 0.34, green, 0.12, 0.3, cup=0.3, thick=0.8), tube([(0, -1.2, 1), (0, -4 - l * 0.02, l * 0.5), (0, -8.0, l * 0.86)], 0.55, rg, radii=[1.3, 0.9, 0.2]))), at=(x, -1, z), rot=(0, a, 0))
 
 
-CAST = {'clockprince': clockprince, 'rosequartz': rosequartz}
-FX = {'clockprince': fx_clockprince, 'rosequartz': fx_rosequartz}
+def fx_sungolem():
+    def rays(d, m, k):
+        for i in range(32):
+            a = math.tau * i / 32
+            long, w = ((58, 1.9), (44, 1.2), (51, 1.5), (44, 1.2))[i % 4]
+            r0 = 34 if i % 2 == 0 else 36
+            c, s_ = math.cos(a), math.sin(a)
+            d.polygon([(m + r0 * k * c - w * k * s_, m + r0 * k * s_ + w * k * c), (m + long * k * c, m + long * k * s_), (m + r0 * k * c + w * k * s_, m + r0 * k * s_ - w * k * c)], fill=255)
+        for r, w in ((31.5, 1.3), (62, 0.5)):
+            d.ellipse([m - r * k, m - r * k, m + r * k, m + r * k], outline=230, width=max(1, int(w * k)))
+    light_ring('sungolem_halo', (0, -70), 65, rays, '#FFAE1E', 1.5)
+    # the glyphs, when their turn has come: the same lines, full of light
+    fig = CAST['sungolem']()
+    for name, (key, x, y, z, _, on) in PLACES.items():
+        cx, cy = fig.see((x, y, z))
+        ax = math.cos(math.radians(16))
+
+        def draw(d, m, k):
+            for line in GLYPHS[key]:
+                d.line([(m + a * ax * k, m - b * k) for a, b in line], fill=255, width=int(1.7 * k), joint='curve')
+        light_ring(f'sungolem_{name}', (cx, cy), 9, draw, '#FF9A12', 3.0, blur=1.0, quality=66)
+
+
+def scene_sungolem(which):
+    # the crest of a dune, blown by the wind, laid across the stage
+    m = K.vcol(rough=0.9, coat=0.0, bump=0.12, bump_scale=60)
+    low, mid, high = (K.lin(c) for c in ('#A85A22', '#E8A450', '#FFDFA0'))
+
+    def fn(u, v):
+        x = (u - 0.5) * 210
+        y = -58 + 74 * v
+        top = 13 * math.exp(-((x + 4) / 46) ** 2) + 5 * math.exp(-((x - 70) / 26) ** 2) + 4 * math.exp(-((x + 78) / 24) ** 2)
+        ripple = 0.9 * math.sin(y * 0.95 + 1.6 * math.sin(x * 0.07) + x * 0.10) * (1 - 0.6 * v)
+        z = top * math.sin(math.pi * min(1, 0.15 + v * 0.62)) - 10 * (1 - v) ** 2 + ripple
+        q = min(1, max(0, 0.35 + ripple * 0.32 + 0.35 * v))
+        a, b, c = (low, mid, q * 2) if q < 0.5 else (mid, high, q * 2 - 1)
+        return (x, y, z), tuple(a[i] * (1 - c) + b[i] * c for i in range(3)) + (1.0,)
+    K.surface(260, 120, fn, m, wrap=False)
+
+
+CAST = {'clockprince': clockprince, 'rosequartz': rosequartz, 'sungolem': sungolem, 'deepdiver': deepdiver}
+FX = {'clockprince': fx_clockprince, 'rosequartz': fx_rosequartz, 'sungolem': fx_sungolem}
 SCENE = {'clockprince': (scene_clockprince, ('xdial', 'xhand'), 3.0),
-         'rosequartz': (scene_rosequartz, ('xpetal', 'xbud', 'xstem'), 3.6)}
+         'rosequartz': (scene_rosequartz, ('xpetal', 'xbud', 'xstem'), 3.6),
+         'sungolem': (scene_sungolem, ('xdune',), 2.6)}
 # what is seen small, behind others or for a moment may be coarser: 230 KB for a skin
-QUALITY = {'rosequartz_outfit': 74, 'clockprince_wheel': 66, 'clockprince_xdial': 62, 'clockprince_cape': 76, 'clockprince_outfit': 70}
+QUALITY = {'sungolem_disc': 72, 'sungolem_body': 78, 'rosequartz_outfit': 74, 'clockprince_wheel': 66, 'clockprince_xdial': 62, 'clockprince_cape': 76, 'clockprince_outfit': 70}
 old_save = B.save
 B.save = lambda img, name, quality=82: old_save(img, name, QUALITY.get(name.split('/')[-1], quality))
-B.FACE.update({'clockprince': 'body', 'rosequartz': 'head'})
-B.EXTRA |= {'outfit', 'lids', 'grin'}
+B.FACE.update({'clockprince': 'body', 'rosequartz': 'head', 'sungolem': 'body', 'deepdiver': 'head'})
+B.EXTRA |= {'outfit', 'lids', 'grin', 'scarab', 'octoarm'}
 
 
 def scene(who, names=()):
@@ -787,6 +1261,19 @@ def scene(who, names=()):
     for n in all_:
         if not names or n in names:
             B.shot(f'{who}_{n}', lambda n=n: make(n), px=px, samples=24, line=1.2, group_='buddy', quality=74, up=40)
+            if n == 'xdune':
+                # it goes on past both edges, and runs out into the sand before it
+                path = os.path.join(rig.ASSETS, 'buddy', f'{who}_{n}.webp')
+                img = Image.open(path).convert('RGBA')
+                w, h = img.size
+                fade = Image.new('L', (1, h))
+                for y in range(h):
+                    fade.putpixel((0, y), int(255 * max(0, min(1, (0.80 - y / h) / 0.42))))
+                img.putalpha(ImageChops.multiply(img.getchannel('A'), fade.resize((w, h))))
+                img = img.crop((8, 0, w - 8, h))
+                img.save(path, 'WEBP', quality=76, method=6)
+                b = json.load(open(B.BOXES))[f'{who}_{n}']['box']
+                B.note(f'{who}_{n}', [round(b[0] + 8 / px, 2), b[1], round(b[2] - 16 / px, 2), b[3]])
 
 
 def look(who, px):
@@ -821,5 +1308,5 @@ if __name__ == '__main__':
         look(args[0], float(os.environ.get('LOOK', 2.6)))
     else:
         # sharper where the 230 KB allow it: a skin is seen large when it is won
-        B.PX = {'rosequartz': 5.4}.get(args[0] if args else '', 4.48)
+        B.PX = {'rosequartz': 5.4, 'sungolem': 4.9}.get(args[0] if args else '', 4.48)
         R.run('buddyskin_a', '../skins/_boxesA', CAST, {}, None)
