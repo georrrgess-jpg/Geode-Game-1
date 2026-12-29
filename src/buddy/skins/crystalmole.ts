@@ -2,7 +2,7 @@
 import * as B from './_boxesD';
 import { sprite } from '../../render/sprites';
 import { acting, clamp, CUSHION, easeInOut, easeOutBack, easeOutCubic, jolt, play, SEAT, span, TAU, type Hatch } from '../cast/_hatch';
-import { breath, FOLDED, habit, hold, smooth, type BuddyModule } from '../cast/_kit';
+import { breath, FOLDED, habit, hold, smooth, type BuddyModule, type SetPart } from '../cast/_kit';
 import { partsOf } from '../cast/_kitNew';
 import type { BuddySkin } from './types';
 
@@ -32,13 +32,19 @@ const own = { starsglint: glint, gem, spikes };
 /** Where light catches: the crown, the stone on his breast, the lance, the cart. */
 const LIT = [[-24, -106], [3, -122], [26, -110], [78, -50], [10, -34], [-60, -46], [-72, -38]] as const;
 
+/** The cart and what lies in it: the gems are drawn first, so they cannot hang on it. */
+function roll(set: SetPart, dx: number, dy: number, turn: number): void {
+  set('cart', dx, dy, turn);
+  set('cartgems', dx + 15 * turn, dy, turn);
+}
+
 const crystalmole: BuddyModule = {
   id: 'crystalmole',
   pack: 'buddy-crystalmole',
   size: 1,
   parts: partsOf(B, 'crystalmole', [
     ['aura', null, 'aura'], ['halo', 'aura'], ['spikes', null, 'effect'], ['cape', 'aura'], ['tails', 'aura'], ['legL', 'aura'], ['legR', 'aura'], ['body', 'aura'], ['outfit', 'aura', 'outfit'], ['head', 'aura'],
-    ['lids', 'head'], ['grin', 'head'], ['crown', 'head'], ['cartgems', 'cart'], ['cart', null], ['wheelA', 'cart'], ['wheelB', 'cart'], ['armL', 'aura'], ['padL', 'aura'], ['drill', 'aura'], ['armR', 'aura'], ['padR', 'aura'], ['gem', null], ['starsglint', null],
+    ['lids', 'head'], ['grin', 'head'], ['crown', 'head'], ['cartgems', null], ['cart', null], ['wheelA', 'cart'], ['wheelB', 'cart'], ['armL', 'aura'], ['padL', 'aura'], ['drill', 'aura'], ['armR', 'aura'], ['padR', 'aura'], ['gem', null], ['starsglint', null],
   ]),
   poses: {
     idle: { ...own, lids, grin: FOLDED },
@@ -101,7 +107,7 @@ const crystalmole: BuddyModule = {
     const caught = clamp((p - 0.72) / 0.28, 0, 1);
     if (caught > 0) {
       const j = jolt(caught, 0, 0.7, 3);
-      set('cart', 0, 1.2 * j, 0.02 * j);
+      roll(set, 0, 1.2 * j, 0.02 * j);
       set('cartgems', 0, -5 * hold(clamp(caught * 2, 0, 1), 0.4), 0.03 * j);
       set('crown', 0, -2 * hold(clamp(caught * 2, 0, 1), 0.4), 0);
       size(glint, 1.6 * hold(caught, 0.25));
@@ -124,7 +130,7 @@ const crystalmole: BuddyModule = {
     spikes[3] = 1.75 * Math.min(1, grow * 1.4);
     spikes[4] = 2.35 * grow;
     const hop = Math.sin(clamp(after / 0.7, 0, 1) * Math.PI);
-    set('cart', 0, -5 * hop, -0.05 * hop);
+    roll(set, 0, -5 * hop, -0.05 * hop);
     set('cartgems', 0, -15 * hop, 0.06 * j);
     set('wheelA', 0, 0, 2 * after);
     set('wheelB', 0, 0, 2 * after);
@@ -179,12 +185,12 @@ const crystalmole: BuddyModule = {
         const down = easeInOut(span(at, BANG + 0.75, CROWN)) ** 1.5;
         set('crown', 2.5 * Math.sin(at * 3) * (1 - down), -92 * (1 - down) + 2 * land, 0.16 * Math.sin(at * 2.4) * (1 - down));
         size(tuft, span(at, BANG + 0.6, BANG + 0.9));
-        const roll = easeOutCubic(span(at, CART, CART + 0.75));
-        set('cart', -120 * (1 - roll), 0, 0.03 * jolt(at, CART + 0.7, 0.4, 3));
-        set('wheelA', 0, 0, 18 * roll);
-        set('wheelB', 0, 0, 18 * roll);
+        const near = easeOutCubic(span(at, CART, CART + 0.75));
+        roll(set, -120 * (1 - near), 0, 0.03 * jolt(at, CART + 0.7, 0.4, 3));
+        set('wheelA', 0, 0, 18 * near);
+        set('wheelB', 0, 0, 18 * near);
         set('cartgems', 0, -6 * Math.abs(jolt(at, CART + 0.6, 0.5, 3)), 0.05 * jolt(at, CART + 0.6, 0.5, 3));
-        set('armL', 0, 0, -0.5 * (1 - roll));
+        set('armL', 0, 0, -0.5 * (1 - near));
         const shine = hold(span(at, CROWN, CROWN + 0.6), 0.3);
         size(glint, 2.4 * shine);
         set('starsglint', 3, -48, t * 2);
