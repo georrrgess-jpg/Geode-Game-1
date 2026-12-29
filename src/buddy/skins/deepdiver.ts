@@ -107,7 +107,7 @@ const diver: BuddyModule = {
     assets: ['buddy/deepdiver_xreef', 'buddy/deepdiver_xshade', 'buddy/deepdiver_halo', 'buddy/deepdiver_halobeam', 'buddy/deepdiver_octo', 'buddy/deepdiver_octoarm', 'buddy/deepdiver_bubA'],
     build(s) {
       const { ctx } = s;
-      const k = Math.min(s.w / 178, (s.h * 0.94) / 186);
+      const k = Math.min(s.w / 184, (s.h * 0.94) / 178);
       const half = s.w / 2 / k;
       const top = -(s.h * 0.5 + 72 * k) / k;
       const low = (s.h * 0.5 - 72 * k) / k;
