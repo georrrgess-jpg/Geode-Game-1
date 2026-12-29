@@ -282,7 +282,7 @@ const scene: VaultScene = {
           s.camera(0);
         }
         const wet = clamp01((t - 0.16) / 0.4);
-        s.dim(0.46 * wet);
+        s.dim(0.46 * wet - 0.32 * clamp01((t - OPEN) / 0.5));
         s.camera(sink * easeInOut(clamp01((t - 0.3) / 0.9)));
         wall(t, wet);
         fx.glow(s.x, s.y, 250 * u, '#3f9dff', 0.3 * wet);

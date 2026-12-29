@@ -37,15 +37,15 @@ function scatter(seed: number): () => number {
 
 let sky: HTMLCanvasElement | null = null;
 
-/** A galaxy: sea-night blue, clouds of gold, pearl and teal wound in two arms, and stars. */
+/** A galaxy: deep night, clouds of violet, rose, gold and teal wound in two arms, and stars. */
 export function galaxy(): HTMLCanvasElement {
   sky ??= canvas(640, (ctx) => {
     const rnd = scatter(77);
     const c = 320;
     const base = ctx.createRadialGradient(c, c, 0, c, c, 450);
-    base.addColorStop(0, '#1c6f7c');
-    base.addColorStop(0.4, '#0d3a52');
-    base.addColorStop(1, '#041524');
+    base.addColorStop(0, '#5a3fb0');
+    base.addColorStop(0.4, '#241a66');
+    base.addColorStop(1, '#0a0828');
     ctx.fillStyle = base;
     ctx.fillRect(0, 0, 640, 640);
     ctx.globalCompositeOperation = 'lighter';
@@ -56,7 +56,7 @@ export function galaxy(): HTMLCanvasElement {
       ctx.fillStyle = g;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
     };
-    const colours = ['255,196,92', '60,214,214', '255,238,206', '255,150,120', '80,240,190'];
+    const colours = ['255,176,92', '150,96,255', '90,190,255', '255,110,190', '110,240,230'];
     for (let arm = 0; arm < 2; arm++) {
       for (let i = 0; i < 46; i++) {
         const t = i / 46;
@@ -126,6 +126,8 @@ export interface CosmosFrame {
   k: number;
   /** 0 while arriving; 1 once the hammer is out and the sky stays on as its backdrop. */
   after: number;
+  /** How much of the sky is left: it draws back when the hall is to be seen. */
+  sky?: number;
 }
 
 export interface Cosmos {
@@ -146,10 +148,10 @@ export function createCosmos(skinId: string): Cosmos {
       const side = Math.hypot(w, h) * 1.04;
       const zoom = after ? 1 : 1.5 - 0.5 * easeOut(clamp01(k * 1.6));
       ctx.save();
-      ctx.globalAlpha = after ? 1 : clamp01(k * 7);
+      ctx.globalAlpha = (after ? 1 : clamp01(k * 7)) * (f.sky ?? 1);
       ctx.translate(w / 2, h / 2);
       ctx.rotate(time * 0.06 + (after ? 0 : k * k * 1.6));
-      ctx.drawImage(galaxy(), (-side * zoom) / 2, (-side * zoom) / 2, side * zoom, side * zoom);
+      if (ctx.globalAlpha > 0) ctx.drawImage(galaxy(), (-side * zoom) / 2, (-side * zoom) / 2, side * zoom, side * zoom);
       ctx.restore();
 
       // the gyroscope: in from beyond the screen, spinning ever faster
@@ -160,7 +162,7 @@ export function createCosmos(skinId: string): Cosmos {
           const spin = time * (0.5 + i * 0.3) + (after ? 0 : k * k * 11 * (i % 2 ? -1 : 1));
           const tilt = 0.24 + 0.7 * Math.abs(Math.cos(time * (0.55 + i * 0.17) + i * 2.1 + (after ? 0 : k * 5)));
           ctx.save();
-          ctx.globalAlpha = after ? 0.5 : clamp01(k * 4 - i * 0.3);
+          ctx.globalAlpha = after ? 0.8 : clamp01(k * 4 - i * 0.3);
           ctx.translate(x, y);
           ctx.rotate((i * Math.PI) / 3 + time * 0.14);
           ctx.scale(1, tilt);

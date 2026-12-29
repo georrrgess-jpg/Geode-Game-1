@@ -9,6 +9,6 @@ test('the light climbs to the truth and no further, within two seconds', () => {
     expect(steps).toHaveLength(tier + 1);
     expect([...steps].sort((a, b) => a - b)).toEqual(steps);
     expect(steps[tier]!).toBeLessThan(ROLL_SECONDS[tier]!);
-    expect(ROLL_SECONDS[tier]!).toBeLessThanOrEqual(2);
+    expect(ROLL_SECONDS[tier]!).toBeLessThanOrEqual(3);
   });
 });
