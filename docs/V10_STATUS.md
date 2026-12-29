@@ -44,7 +44,13 @@ Read this first when picking the work up. The rules for working beside other cha
 - On `6b38b3d`, the first half of the join, in a separate session: break-cost 8, buddies 24, hammers 34, paint-budget 14, smooth 2, vault 28, upgrades 39 passed;
   skins 18 of 19, the one failure being the number of skins written in the test (68), now 72.
 - On `7743262`, three quarters of the join: 27 of the paint-budget, buddies, skins and vault tests passed with no failure before the time limit of the run.
-- The browser tests of the final commit ran in three separate sessions at the end of the hour; their results follow below when they came.
+- On `6b38b3d`, in separate sessions: geode 25, newcomer 8, journey 25, titan 15, dig 18, goals 8, skills 8, aims 7, intro 12, saves 8, missing 6, shelf 28,
+  rewards 16: **184 of 184**. With `LAYOUT_FULL=1`: layout-gate 28 of 28, scroll 10 of 10 (the rest of scroll not reached), overlap 17 failures in 4 tests:
+  the light bands on the counters ("no screen cuts what moves"), the Deep Dig's floor plate ("no journey, fight or dig cuts"), the level ribbon on the streak
+  at 320x568 ("an evening at place 1"), and the Journey pin on the Great Geode's prize at 390x745. All four were mended by their teams after `6b38b3d`
+  (armory, rock-a, armory, vault-room); see below for the check on the final commit.
+- On the final join (`a84701f`, the code of this commit): those four overlap tests, at the usual sizes (not `LAYOUT_FULL`): **7 of 7 passed**.
+- The other browser tests of the final commit ran in three separate sessions at the very end of the hour; whatever they report after 23:51 UTC is for the next chat to read.
 
 ## Open, for the next round
 - **Reduced motion on the bench**: a crack still plays the whole swing, the shards, the streaks of light, and on a golden rock a dark frame and then a
