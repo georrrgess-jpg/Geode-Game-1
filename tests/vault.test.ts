@@ -31,8 +31,8 @@ function bench(patch: Partial<VaultSave> = {}, day = '2026-03-01', skins?: reado
 const withKeys = (n: number, patch: Partial<VaultSave> = {}, skins?: readonly SkinDef[]) =>
   bench({ keys: n, keysEarned: n, ...patch }, undefined, skins);
 
-/** The cabinet as version 8 plans it: 67 skins in the vault and one from the Titans. */
-const PLAN: Record<SkinRarity, number> = { COMMON: 11, RARE: 14, EPIC: 16, LEGENDARY: 14, CELESTIAL: 9, PRIMORDIAL: 3 };
+/** The cabinet as version 10 plans it: 71 skins in the vault and one from the Titans. */
+const PLAN: Record<SkinRarity, number> = { COMMON: 11, RARE: 15, EPIC: 17, LEGENDARY: 15, CELESTIAL: 10, PRIMORDIAL: 3 };
 const FULL: readonly SkinDef[] = [
   ...SKIN_RARITIES.flatMap((rarity) => Array.from({ length: PLAN[rarity] }, (_, i): SkinDef => ({ id: `${rarity}${i}`, name: rarity, rarity, blurb: '' }))),
   { id: 'fist', name: 'Fist', rarity: 'LEGENDARY', blurb: '', source: 'titan' },
@@ -88,7 +88,7 @@ describe('the odds', () => {
     }
   });
 
-  it('fills the whole cabinet of 67 after a median of about 900 opens', () => {
+  it('fills the whole cabinet of 71 after a median of about 900 opens', () => {
     const vaultIds = FULL.filter(inVault).map((s) => s.id);
     const opens: number[] = [];
     const firstPrimordial: number[] = [];
@@ -102,7 +102,7 @@ describe('the odds', () => {
         if (save.dust >= missing) break;
       }
       opens.push(save.opens);
-      expect(vaultIds.length).toBe(67);
+      expect(vaultIds.length).toBe(71);
     }
     const mid = (list: number[]): number => list.sort((a, b) => a - b)[list.length >> 1]!;
     expect(mid(opens), 'median opens to fill the cabinet').toBeGreaterThanOrEqual(800);
