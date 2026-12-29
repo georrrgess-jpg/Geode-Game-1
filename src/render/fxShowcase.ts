@@ -31,12 +31,9 @@ const LOOKS: Record<ShowWord, WordLook> = {
   best: { text: 'New best', size: 15, fill: ['#FFE98A', '#FFB21A'], stamp: true },
 };
 
-/** A great word has its own way of coming: struck letter by letter, written by a point of light, or filled like a mould. */
-const STAMPED = 0.06;
+/** A great word has its own way of coming: written by a point of light, or filled like a mould. */
 const WRITTEN = 0.62;
 const POURED = 0.32;
-/** Where each letter of a word begins on its picture (css px), and where the last one ends. */
-const cuts = new Map<ShowWord, number[]>();
 
 const OUTLINE = 5;
 const sprites = new Map<string, HTMLCanvasElement>();
@@ -67,12 +64,6 @@ function wordSprite(word: ShowWord, dpr: number): HTMLCanvasElement {
   c.font = displayFont(size);
   const x = w / 2;
   const y = (h - depth) / 2;
-  if (word === 'mythic') {
-    const from = x - c.measureText(look.text).width / 2;
-    const at = [0];
-    for (let i = 1; i < look.text.length; i++) at.push(from + c.measureText(look.text.slice(0, i)).width);
-    cuts.set(word, [...at, w]);
-  }
   const g = c.createLinearGradient(0, y - size * 0.42, 0, y + size * 0.42);
   g.addColorStop(0, look.fill[0]);
   g.addColorStop(1, look.fill[1]);
@@ -141,11 +132,22 @@ export function drawWord(
   ctx.translate(x, y - out * 4);
   ctx.rotate(calm ? 0 : lean);
   ctx.scale(s * (1 + squash), s * (1 - squash));
+  const flare = word === 'mythic' && !calm ? 1 - age / 0.45 : 0;
+  if (flare > 0) {
+    // it comes in a burst of light
+    const base = ctx.globalAlpha;
+    const [gw, gh] = [w * (1.5 - 0.4 * flare), h * 2.1];
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = base * flare * 0.9;
+    ctx.drawImage(glowSprite('#FFB54A'), -gw / 2, -gh / 2, gw, gh);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = base;
+  }
   ctx.drawImage(img, -w / 2, -h / 2, w, h);
   ctx.restore();
 }
 
-const COMES: Partial<Record<ShowWord, 'stamped' | 'written' | 'poured'>> = { mythic: 'stamped', radiant: 'written', golden: 'poured' };
+const COMES: Partial<Record<ShowWord, 'written' | 'poured'>> = { radiant: 'written', golden: 'poured' };
 
 function comeIn(
   ctx: Ctx, word: ShowWord, img: HTMLCanvasElement, dpr: number, x: number, y: number, w: number, h: number, s: number, age: number, life: number,
@@ -156,33 +158,7 @@ function comeIn(
   ctx.translate(x, y - out * 4);
   ctx.scale(s, s);
   const way = COMES[word];
-  const at = cuts.get(word);
-  if (way === 'stamped' && at) {
-    const n = at.length - 1;
-    for (let i = 0; i < n; i++) {
-      const t = age - i * STAMPED;
-      if (t <= 0) break;
-      const k = clamp(t / 0.08, 0, 1);
-      // each comes down from above the page, bites, and the word shivers under it
-      const big = 1 + 0.75 * (1 - k) * (1 - k);
-      const jolt = t < 0.2 ? Math.sin(t * 60) * Math.exp(-t * 22) * 1.6 : 0;
-      const left = at[i]!;
-      const wide = at[i + 1]! - left;
-      ctx.save();
-      ctx.globalAlpha = base * clamp(t / 0.03, 0, 1);
-      ctx.translate(left + wide / 2 - w / 2, jolt);
-      ctx.scale(big, big);
-      ctx.drawImage(img, left * dpr, 0, wide * dpr, h * dpr, -wide / 2, -h / 2, wide, h);
-      ctx.restore();
-      if (t < 0.16) {
-        const g = h * (0.5 + t * 2);
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = base * (1 - t / 0.16) * 0.7;
-        ctx.drawImage(glowSprite('#FFB54A'), left + wide / 2 - w / 2 - g, -g, g * 2, g * 2);
-        ctx.globalCompositeOperation = 'source-over';
-      }
-    }
-  } else if (way === 'written') {
+  if (way === 'written') {
     const k = easeInOut(clamp(age / WRITTEN, 0, 1));
     const to = w * k;
     ctx.globalAlpha = base;
