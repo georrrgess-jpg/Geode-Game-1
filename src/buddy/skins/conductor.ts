@@ -390,7 +390,7 @@ const conductor: BuddySkin = {
   id: 'conductor',
   buddy: 'automaton',
   name: 'Brass Conductor',
-  blurb: 'One tap of his baton, and even the rocks come in on time.',
+  blurb: 'A tap of his baton, and rocks come in on time.',
   rarity: 'LEGENDARY',
   module,
   strike(ctx, x, y, age, r) {
