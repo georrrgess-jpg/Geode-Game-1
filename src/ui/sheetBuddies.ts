@@ -172,7 +172,7 @@ export const buddiesSheet: SheetFactory = (ctx) => {
           const low = h - over < 200;
           // his feet clear of his name, also where it takes two lines
           below = Math.max(low ? 46 : 54, plate.offsetHeight + (low ? 14 : 16));
-          size = fitFigure(chosen, w - 8, h - below - 2, 360, masteryProgress(save().owned[chosen]?.rocks ?? 0).step >= TRICK_FROM, looked()?.id ?? null);
+          size = fitFigure(chosen, w - 26, h - below - 2, 360, masteryProgress(save().owned[chosen]?.rocks ?? 0).step >= TRICK_FROM, looked()?.id ?? null);
         }
         const y = h - below;
         // (it never moves, so it is a picture of its own; without it he stands on his cushion)

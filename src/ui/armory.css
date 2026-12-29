@@ -181,7 +181,8 @@
 /* a phone on its side: the stage takes the left half */
 @container shell (max-height: 540px) and (min-width: 500px) {
   .ar .ar-tabs { grid-area: 1 / 2; }
-  .ar .hs-stage { grid-area: 1 / 1 / 3 / 2; margin-bottom: var(--plate); }
+  /* (#hud: a page sets the margins of its parts to nothing) */
+  #hud .ar .hs-stage { grid-area: 1 / 1 / 3 / 2; margin-bottom: var(--plate); }
   .ar .ar-nameplate { grid-area: 2 / 1; align-self: end; }
   .ar .ar-panels { grid-area: 2 / 2; }
 }
