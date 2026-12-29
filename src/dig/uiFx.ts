@@ -41,6 +41,8 @@ export interface Fx {
   /** A damage number jumps out of the block that was hit; several can be up at once. */
   number(at: Spot, text: string, size: number, color: string): void;
   /** Rings and light closing in on a spot: something is about to happen there. */
+  /** What a swing cost, said once under its counter; the next one takes its place. */
+  price(at: Spot, text: string): void;
   gather(at: Spot, radius: number, color: string): void;
   /** Where the blocks are: finds pop up inside it and rays stay over it. */
   arena(box: { left: number; top: number; right: number; bottom: number }): void;
@@ -786,6 +788,10 @@ export function createFx(): Fx {
     },
     number(at, text, size, color) {
       push({ kind: 'num', x: at.x, y: at.y, vx: rnd(-26, 26), angle: rnd(-0.16, 0.16), text, size, color, life: 0.85 });
+    },
+    price(at, text) {
+      parts = parts.filter((p) => p.kind !== 'num' || p.rank !== 1);
+      push({ kind: 'num', x: at.x, y: at.y, text, size: 18, color: '#ffe2b8', life: 0.5, rank: 1 });
     },
     gather(at, radius, color) {
       push({ kind: 'gather', x: at.x, y: at.y, size: radius, color, life: 0.8 });

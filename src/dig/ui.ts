@@ -627,8 +627,8 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
         const at = cellSpot(e.cell);
         board.jolt(e.cell, e.broke || e.power);
         // the price of a swing leaves its counter; what the block took is told by its cracks
-        const price = boxOf(swings);
-        fx.number({ x: price.left + 18, y: price.bottom + 2 }, '-1', 19, '#ffe2b8');
+        // it rises to just under the number, clear of the pickaxe and of the number itself
+        fx.price({ x: spotOf(swingsNum).x, y: boxOf(swings).bottom + 27 }, '-1');
         fx.sparks(at, e.power ? '#ffe27a' : '#fff4dc', e.power ? 14 : 6, e.power ? 380 : 260);
         fx.star(at, s * (e.power ? 0.72 : 0.42), e.power ? '#ffe9a0' : '#fffaf0');
         // on the creature the damage number says it all; no flash over its face
