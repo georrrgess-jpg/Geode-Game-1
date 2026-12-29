@@ -9,7 +9,7 @@ export const SPRITE_BOUNDS: Readonly<Record<string, readonly [number, number, nu
   'geode/1-epic': [6, 1, 90, 90],
   'geode/1-golden': [9, 20, 88, 90],
   'geode/1-half': [11, 23, 80, 91],
-  'geode/1-mythic': [3, 14, 95, 91],
+  'geode/1-mythic': [5, 14, 94, 90],
   'geode/1-rare': [4, 15, 92, 91],
   'geode/1-scar1': [45, 35, 73, 58],
   'geode/1-scar2': [22, 42, 49, 66],
