@@ -10,6 +10,7 @@ import { ROOM } from '../render/hammerSheets';
 import { sprite } from '../render/sprites';
 import type { HammerVisual } from '../shared/types';
 import { clamp01, easeOut } from './art';
+import { drawNeedles, drawQuake, drawShafts, drawTaken, kick, taken, warmLight } from './forgeLight';
 import { drawParts, drawStand, drawStanding, drawStill, onItsWay, STAND_LOW, standOnItsWay, stillBox } from './hammerStand';
 
 type Ctx = CanvasRenderingContext2D;
@@ -275,6 +276,7 @@ export function createForge(o: ForgeOptions): Forge {
   for (const v of [o.visual, o.from]) if (v) silhouette(v, '#FFF3CC');
   for (const c of [...theme.colors, '#FF8A1E', '#FFE9B0', '#FFB02E', '#FFF4D0']) glowSprite(c);
   for (const c of theme.colors) moteSprite(theme.mote, c);
+  warmLight(c1, '#FFB02E');
 
   const paint = (ctx: Ctx, time: number, w: number, h: number, real: number): void => {
     age = real;
@@ -314,6 +316,15 @@ export function createForge(o: ForgeOptions): Forge {
     const jolt = !calm && blowAge >= 0 && blowAge < 0.3 ? (1 - blowAge / 0.3) * (stepped ? 5 : 8) : 0;
     ctx.save();
     if (jolt) ctx.translate(Math.sin(t * 97) * jolt, Math.cos(t * 83) * jolt * 0.7);
+    if (!calm && blowAge >= 0) {
+      const push = kick(blowAge, stepped ? 0.022 + blowAt * 0.012 : 0.035 + blowAt * 0.02);
+      ctx.translate(cx, notch);
+      ctx.scale(push, push);
+      ctx.translate(-cx, -notch);
+    }
+    // after the last blow the hand closes on it
+    const since = t - beat.blows[beat.blows.length - 1]! - (stepped ? 0.35 : 0.2);
+    const held = calm ? 1 : taken(since);
 
     // ---- the room, and the dark that lets the metal glow
     const room = sprite(ROOM.room);
@@ -335,6 +346,10 @@ export function createForge(o: ForgeOptions): Forge {
     blit(ctx, glowSprite('#FF8A1E'), cx, mid, tall * 1.7, (1 - own) * clamp01(t / FLY) * 0.6);
     blit(ctx, glowSprite(c1), cx, mid, tall * (1.6 + flare * 0.25), own * (0.42 + flare * 0.25));
     ctx.globalCompositeOperation = 'source-over';
+    if (!stepped || held > 0) {
+      const burst = calm ? 0.4 : (stepped ? 0 : clamp01((t - beat.out + 0.1) / 0.16)) * (0.55 + flare * 0.35 + 0.25 * Math.exp(-Math.max(0, t - beat.out) * 3));
+      drawShafts(ctx, cx, mid, tall * (1.9 + 0.2 * held), calm ? 0 : t, c1, stepped ? 0.5 * clamp01(held) : burst);
+    }
 
     // ---- the stand, giving under a blow
     const ring = !calm && blowAge > 0 && blowAge < 0.4 ? Math.exp(-blowAge * 12) * Math.sin(blowAge * 56) : 0;
@@ -407,9 +422,11 @@ export function createForge(o: ForgeOptions): Forge {
     const settle = clamp01((t - beat.done) / 0.6);
     const sway = calm ? 0 : Math.sin((t - beat.done) * 1.257) * (has > 0 ? 2 : 6) * settle;
     ctx.save();
-    ctx.translate(cx, notch - lift);
+    // held up it floats a hand's breadth over the stand, and breathes
+    const breath = calm ? 0 : Math.sin((t - beat.done) * 1.9) * settle * 0.006;
+    ctx.translate(cx, notch - lift - tall * (0.035 * held + breath));
     ctx.rotate(lean + ring * 0.02);
-    ctx.scale(1 + ring * 0.015, 1 - ring * 0.035);
+    ctx.scale((1 + ring * 0.03) * (1 + 0.05 * held), (1 - ring * 0.06) * (1 + 0.05 * held));
     if (stepped) {
       stand(o.visual, sway, t < beat.rise ? has - 1 : has);
       // the new part: white from the last blow, then its own colour
@@ -488,12 +505,16 @@ export function createForge(o: ForgeOptions): Forge {
       ctx.restore();
     }
 
+    if (!calm) drawTaken(ctx, cx, notch - tall * 0.1, mid - tall * 0.02, tall * 0.8, since, c1);
+
     // ---- each blow: a ring, sparks, and its element thrown out
     if (blowAge >= 0 && blowAge < 0.7 && !calm) {
       const part = PART_AT[has - 1] ?? PART_AT[0]!;
       const hy = stepped ? notch - tall * ((part[0] + part[1]) / 2) : notch;
+      drawQuake(ctx, cx, floor - tall * 0.02, tall, blowAge, blowAt * 17);
+      drawNeedles(ctx, cx, hy, tall * (0.62 + blowAt * 0.14), blowAge, stepped ? '#FFB02E' : c1, blowAt * 0.9);
       ctx.globalCompositeOperation = 'lighter';
-      sparks(ctx, cx, hy, tall * 0.34, blowAge, blowAt * 101 + 7, 20 + blowAt * 12);
+      sparks(ctx, cx, hy, tall * (0.36 + blowAt * 0.05), blowAge, blowAt * 101 + 7, 28 + blowAt * 14);
       blit(ctx, glowSprite('#FFF4D0'), cx, hy, tall * 0.5 * (1 + blowAge), 0.55 * (1 - blowAge / 0.18));
       if (!stepped) {
         for (let i = 0; i < 22 + blowAt * 12; i++) {

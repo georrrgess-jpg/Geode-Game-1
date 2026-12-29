@@ -50,7 +50,7 @@ import {
   ANTICIPATION, headPoint, poseLength, RECOIL_TIME, recoilPose, swingKeys, swingPose, twirl,
   type Grip, type Posed, type SwingKeys,
 } from './hammerSwing';
-import { drawSweep, tellBlow } from './hammerStrike';
+import { drawGlint, drawSweep, tellBlow } from './hammerStrike';
 import { makeCanvas, pinDensity, rationed, setSpriteRoom } from './geodeUtil';
 import { tally } from './sprites';
 import { holdStones } from './fxImpact';
@@ -504,8 +504,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         x: k.rest.x,
         y: k.rest.y + Math.sin(clock * 2.1) * k.length * 0.018 * bob,
         angle: k.rest.angle + Math.sin(clock * 1.55) * 0.03 * bob,
-        squash: 1,
-        stretch: 1,
+        squash: 1 + Math.sin(clock * 2.1 + 0.9) * 0.012 * bob, // it breathes
+        stretch: 1 + Math.sin(clock * 2.1 + 0.9) * 0.016 * bob,
         flash: 0,
       };
     }
@@ -919,8 +919,12 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         ctx.translate(-stage.geode.x, -stage.benchY);
       } else if (!reduced && impactAge < 0.3) {
         // squashed under the hammer for as long as it stands there, then a jelly bounce back
-        const q = (lastHitGrade === 'MISS' ? 0.05 : 0.12) * Math.exp(-impactAge * 13) * Math.cos(impactAge * 32);
-        ctx.translate(stage.geode.x, stage.benchY);
+        const weight = lastHitGrade === 'MISS' ? 0.03 : lastHitGrade === 'GOOD' ? 0.1 : 0.15;
+        const q = weight * Math.exp(-impactAge * 13) * Math.cos(impactAge * 32);
+        // it rocks away from the blow, and the cradle hops once under it
+        const hop = impactAge > 0.05 && impactAge < 0.2 ? Math.sin(((impactAge - 0.05) / 0.15) * Math.PI) * weight * 26 : 0;
+        ctx.translate(stage.geode.x, stage.benchY - hop);
+        ctx.rotate(-weight * 0.22 * Math.exp(-impactAge * 11) * Math.sin(impactAge * 30 + 0.6));
         ctx.scale(1 + q, 1 - q);
         ctx.translate(-stage.geode.x, -stage.benchY);
       }
@@ -1014,6 +1018,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       if (near > 0) {
         if (aside) drawAside(ctx, visual, inHand, clock, stage, layout);
         else drawStageHammer(ctx, visual, inHand, clock);
+        if (!aside && !reduced && !view.swing && !view.split && impactAge > RECOIL_TIME) drawGlint(ctx, inHand, clock);
       }
       if (near > 0) benchHeat(ctx, pose, long);
       // the worn skin's own burst where the head landed

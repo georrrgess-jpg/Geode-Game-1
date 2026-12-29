@@ -17,8 +17,10 @@ import {
 } from './fxMath';
 import { glowSprite, puffSprite } from './fxSprites';
 import { makeCanvas } from './geodeUtil';
+import type { HammerPose } from './hammerRenderer';
 import type { Posed, SwingKeys } from './hammerSwing';
 import { addLayer } from './layers';
+import { sprite } from './sprites';
 
 // ---------------------------------------------------------------- the character of each hammer
 
@@ -189,6 +191,72 @@ function paintFlash(): void {
   disc(g, 0, 0, 15, '#FFFFFF');
 }
 
+// ---------------------------------------------------------------- at rest
+
+/** Where the stones of the hammer sit, in hammer lengths from the grip: found in its picture. */
+let stones: Array<readonly [number, number]> = [[-0.22, -0.92], [0.2, -0.84], [0, -0.74]];
+let eye: HTMLCanvasElement | null = null;
+const EYE = 40;
+
+/** The most colourful bright spots of the head, well apart from one another. */
+function findStones(name: string): void {
+  const img = sprite(name);
+  if (!img) return;
+  eye ??= makeCanvas(EYE, EYE);
+  const g = eye.getContext('2d', { willReadFrequently: true });
+  if (!g) return;
+  g.clearRect(0, 0, EYE, EYE);
+  g.drawImage(img, 0, 0, EYE, EYE);
+  let px: Uint8ClampedArray;
+  try {
+    px = g.getImageData(0, 0, EYE, EYE).data;
+  } catch {
+    return;
+  }
+  const spots: Array<{ x: number; y: number; s: number }> = [];
+  // (the picture covers 160 units, its grip is at (80, 134), the head is its upper two thirds)
+  for (let y = 3; y < EYE * 0.55; y++) {
+    for (let x = 3; x < EYE - 3; x++) {
+      const i = (y * EYE + x) * 4;
+      if (px[i + 3]! < 250) continue;
+      const hi = Math.max(px[i]!, px[i + 1]!, px[i + 2]!);
+      const lo = Math.min(px[i]!, px[i + 1]!, px[i + 2]!);
+      // red, green, blue and violet are stones; yellow is only metal
+      const metal = px[i]! > px[i + 2]! && px[i + 1]! > px[i]! * 0.55;
+      spots.push({ x, y, s: (hi - lo) * (metal ? 0.25 : 1) + hi * 0.3 });
+    }
+  }
+  spots.sort((a, b) => b.s - a.s);
+  const found: typeof spots = [];
+  for (const p of spots) {
+    if (found.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > 6)) found.push(p);
+    if (found.length === 4) break;
+  }
+  if (found.length) stones = found.map((p) => [(((p.x + 0.5) / EYE) * 160 - 80) / 100, (((p.y + 0.5) / EYE) * 160 - 134) / 100] as const);
+}
+
+const GLINT_EVERY = 1.9;
+/** The waiting hammer: now one stone catches the light, now another. */
+export function drawGlint(ctx: Ctx, pose: HammerPose, time: number): void {
+  if (!shown) return;
+  const n = Math.floor(time / GLINT_EVERY);
+  const k = (time - n * GLINT_EVERY) / 0.6;
+  if (k >= 1 || hash(n * 3.1) < 0.2) return;
+  const [u, v] = stones[Math.floor(hash(n * 7.7) * stones.length)]!;
+  const L = pose.length;
+  const cos = Math.cos(pose.angle);
+  const sin = Math.sin(pose.angle);
+  const x = pose.x + (u * cos - v * sin) * L;
+  const y = pose.y + (u * sin + v * cos) * L;
+  const up = Math.sin(k * Math.PI);
+  const base = ctx.globalAlpha;
+  const s = L * 0.2 * up;
+  ctx.globalAlpha = base * up;
+  ctx.drawImage(glowSprite(look.main), x - s, y - s, s * 2, s * 2);
+  sparkle(ctx, x, y, L * 0.17 * up, '#FFFFFF', 0.2 + k * 0.7);
+  ctx.globalAlpha = base;
+}
+
 const FLASH = 0.11;
 const SMOKE = '#C9B8A4';
 const ASH = '#8E8794';
@@ -204,6 +272,7 @@ function ready(view: RenderView, stage: Stage, dpr: number): void {
   const meta = skin ? SKIN_META[skin] : undefined;
   const box = meta && (meta.parts.head ?? meta.parts.body);
   girth = box ? clamp((box[2] / 96) * (skinById(skin!)?.rarity === 'PRIMORDIAL' ? 1.2 : 1), 0.95, 1.4) : 1;
+  if (!skin) findStones(`hammer/${visual}`);
   paintSweep(stage.hammer.length * dpr);
   paintFlash();
   for (const c of [look.main, look.deep, look.light, '#FFFFFF', '#FF7A1E', ASH]) glowSprite(c);
