@@ -117,7 +117,7 @@ class Web:
 STONE = {
     6: {'grain': 0.42, 'fine': 0.24, 'pit': (15.0, 0.16, 0.9), 'rise': 0.034, 'coat': 0.22, 'wet': 0.45, 'speck': None},
     7: {'grain': 0.12, 'fine': 0.05, 'pit': None, 'rise': 0.004, 'coat': 0.85, 'wet': 0.05, 'speck': None},
-    8: {'grain': 0.26, 'fine': 0.14, 'pit': (13.0, 0.10, 0.5), 'rise': 0.016, 'coat': 0.45, 'wet': 0.25, 'speck': None},
+    8: {'grain': 0.22, 'fine': 0.12, 'pit': (13.0, 0.10, 0.5), 'rise': 0.011, 'coat': 0.40, 'wet': 0.20, 'speck': None},
     9: {'grain': 0.22, 'fine': 0.20, 'pit': (26.0, 0.34, 0.8), 'rise': 0.024, 'coat': 0.6, 'wet': 0.12, 'speck': None},
 }
 
@@ -550,9 +550,9 @@ def meteor(p):
     q = p @ G.R8
     a = np.arctan2(q[:, 2], q[:, 1])
     flow = np.abs(np.sin(9 * a + 5 * fbm(p, 1.5, 2, 111)))
-    b = b - 0.010 * (1 - flow) ** 3 * smooth(-0.3, 0.4, fbm(p, 1.6, 2, 112) + 0.2)
+    b = b - 0.007 * (1 - flow) ** 3 * smooth(-0.3, 0.4, fbm(p, 1.6, 2, 112) + 0.2)
     f1, f2, _ = cells(p + 0.05 * fbm(p, 3, 2, 113)[:, None], 3.4, 114)
-    b = b + 0.030 * smooth(0.45, 0.0, f1) - 0.012 * smooth(0.12, 0.0, f2 - f1)
+    b = b + 0.016 * smooth(0.45, 0.0, f1) - 0.008 * smooth(0.12, 0.0, f2 - f1)
     return b + 0.008 * fbm(p, 9, 2, 115)
 
 
@@ -653,7 +653,7 @@ def paint_meteor(b):
     pit = np.maximum(smooth(-0.05, -0.16, core), 0.7 * smooth(0.12, 0.4, G._dents(p)))
     paint.put(pit * 0.7, '#161C36', rough=0.6)
     e = b.edge(0.03)
-    paint.put(smooth(0.12, 0.6, e) * 0.85, '#C6D6F4', rough=0.22, metal=0.8)                  # bare iron on the ridges
+    paint.put(smooth(0.12, 0.6, e) * 0.8, '#B4C8F0', rough=0.30, metal=0.4)                  # bare iron on the ridges
     paint.put(smooth(0.12, 0.7, -e) * 0.85, '#0A0E20')
     f1, f2, _ = cells(p + 0.08 * np.stack([fbm(p, 2.4, 2, s) for s in (51, 52, 53)], 1), 1.25, 23)
     some = smooth(-0.1, 0.2, fbm(p, 1.0, 1, 57) + 0.06)
@@ -700,7 +700,7 @@ G.finish = stone
 
 # ====================================================================== the finds
 RARE, EPIC, FIRE = ('#0A6CFF', '#A4ECFF'), ('#8A0CF4', '#EEA0FF'), ('#FF9208', '#FFE478')
-PALE = ('#08B4FF', '#D4FFFF')      # on the blue stone of the meteor
+PALE = ('#18C4FF', '#F2FFFF')      # on the blue stone of the meteor
 DRUSE = {6: ('#F03C04', '#FFC04C'), 7: ('#06B060', '#8CFFC4'), 8: ('#1484FF', '#A4F0FF'), 9: ('#FF3C68', '#FFB4A8')}
 INNER = {6: '#FFB040', 7: '#9CFFB8', 8: '#8CD8FF', 9: '#FFB8A0'}
 
@@ -935,8 +935,8 @@ def make_rare(tier, meta):
     heart = smooth(0.165, 0.185, k) * on
     paint.aga[:, 1] *= 1 - heart
     paint.put(heart, '#0A2E9C', rough=0.3, emit='#0A3AC8', k=0.35)
-    lip = smooth(-0.13, -0.03, wide) * (1 - on)               # burnt or bruised beside the break: the blue stands against it
-    paint.put(lip * (0.85 if tier in (6, 8) else 0.45), '#0B1230' if tier != 9 else '#5A3A34', rough=0.6)
+    lip = smooth(-0.19 if tier == 8 else -0.13, -0.03, wide) * (1 - on)               # burnt or bruised beside the break: the blue stands against it
+    paint.put(lip * (0.95 if tier == 8 else 0.85 if tier == 6 else 0.45), '#070B1E' if tier != 9 else '#5A3A34', rough=0.6)
     paint.emit = paint.emit * (1 - lip * 0.85)[:, None]
     foot = np.array([how.get('foot', 0.0), 0, -0.9])
 
@@ -979,8 +979,9 @@ def make_rare(tier, meta):
             fan = u * math.cos(a) + v * math.sin(a)
             x.add(root + fan * off * 0.8 - w * 0.09, norm(w + fan * off * 4.6), long * (1.5 if j == 0 else rs.uniform(0.6, 1.1)) + 0.10,
                   0.088 if j == 0 else rs.uniform(0.044, 0.066), *hue, glow=0.40, tip=j < 3, point=1.7)
-    y.build(glow=1.0, thick=0.11, milk=0.08)
-    x.build(glow=1.0, thick=0.15, milk=0.06)
+    more = 1.7 if tier == 8 else 1.0
+    y.build(glow=1.0 * more, thick=0.11 * more, milk=0.08)
+    x.build(glow=1.0 * more, thick=0.15 * more, milk=0.06)
     edge = np.where((np.abs(wide) < 0.012) & (k > 0.02) & (k < 0.09) & (b.n @ g.TOCAM > -0.1) & (np.interp(b.p[:, 2], wz, ww) > 0.035))[0]
     pts = np.random.RandomState(3).choice(edge, min(len(edge), 1500), False)
     sugar(where[pts], b.n[pts], 0.0095, '#5FA8FF', '#F2FBFF', tier)
@@ -1143,14 +1144,17 @@ def jewel(at, axis, r, deep, pale):
         lit = float(n @ norm((-0.62, -0.5, 0.6)))
         s = len(pts)
         pts.extend(c), faces.append(list(range(s, s + len(c))))
-        tone.extend([(np.sqrt(dc) * 0.85 + pc * 0.15) * (1.1 if lit > 0.3 else 0.7)] * len(c))
-        own.extend([dc * 0.40 + pc * 0.25 * k * max(0, lit) ** 2] * len(c))
+        flash = [0.25, 1.0, 0.45, 0.75][(len(faces) * 7) % 4]        # neighbours never shine alike: that is what a cut stone is
+        tone.extend([(np.sqrt(dc) * 0.9 + pc * 0.1) * (0.35 + 0.8 * flash)] * len(c))
+        own.extend([dc * (0.10 + 0.55 * flash) + pc * 0.85 * k * (flash > 0.7) * max(0, lit) ** 1.5] * len(c))
 
     for a, b_ in zip(rows, rows[1:]):
         for i in range(16):
             j = (i + 1) % 16
             face([a[i], a[j], b_[i]], 1), face([a[j], b_[j], b_[i]], 1)
-    face(rows[0][::-1], 0), face(rows[-1], 0.6)
+    face(rows[0][::-1], 0)
+    for i in range(8):       # the table, broken up by the star that is seen through it
+        face([at + w * r * 0.48, rows[-1][i * 2], rows[-1][i * 2 + 1], rows[-1][(i * 2 + 2) % 16]], 0.9)
     paint = Paint(len(pts), '#000000', 0.03)
     srgb = lambda c: np.where(c <= 0.0031308, c * 12.92, 1.055 * np.clip(c, 1e-9, None) ** (1 / 2.4) - 0.055)
     paint.col, paint.emit, paint.gro = srgb(np.clip(np.array(tone), 0, 1)), srgb(np.clip(np.array(own), 0, 1)), np.zeros((len(pts), 3))
@@ -1278,7 +1282,7 @@ def shoot(tier, kind, meta, size, samples):
     c.max_bounces, c.transmission_bounces, c.glossy_bounces, c.diffuse_bounces, c.transparent_max_bounces, c.volume_bounces = 9, 8, 3, 2, 6, 0
     c.sample_clamp_indirect, c.caustics_refractive, c.caustics_reflective = 6.0, False, False
     c.adaptive_threshold = 0.03
-    if kind == 'golden':
+    if kind in ('golden', 'studded'):
         g.light_from('gold')
     elif tier == 8:
         g.light_from('night')
@@ -1288,11 +1292,12 @@ def shoot(tier, kind, meta, size, samples):
     getattr(G, f'make_{kind}')(tier, meta)
     if kind == 'scars':
         return
-    bloom = {'common': 0.4 if tier in (6, 8) else 0.0, 'rare': 0.6, 'epic': 0.45, 'mythic': 0.5}.get(kind, 0.0)
-    g.photograph(f'{tier}-{kind}', bloom=bloom, quality=QUALITY.get(kind, 82), ink=6.5 if kind == 'golden' else 4.0)
+    bloom = {'common': 0.4 if tier in (6, 8) else 0.0, 'rare': 0.85 if tier == 8 else 0.6, 'epic': 0.45, 'mythic': 0.5}.get(kind, 0.0)
+    g.photograph(f'{tier}-{kind}', bloom=bloom, quality=QUALITY.get(kind, 82), ink=6.5 if kind == 'golden' else 4.0, bright=1.10 if kind in ('half', 'bowl') else 1.0)
 
 
 QUALITY = {'golden': 74}
+
 
 
 def main(args):
