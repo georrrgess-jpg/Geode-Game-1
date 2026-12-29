@@ -13,13 +13,12 @@ import { starsOf } from '../stars';
 import { cardNode, dustImg, starPip } from '../uiArt';
 import { SKIN_RARITY } from '../types';
 import { canvas, EMBER, REST, restPicture, tintSeam, insets } from './_shell';
-import { GLOW, SEAM } from './roll';
+import { doorCues, GLOW, SEAM, SWING } from './roll';
 import { tierOf, type Find, type Stage } from './stage';
 import type { ScenePlayer, VaultScene } from './types';
 
-const TURN = 0.25;
-const OPEN = 0.45;
-const FIRST = 0.55;
+/** The first stone is out as soon as the door gives way. */
+const FIRST = SWING + 0.36;
 const EACH = 0.09;
 const TRAVEL = 0.72;
 /** All ten lie still, and there is time to read them. */
@@ -44,6 +43,8 @@ interface Place {
   y: number;
   /** When it opened, by the painter's clock; -1 while it is shut. */
   open: number;
+  /** How far it stands before the player, 0 in its hollow. */
+  show: number;
   /** When the crystals round an Epic begin to grow. */
   crown: number;
   /** When it became the turn of this one. */
@@ -234,7 +235,7 @@ export function createTen({ stage, ui, finds, best, sceneOf, pause, look }: TenO
     const up = star > starsOf(find.skin.id, find.copies - 1);
     if (up) turn.append(el('span', 'vo-up', `${starPip(true)}${star}`));
     box.append(turn, el('span', `vo-slot-tag${find.duplicate ? '' : ' is-new'}`, find.duplicate ? `Copy ${find.copies}` : '<i></i>New'));
-    return { find, tier: tierOf(find.rarity), box, up, x: 0, y: 0, open: -1, crown: 0, turn: -1, away: false };
+    return { find, tier: tierOf(find.rarity), box, up, x: 0, y: 0, open: -1, crown: 0, turn: -1, away: false, show: 0 };
   });
   const finest = places.find((p) => p.find === best)!;
   for (const pic of places.flatMap((p) => [...p.box.querySelectorAll('img')])) void pic.decode().catch(() => undefined);
@@ -243,7 +244,7 @@ export function createTen({ stage, ui, finds, best, sceneOf, pause, look }: TenO
   /** What belongs to the tray and rises with it. */
   const onTray = createFx(ctx);
   fx.warm([...new Set(places.flatMap((p) => [SKIN_RARITY[p.find.rarity].color, SEAM[p.tier]!, GLOW[p.tier]!])), '#fff4dc', '#ffe9c4', '#c9b79c', '#ffd23f', '#ffffff', '#140702', '#ffb347', '#3f9dff', '#7fd0ff', '#bde3ff', '#d59bff', ...PRISM]);
-  for (const tier of new Set(places.map((p) => p.tier))) if (tier >= 3) fx.warm([GLOW[tier]!, SEAM[tier]!], [12]);
+  for (const tier of new Set(places.map((p) => p.tier))) if (tier >= 1) fx.warm([GLOW[tier]!, SEAM[tier]!], [12]);
   const shells = new Map(places.map((p) => [p.tier, stage.shell(p.find.rarity)]));
   const small = canvas(CELL, CELL, (c) => c.drawImage(restPicture(), 0, 0, CELL, CELL));
   const lights = new Map([...new Set(places.map((p) => p.tier))].map((tier) => {
@@ -364,6 +365,7 @@ export function createTen({ stage, ui, finds, best, sceneOf, pause, look }: TenO
     }
   }
 
+  const cues = doorCues({ sound: stage.sound, buzz: base.buzz });
   function painter(): ScenePlayer {
     if (geo.w !== stage.size().w || geo.h !== stage.size().h) {
       layOut();
@@ -377,16 +379,12 @@ export function createTen({ stage, ui, finds, best, sceneOf, pause, look }: TenO
         const { card } = geo;
         const full = card * 1.12;
         if (!landed) {
-          stage.door.key(clamp01(t / (TURN - 0.03)));
-          stage.door.turn(t > TURN ? 90 * easeBack(clamp01((t - TURN) / 0.16)) : 0);
-          stage.door.swing(72 * easeInOut(clamp01((t - OPEN) / 0.32)));
-          // one sound for the key, the door and the rolling stones
-          once('roll', () => stage.sound('vaultRoll'));
-          if (t >= TURN) once('key', () => base.buzz(12));
-          base.dim(0.55 * easeInOut(clamp01((t - 1.1) / 0.8)));
+          stage.door.at(t);
+          if (!clock.skipped) cues(t);
+          base.dim(0.55 * easeInOut(clamp01((t - FIRST - 0.5) / 0.8)));
         }
         // the tray comes up to meet them, and has covered the door by the time the last one is in
-        const up = landed ? 0 : (1 - easeOut(clamp01((t - 0.2) / 0.45))) * geo.h * 0.6 + (1 - easeInOut(clamp01((t - 0.7) / 1.1))) * Math.max(0, cy + 60 * u - geo.ty);
+        const up = landed ? 0 : (1 - easeOut(clamp01((t - FIRST + 0.35) / 0.45))) * geo.h * 0.6 + (1 - easeInOut(clamp01((t - FIRST - 0.15) / 1.1))) * Math.max(0, cy + 60 * u - geo.ty);
         ctx.globalAlpha = there;
         if (there > 0) ctx.drawImage(geo.tray, geo.tx, geo.ty + up, geo.tw, geo.th);
 
@@ -451,6 +449,17 @@ export function createTen({ stage, ui, finds, best, sceneOf, pause, look }: TenO
             ctx.drawImage(frames, (cell % 6) * CELL, ((cell / 6) | 0) * CELL, CELL, CELL, x - size / 2, y - size / 2, size, size);
           } else ctx.drawImage(small, x - size / 2, y - size / 2, size, size);
         }
+        // its light goes with the card that is shown
+        for (const p of queue) {
+          if (!p.show) continue;
+          const [x, y] = [p.x + (cx - p.x) * p.show, p.y + (geo.h * 0.41 - p.y) * p.show];
+          const r = (150 + 36 * p.tier) * u * (0.4 + 0.6 * p.show);
+          fx.glow(x, y, r * 1.5, '#140702', 0.8 * p.show);
+          ctx.globalCompositeOperation = 'lighter';
+          if (p.tier) fx.rays({ x, y, r: r * 1.5, color: GLOW[p.tier]!, alpha: 0.4 + 0.12 * p.tier, speed: 0.4, n: 12 }, p.show);
+          fx.glow(x, y, r, GLOW[p.tier]!, (0.4 + 0.14 * p.tier) * p.show);
+          ctx.globalCompositeOperation = 'source-over';
+        }
         const own = flying.p;
         if (own) {
           // the size of the resting stone is the size its scene begins with
@@ -473,7 +482,7 @@ export function createTen({ stage, ui, finds, best, sceneOf, pause, look }: TenO
       },
       finish() {
         landed = true;
-        stage.openDoor();
+        stage.outside();
         fx.clear();
         onTray.clear();
       },
@@ -492,13 +501,70 @@ export function createTen({ stage, ui, finds, best, sceneOf, pause, look }: TenO
     content.style.transform = zoom === 1 ? '' : `translate(0, ${rise}px) scale(${zoom})`;
   }
 
-  function open(p: Place): void {
+  /** The one that is shown now: its name stands under it. */
+  const now = el('p', 'vo-now');
+  /** One card after another leaps out of its stone, stands large before the player and flies home. A tap goes on. */
+  async function parade(list: readonly Place[], life: number, gap: number): Promise<void> {
+    if (!list.length) return;
+    const total = life + gap * (list.length - 1);
+    const big = Math.min(230 * base.u, geo.w * 0.6, geo.h * 0.34) / geo.card;
+    const [cx, cy] = [base.x, geo.h * 0.41];
+    if (!stage.calm) content.append(now);
+    let named = -1;
+    const home = new Set<Place>();
+    await clock.tween(total, (whole) => {
+      list.forEach((p, i) => {
+        const k = clamp01((whole * total - i * gap) / life);
+        if (k <= 0 || home.has(p)) return;
+        open(p, stage.calm);
+        if (stage.calm) return;
+        // up out of the stone, a little too large, a held moment, then home and down with a knock
+        const out = easeBack(clamp01(k / 0.26));
+        const back = clamp01((k - 0.7) / 0.3) ** 2;
+        const s = (0.4 + (big - 0.4) * out) * (1 - back) + back;
+        const far = Math.min(1, out) * (1 - back);
+        const lift = Math.sin(Math.PI * clamp01((k - 0.7) / 0.3)) * -34;
+        p.box.style.zIndex = String(20 + i);
+        p.box.style.transform = `translate(${(cx - p.x) * far}px, ${(cy - p.y) * far + lift}px) scale(${s}) rotate(${(1 - clamp01(k / 0.3)) * (i % 2 ? 9 : -9) + back * (1 - back) * (p.x < cx ? -24 : 24)}deg)`;
+        p.show = far;
+        if (named < i && k < 0.7) {
+          named = i;
+          now.className = `vo-now r-${p.find.rarity.toLowerCase()}`;
+          now.innerHTML = `<b></b><span>${SKIN_RARITY[p.find.rarity].label}</span>`;
+          now.firstElementChild!.textContent = p.find.skin.name;
+          now.style.top = `${cy + geo.card * big * 0.65 + 15 * big}px`;
+        }
+        if (named === i) now.style.opacity = String(clamp01(k / 0.2) * (1 - clamp01((k - 0.68) / 0.08)));
+        if (k >= 1) {
+          home.add(p);
+          rest(p);
+          if (!clock.skipped) {
+            stage.sound('mineHit');
+            base.buzz(6 + p.tier * 5);
+            fx.ring(p.x, p.y, geo.card * 0.45, geo.card * (0.85 + 0.2 * p.tier), 0.32, SEAM[p.tier]!, 4 + p.tier);
+          }
+        }
+      });
+    });
+    now.remove();
+    for (const p of list) {
+      open(p, true);
+      rest(p);
+    }
+  }
+  function rest(p: Place): void {
+    p.show = 0;
+    p.box.style.zIndex = p.box.style.transform = '';
+  }
+
+  /** `flat`: it opens where it lies. */
+  function open(p: Place, flat = false): void {
     if (p.open >= 0) return;
     p.open = p.crown = time;
     p.box.classList.remove('is-shut');
     if (clock.skipped) return;
     const color = SKIN_RARITY[p.find.rarity].color;
-    animate(p.box, [{ transform: 'scale(0.35)', opacity: 0 }, { transform: `scale(${1.08 + 0.05 * p.tier})`, opacity: 1, offset: 0.55 }, { transform: 'none', opacity: 1 }],
+    if (flat) animate(p.box, [{ transform: 'scale(0.35)', opacity: 0 }, { transform: `scale(${1.08 + 0.05 * p.tier})`, opacity: 1, offset: 0.55 }, { transform: 'none', opacity: 1 }],
       { duration: 260 + p.tier * 50, easing: 'cubic-bezier(.2,.9,.3,1)' });
     if (p.tier === 0) {
       // called again at once it is one more knock of the ripple
@@ -535,6 +601,7 @@ export function createTen({ stage, ui, finds, best, sceneOf, pause, look }: TenO
     content.classList.add('is-ten');
     content.replaceChildren(title, grid);
     void stage.show(painter, 0);
+    stage.outside();
     base.camera(0);
     base.dim(0.55);
     base.plinth(0);
@@ -548,8 +615,12 @@ export function createTen({ stage, ui, finds, best, sceneOf, pause, look }: TenO
     if (clock.skipped) return;
     p.away = true;
     flying.p = p;
-    await clock.tween(0.55, (k) => {
+    // the open door is still there behind the tray: the eye follows the stone through it into its hall
+    stage.door.tint(GLOW[p.tier]!);
+    stage.door.hall(p.find.rarity);
+    await clock.tween(0.7, (k) => {
       flying.k = k;
+      if (!stage.calm) stage.door.enter(clamp01(k * 1.3 - 0.3));
       there = 1 - easeInOut(clamp01(k * 1.25));
       grid.style.opacity = String(there);
       base.dim(0.55 * there);
@@ -582,22 +653,18 @@ export function createTen({ stage, ui, finds, best, sceneOf, pause, look }: TenO
       stage.taps(true);
       await stage.show(painter, LANDED);
       landed = true;
-      stage.openDoor();
+      stage.outside();
       base.dim(0.55);
       title.style.visibility = 'hidden';
       content.classList.remove('is-waiting');
       await clock.tween(READ);
       const of = (tier: number): Place[] => order.filter((p) => p.tier === tier && !scenes.includes(p));
-      const common = of(0);
-      if (common.length) await clock.tween(common.length > 3 ? 0.8 : 0.5, (k) => common.forEach((p, i) => k >= (i / common.length) * 0.75 && k > 0 && open(p)));
-      for (const p of of(1)) await clock.tween(0.25, (k) => k > 0 && open(p));
+      await parade(of(0), 0.72, 0.44);
+      await parade(of(1), 0.92, 0.6);
       for (const p of of(2)) {
         p.turn = time;
-        await clock.tween(0.75, (k) => {
-          camera(p, 1 + 0.15 * Math.sin(Math.PI * clamp01(k * 1.04 - 0.04)) ** 0.7);
-          if (k > 0.3) open(p);
-        });
-        camera(null, 1);
+        await clock.tween(0.24);
+        await parade([p], 1.2, 0);
       }
       for (const p of scenes) {
         if (clock.skipped) break;

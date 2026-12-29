@@ -25,47 +25,64 @@
   animation: fade 0.16s both;
 }
 .vo-set { position: absolute; inset: 0; transform-origin: var(--x) var(--y); will-change: transform; }
-/* the picture shows 900 by 960 design px, the geode's place 440 down; without it a plain wall and floor */
-.vo-hall {
+/* the halls lie behind the wall; each picture shows 900 by 960 design px, the geode's place 440 down */
+.vo-halls, .vo-front { position: absolute; inset: 0; }
+.vo-front { transform-origin: var(--x) calc(var(--y) - 98 * var(--u)); will-change: transform, opacity; }
+.vo-hall, .vo-room {
   position: absolute;
   left: calc(var(--x) - 450 * var(--u));
   top: calc(var(--y) - 440 * var(--u));
   width: calc(900 * var(--u));
   height: calc(960 * var(--u));
-  background: linear-gradient(180deg, #3a2014 0, #5b3420 46%, #8a4f26 46.4%, #4a2612 100%) center / 100% 100% no-repeat;
+  max-width: none;
 }
-/* wider than the picture: it ends in the dark, not at an edge */
+.vo-room { transform-origin: 50% 40.73%; transition: opacity 0.28s; will-change: transform; }
+/* the wall has a hole where the door hangs; without its picture it is a plain wall and floor */
+.vo-hall {
+  background: linear-gradient(180deg, #3a2014 0, #5b3420 46%, #8a4f26 46.4%, #4a2612 100%) center / 100% 100% no-repeat;
+  -webkit-mask: radial-gradient(circle at 50% 35.63%, transparent calc(121 * var(--u)), #000 calc(122 * var(--u)));
+  mask: radial-gradient(circle at 50% 35.63%, transparent calc(121 * var(--u)), #000 calc(122 * var(--u)));
+}
+/* wider than the picture: it ends in the dark of its own colour, not at an edge */
+.vo-halls { background: radial-gradient(90% 120% at 50% 45%, color-mix(in srgb, var(--c, #ffe9c4) 30%, #0d0604), color-mix(in srgb, var(--c, #ffe9c4) 8%, #0d0604)); }
 .vo.is-wide .vo-hall {
+  -webkit-mask: radial-gradient(circle at 50% 35.63%, transparent calc(121 * var(--u)), #000 calc(122 * var(--u)) calc(300 * var(--u)), transparent calc(446 * var(--u)));
+  mask: radial-gradient(circle at 50% 35.63%, transparent calc(121 * var(--u)), #000 calc(122 * var(--u)) calc(300 * var(--u)), transparent calc(446 * var(--u)));
+}
+.vo.is-wide .vo-room {
   -webkit-mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
   mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
 }
 .vo-gate {
   position: absolute;
-  left: calc(var(--x) - 122 * var(--u));
-  top: calc(var(--y) - 220 * var(--u));
-  width: calc(244 * var(--u));
-  height: calc(244 * var(--u));
-  perspective: calc(620 * var(--u));
+  left: calc(var(--x) - 118 * var(--u));
+  top: calc(var(--y) - 216 * var(--u));
+  width: calc(236 * var(--u));
+  height: calc(236 * var(--u));
+  perspective: calc(720 * var(--u));
 }
-.vo-leaf { position: absolute; inset: 0; transform-origin: 6% 50%; will-change: transform; }
-.vo-leaf img, .vo-set .vo-key { position: absolute; left: 50%; top: 50%; max-width: none; transform: translate(-50%, -50%); }
-.vo-plate { width: 100%; }
-.vo-dial { width: 47%; }
-.vo-wheel { width: 37%; }
-.vo-lock { position: absolute; inset: 0; }
-.vo-keyhole { width: 16%; }
-.vo-bow { width: 22%; opacity: 0; }
-.vo-shade { position: absolute; inset: 6%; border-radius: 50%; background: #0b0402; opacity: 0; }
+.vo-swing, .vo-leaf, .vo-lock { position: absolute; inset: 0; transform-style: preserve-3d; }
+.vo-swing { transform-origin: 1% 50%; will-change: transform; }
+.vo-part, .vo-bow { position: absolute; left: 50%; top: 50%; max-width: none; transform: translate(-50%, -50%); }
+.vo-bow { width: 20%; opacity: 0; }
+/* how thick the leaf is: seen when it stands open */
+.vo-edge { position: absolute; inset: 0; border: calc(9 * var(--u)) solid #6b4418; border-radius: 50%; background: #140a08; }
+.vo-edge:nth-child(odd) { border-color: #d59a3c; }
+.vo-lock { transform: translateZ(calc(17 * var(--u))); }
+.vo-shade { position: absolute; inset: -1%; border-radius: 50%; background: #0b0402; opacity: 0; transform: translateZ(calc(18 * var(--u))); }
+/* the light that waits behind the leaf, and what it throws on the wall */
+.vo-well { position: absolute; inset: -2%; border-radius: 50%; background: radial-gradient(closest-side, #fff, var(--c, #ffe9c4) 46%, color-mix(in srgb, var(--c, #ffe9c4) 60%, #1a0804)); }
 .vo-light {
   position: absolute;
-  left: calc(var(--x) - 230 * var(--u));
-  top: calc(var(--y) - 330 * var(--u));
-  width: calc(460 * var(--u));
-  height: calc(460 * var(--u));
-  background: radial-gradient(closest-side, rgba(255, 205, 120, 0.7) 20%, rgba(255, 160, 60, 0.28) 60%, transparent);
+  left: calc(var(--x) - 260 * var(--u));
+  top: calc(var(--y) - 358 * var(--u));
+  width: calc(520 * var(--u));
+  height: calc(520 * var(--u));
+  background: radial-gradient(closest-side, var(--c, #ffe9c4) 50%, color-mix(in srgb, var(--c, #ffe9c4) 40%, transparent) 66%, transparent);
+  mix-blend-mode: screen;
   opacity: 0;
 }
-.vo-set .vo-key { left: var(--x); top: calc(var(--y) - 98 * var(--u)); width: calc(112 * var(--u)); opacity: 0; }
+.vo-key { position: absolute; left: var(--x); top: calc(var(--y) - 98 * var(--u)); width: calc(104 * var(--u)); max-width: none; opacity: 0; filter: drop-shadow(0 6px 6px rgba(20, 6, 0, 0.55)); }
 
 .vo-dim, .vo-white { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
 .vo-dim { background: #120804; }
@@ -85,12 +102,24 @@
   position: absolute;
   left: calc(12px + var(--in-l));
   right: calc(12px + var(--in-r));
-  top: calc(var(--y) + 152 * var(--u));
-  display: flex;
-  flex-direction: column;
+  top: calc(var(--y) + 166 * var(--u));
+  display: grid;
+  grid-template-columns: auto minmax(0, auto);
+  justify-content: center;
+  align-content: center;
   align-items: center;
-  gap: 5px;
+  justify-items: center;
+  gap: 5px 14px;
 }
+/* the collector's card of the find: it turns over once and stays beside the name */
+.vo-card { position: relative; grid-row: 1 / span 4; width: 92px; aspect-ratio: 100 / 130; perspective: 500px; }
+.vo-text > :not(.vo-card) { grid-column: 2; }
+.vo-text > .vo-told { grid-column: 1 / -1; }
+.vo-flip { position: absolute; inset: 0; transform-style: preserve-3d; }
+.vo-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.vo-face > .vc { position: absolute; inset: 0; }
+.vo-back { display: grid; place-items: center; transform: rotateY(180deg); border: 3px solid var(--rar); border-radius: 11px; background: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.07) 0 5px, transparent 5px 11px), radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--rar) 62%, #1a0804), #1a0804 88%); box-shadow: 0 0 0 2px var(--ink), inset 0 0 0 2px var(--ink); }
+.vo-back .vg { width: 52%; height: auto; }
 /* a pool of shade, so the words read on any scene */
 .vo-text::before {
   content: '';
@@ -117,11 +146,11 @@
   box-shadow: 0 0 0 1.5px #ffe89a inset, 0 2px 0 var(--ink);
 }
 /* the word Primordial: white-hot metal on a black plate with a gold rim, like the frame its scene lands */
-.vo .r-primordial .vo-rarity { position: relative; margin-bottom: 9px; font-size: 42px; letter-spacing: 0.035em; text-shadow: none; }
+.vo .r-primordial .vo-rarity { position: relative; margin-bottom: 9px; font-size: 36px; letter-spacing: 0.035em; text-shadow: none; }
 .vo-text.r-primordial .vo-rarity::before {
   content: '';
   position: absolute;
-  inset: -6px -20px -7px;
+  inset: -6px -14px -7px;
   z-index: -1;
   border: 2.5px solid #ffc53f;
   border-radius: 13px;
@@ -131,7 +160,7 @@
 .vo-text.r-primordial .vo-rarity::after {
   content: '';
   position: absolute;
-  inset: -6px -20px -7px;
+  inset: -6px -14px -7px;
   border-radius: 13px;
   background: radial-gradient(closest-side, #fff, #ffd36a 40%, transparent) 0 0 / 34px 5px no-repeat, radial-gradient(closest-side, #fff, #ffd36a 40%, transparent) 100% 100% / 34px 5px no-repeat;
   animation: vo-ember 1.8s ease-in-out infinite;
@@ -234,6 +263,10 @@
   pointer-events: auto;
 }
 .vo-slot.is-shut { visibility: hidden; }
+/* the name of the card that is held up */
+.vo .vo-now { position: absolute; z-index: 60; left: 12px; right: 12px; margin: 0; display: flex; flex-direction: column; align-items: center; color: #fff4dc; text-shadow: var(--outline); pointer-events: none; }
+.vo-now b { font: 400 25px/1.1 var(--display); text-align: center; }
+.vo-now span { color: var(--rar); font: 900 14px/1.2 var(--body); }
 .vo-turn { position: relative; display: block; width: 100%; aspect-ratio: 100 / 130; }
 .vo-turn > .vc { position: absolute; inset: 0; }
 /* the best of the ten breathes a little */
@@ -280,7 +313,8 @@
 .vo.is-side .vo-actions { left: 54%; bottom: calc(14px + var(--in-b)); }
 .vo.is-side .is-ten .vo-actions { left: calc(12px + var(--in-l)); }
 @container opening (max-height: 620px) and (max-aspect-ratio: 1) {
-  .vo-text { gap: 1px; top: calc(var(--y) + 130 * var(--u)); }
+  .vo-text { gap: 1px 10px; top: calc(var(--y) + 160 * var(--u)); }
+  .vo-card { width: 62px; }
   .vo .vo-rarity { font-size: 26px; }
   .vo h2 { font-size: 20px; }
   .vo-line { padding-top: 1px; }

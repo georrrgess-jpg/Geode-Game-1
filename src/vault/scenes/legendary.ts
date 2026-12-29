@@ -368,15 +368,6 @@ function build(s: CopyStage): ReturnType<SceneModule['build']> {
     c.globalCompositeOperation = 'source-over';
   }
 
-  function stand(k: number): void {
-    if (k <= 0) return;
-    const w = 244 * u;
-    const y = hy + size * 0.5 + 2 * u + (1 - k) * 40 * u;
-    c.globalAlpha = k;
-    if (melt) c.drawImage(melt, 0, 512, 512, 224, hx - w / 2, y - w * 0.145, w, w * 0.4375);
-    c.globalAlpha = 1;
-  }
-
   function piece(t: number, sway: number, copy: number): void {
     if (t < BLOWS[1]) return;
     const show = seg(t, STEAM + 0.1, PART);
@@ -389,7 +380,7 @@ function build(s: CopyStage): ReturnType<SceneModule['build']> {
       put(c, warm, hx, hy, 300 * u, 300 * u, 0.35 * show);
       c.globalCompositeOperation = 'source-over';
       bits.draw(c, true);
-      stand(show);
+      s.plinth(show);
     }
     const turn = copy < 0 ? smooth(seg(t, PART, STAMP)) : 1;
     const face = Math.cos(turn * TAU);
@@ -428,16 +419,18 @@ function build(s: CopyStage): ReturnType<SceneModule['build']> {
 
   /** Everything at one moment, without what flies about. */
   function picture(t: number, sway: number, copy = -1): void {
+    // behind the steam the dark forge gives way to the golden hall
+    const open = smooth(seg(t, STEAM + 0.12, PART + 0.3));
     // one lamp after another
-    s.dim(0.32 * seg(t, 0, 0.08) + 0.32 * seg(t, 0.1, 0.18) + 0.3 * seg(t, 0.2, 0.28));
+    s.dim(0.32 * seg(t, 0, 0.08) + 0.32 * seg(t, 0.1, 0.18) + 0.3 * seg(t, 0.2, 0.28) - 0.86 * open);
     const jolt = s.reduced ? 0 : BLOWS.reduce((n, at, i) => (t < at || t > at + 0.24 ? n : n + DROP[i]! * Math.cos((t - at) * 30) * (1 - (t - at) / 0.24)), 0)
       + (struck > 0 && !ended && !s.short ? 4 * Math.cos((struck - 0.1) * 30) * thud(struck, 0.1, 0.24) : 0);
     s.camera(jolt * u, 1);
     const pan = smooth(seg(t, 0.1, 0.52));
     const lit = smooth(seg(t, 0.24, 0.5));
-    // while the metal glows it is the brightest thing there is; the room comes back with the steam
-    forge((1 - pan) * 14 * u, lit * (0.5 + 0.5 * smooth(seg(t, STEAM, PART + 0.2))));
-    fire(sway, lit);
+    // while the metal glows it is the brightest thing there is
+    forge((1 - pan) * 14 * u, lit * (0.5 + 0.5 * smooth(seg(t, STEAM, STEAM + 0.2))) * (1 - open));
+    fire(sway, lit * (1 - 0.6 * open));
     casting(t, pan);
     stone(t, pan);
     piece(t, sway, copy);
