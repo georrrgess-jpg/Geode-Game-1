@@ -103,6 +103,7 @@ export function hangDoor(set: HTMLElement): Door {
   const parts = new Map<DoorPartName, HTMLImageElement[]>();
   const part = (name: DoorPartName, into: HTMLElement, cls = ''): HTMLImageElement => {
     const pic = img('', `vo-part ${cls}`);
+    pic.decoding = 'sync'; // no frame without them: the light behind the leaf would stand there as a bare bright disc
     pic.style.width = `${DOOR[name].wide * 100}%`;
     parts.set(name, [...(parts.get(name) ?? []), pic]);
     into.append(pic);
@@ -137,6 +138,7 @@ export function hangDoor(set: HTMLElement): Door {
   // the same room as the page's: its wall, a floor that runs up to it, and the portal, which passes the eye first
   const floor = el('div', 'vo-floor');
   const arch = img('', 'vo-arch');
+  arch.decoding = 'sync';
   front.append(wall, floor, light, gate, key);
   set.append(halls, front, arch);
 
