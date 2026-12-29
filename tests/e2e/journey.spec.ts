@@ -8,6 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { PRESTIGE_DIVISOR, TUTORIAL_DONE } from '../../src/game/balance';
 import { ERAS, getTier } from '../../src/data/catalog';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
+import { LOOKS_WON } from './looks';
 import type { SaveState } from '../../src/shared/types';
 
 const ROAD = 60 * 104 + 8 * 136 + 230 + 300 + 64;
@@ -19,7 +20,7 @@ async function boot(page: Page, over: Partial<SaveState>): Promise<string[]> {
   const day = new Date();
   const two = (n: number): string => String(n).padStart(2, '0');
   const today = `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
-  const save = { ...defaultSave(), tutorial: TUTORIAL_DONE, dailyLast: today, ...over, tips: ['vault-intro', ...(over.tips ?? [])] };
+  const save = { ...defaultSave(), wardrobe: LOOKS_WON, tutorial: TUTORIAL_DONE, dailyLast: today, ...over, tips: ['vault-intro', ...(over.tips ?? [])] };
   await page.addInitScript(([key, value]) => {
     if (!sessionStorage.getItem('seeded')) localStorage.setItem(key!, value!);
     sessionStorage.setItem('seeded', '1');

@@ -5,6 +5,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { TUTORIAL_DONE } from '../../src/game/balance';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
+import { LOOKS_WON } from './looks';
 import type { SaveState } from '../../src/shared/types';
 
 type Counted = Window & { __asked: { on: boolean; sizes: number }; __baked: { on: boolean; now: number; frames: number[] } };
@@ -54,7 +55,7 @@ function watchFrames(): void {
 async function open(page: Page, over: Partial<SaveState>): Promise<void> {
   const day = new Date();
   const today = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
-  const save = { ...defaultSave(), tutorial: TUTORIAL_DONE, dailyLast: today, ...over };
+  const save = { ...defaultSave(), wardrobe: LOOKS_WON, tutorial: TUTORIAL_DONE, dailyLast: today, ...over };
   await page.addInitScript(([key, value]) => {
     window.__SKIP_INTRO__ = true;
     localStorage.setItem(key!, value!);
