@@ -118,8 +118,8 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
   stopButton.setAttribute('aria-label', 'Pause');
   head.append(stopButton);
   const lantern = el('div', 'tt-lantern', '', 'titan-lantern');
-  const armour = el('div', 'tt-armour', '<span><u></u><i></i><b>1</b></span><span><u></u><i></i><b>2</b></span><span><u></u><i></i><b>3</b></span>', 'titan-armour');
-  const bars = [...armour.children].map((n) => ({ node: n as HTMLElement, trail: n.querySelector('u')!, fill: n.querySelector('i')!, now: -1 }));
+  const armour = el('div', 'tt-armour', '<span><u></u><i></i><em></em><b>1</b></span><span><u></u><i></i><em></em><b>2</b></span><span><u></u><i></i><em></em><b>3</b></span>', 'titan-armour');
+  const bars = [...armour.children].map((n) => ({ node: n as HTMLElement, trail: n.querySelector('u')!, fill: n.querySelector('i')!, spark: n.querySelector('em')!, now: -1 }));
   const litNode = el('small', 'tt-lit', 'Hammer lit: +3');
   hud.append(head, lantern, armour, litNode);
 
@@ -259,11 +259,16 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
       const move = `translateX(${(left - 100).toFixed(1)}%)`;
       b.now = left;
       b.fill.style.transform = move;
-      // what was just knocked off stays white for a moment
+      // what was just knocked off stays lit for a moment, then drains after it
       b.trail.style.transform = move;
-      if (lost >= 12 && !calm()) {
-        animate(armour, [{ transform: 'none' }, { transform: 'translate(-5px, 2px)' }, { transform: 'translate(4px, -2px)' }, { transform: 'translate(-2px, 1px)' }, { transform: 'none' }], { duration: 240 });
-      }
+      if (lost <= 0 || calm()) return;
+      // it lands with the hammer, a swing after the tap: the bar jolts, and light bursts where it broke off
+      const far = Math.min(7, 2 + lost * 0.35);
+      const jolt = (x: number, y: number): Keyframe => ({ transform: `translate(${(x * far).toFixed(1)}px, ${(y * far).toFixed(1)}px)` });
+      animate(armour, [{ transform: 'none' }, jolt(-1, 0.4), jolt(0.8, -0.4), jolt(-0.45, 0.2), jolt(0.2, 0), { transform: 'none' }], { duration: 300, delay: 85 });
+      b.spark.style.left = `${left.toFixed(1)}%`;
+      animate(b.spark, [{ opacity: 1, transform: 'scale(0.6, 1)' }, { opacity: 1, transform: 'scale(1.6, 1)', offset: 0.3 }, { opacity: 0, transform: 'scale(0.4, 1)' }], { duration: 420, delay: 85, easing: 'ease-out' });
+      if (left <= 0) animate(b.node, [{ transform: 'none' }, { transform: 'scale(1.12, 1.35)', offset: 0.25 }, { transform: 'scale(0.97, 0.9)', offset: 0.6 }, { transform: 'none' }], { duration: 460, delay: 85, easing: 'ease-out' });
     });
     setClass(litNode, 'is-on', v.lit && v.act !== 'finish' && !v.done);
   }
