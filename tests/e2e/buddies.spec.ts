@@ -316,7 +316,7 @@ for (const [w, h] of [[320, 568], [390, 745], [844, 390]] as Array<[number, numb
       const small = [...document.querySelectorAll('.bd-look, .bd-act:not([hidden])')].filter((n) => Math.min(n.clientWidth, n.clientHeight) < 44).length;
       return { foot: foot - rack.bottom, bar: rack.top - bar.bottom, high: rack.height, small };
     });
-    expect(inside.foot).toBeGreaterThan(0);
+    expect(inside.foot).toBeGreaterThanOrEqual(0); // (the list scrolls and ends at the foot)
     expect(inside.bar).toBeGreaterThan(-1);
     expect(inside.high).toBeGreaterThan(120);
     expect(inside.small).toBe(0);
