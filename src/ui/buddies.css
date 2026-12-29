@@ -102,7 +102,9 @@
 #hud .bd-shape .bd-pic { width: auto !important; height: 88% !important; aspect-ratio: 1; }
 #hud .bd-shape .bd-pic.is-egg { height: 66% !important; }
 .is-missing .bd-canvas { display: none; }
-.bd-blurb { position: absolute; left: 11px; top: 11px; width: 80px; font-size: 11px; font-weight: 800; line-height: 1.22; color: #ffe7bd; text-wrap: balance; text-shadow: 0 1px 2px var(--line), 0 0 5px var(--line); pointer-events: none; }
+/* (plain wrapping: in a column this narrow Safari's pretty wrapping puts one word on a line) */
+.bd-blurb { position: absolute; left: 11px; top: 11px; width: 80px; font-size: 11px; font-weight: 800; line-height: 1.22; color: #ffe7bd; text-shadow: 0 1px 2px var(--line), 0 0 5px var(--line); pointer-events: none; }
+#hud .bd-blurb { text-wrap: wrap; }
 .bd-blurb:empty { display: none; }
 .bd-name { position: absolute; left: 50%; bottom: 8px; display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 150px); translate: -50% 0; pointer-events: none; }
 .bd-name { flex-direction: column; gap: 3px; bottom: 6px; }

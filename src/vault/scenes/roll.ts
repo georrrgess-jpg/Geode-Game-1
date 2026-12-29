@@ -108,15 +108,16 @@ export function hangDoor(set: HTMLElement): Door {
     into.append(pic);
     return pic;
   };
-  // the leaf is as thick as a hand: rings of steel one behind the other
+  // the leaf is as thick as a hand: rings of steel one behind the other, the foremost clearly behind the pictures:
+  // at the same depth Safari draws it over them
   for (let i = 0; i < 7; i++) {
     const slice = el('i', 'vo-edge');
-    slice.style.transform = `translateZ(calc(${-30 + i * 5} * var(--u)))`;
+    slice.style.transform = `translateZ(calc(${-34 + i * 5} * var(--u)))`;
     leaf.append(slice);
   }
   part('leaf', leaf);
   const bolts = Array.from({ length: BOLTS.count }, () => part('bolt', leaf));
-  part('rim', leaf);
+  part('rim', leaf).style.transform = 'translate(-50%, -50%) translateZ(calc(1.5 * var(--u)))';
   const ringA = part('ringa', leaf);
   const ringB = part('ringb', leaf);
   part('core', leaf);
@@ -182,7 +183,7 @@ export function hangDoor(set: HTMLElement): Door {
         const from = BOLT + i * BOLT_GAP;
         // each strains a hair outwards before it goes
         const out = BOLTS.out + 0.006 * hump(t, from - 0.09, from) - (BOLTS.out - BOLTS.back) * easeOut(seg(t, from, from + 0.08));
-        bolt.style.transform = `translate(-50%, -50%) rotate(${BOLTS.first + i * BOLTS.step}deg) translateX(calc(${out * D} * var(--u)))`;
+        bolt.style.transform = `translate(-50%, -50%) translateZ(calc(1 * var(--u))) rotate(${BOLTS.first + i * BOLTS.step}deg) translateX(calc(${out * D} * var(--u)))`;
       });
       // so heavy that it starts slowly, runs on, meets its stop and gives a little
       const k = seg(t, SWING, SWUNG);
