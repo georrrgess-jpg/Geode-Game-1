@@ -4,9 +4,9 @@
 /* ====================================================================== the light on the stage */
 /* far and near: a little wider than the stage, for they shift as the hammer turns */
 .ar-stage > canvas.hs-room { inset: 0 auto 0 -8px; width: calc(100% + 16px); }
-.ar-stage > canvas.ar-front { width: 50%; pointer-events: none; }
-.ar-stage > .ar-front.is-left { left: -8px; transform-origin: left center; }
-.ar-stage > .ar-front.is-right { right: -8px; left: auto; transform-origin: right center; }
+.ar-stage > canvas.ar-curtain { width: 50%; pointer-events: none; }
+.ar-stage > .ar-curtain.is-left { left: -8px; transform-origin: left center; }
+.ar-stage > .ar-curtain.is-right { right: -8px; left: auto; transform-origin: right center; }
 .ar-light { pointer-events: none; }
 .ar-light > i { position: absolute; display: block; }
 /* light from behind, strongest behind the head */
@@ -72,7 +72,7 @@
 .ar-chip small { color: #ffe7bd; font: 800 11px/1 var(--body); }
 .ar-chip .vg { width: 23px; height: 23px; }
 #hud .ar-chip[aria-pressed='true'] { background: linear-gradient(180deg, #9c5a2a, #6d3a1a); box-shadow: inset 0 0 0 1.5px var(--brass-mid), inset 0 2px 0 1px rgba(255, 224, 170, 0.25); }
-.ar-list { flex: 1 1 0; min-height: 0; overflow-x: clip; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; overflow-anchor: none; scrollbar-width: none; padding: 0 12px calc(12px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, rgba(14, 4, 1, 0.55), transparent 18px), rgba(24, 9, 2, 0.4); outline: none; }
+.ar-list { flex: 1 1 0; min-height: 0; overflow-x: clip; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; overflow-anchor: none; scrollbar-width: none; padding: 0 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, rgba(14, 4, 1, 0.55), transparent 18px), rgba(24, 9, 2, 0.4); outline: none; }
 .ar-list::-webkit-scrollbar { display: none; }
 .ar-head { display: flex; align-items: center; gap: 7px; height: 32px; margin: 0; font: 400 16px/1 var(--display); color: var(--cream); }
 .ar-head b { font-weight: 400; }
