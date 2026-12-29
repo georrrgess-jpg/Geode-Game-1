@@ -266,7 +266,7 @@ function build(s: CopyStage): ReturnType<SceneModule['build']> {
     // darkness first, then one light from behind
     c.globalCompositeOperation = 'lighter';
     turned(c, rays, hx, hy, 640 * u * (0.6 + 0.4 * out(glow)), 640 * u * (0.6 + 0.4 * out(glow)), sway * 0.05, glow * (0.8 + 0.12 * breath) + 0.3 * thud(t, OPEN, 0.5));
-    if (!s.lean) put(c, violet, hx, hy + 30 * u, 430 * u, 380 * u, glow * (0.42 + 0.14 * breath));
+    if (!s.lean) put(c, violet, hx, hy + 30 * u, 300 * u, 265 * u, glow * (0.48 + 0.14 * breath));
     c.globalCompositeOperation = 'source-over';
     for (let i = 0; i < 6; i++) {
       for (const side of [-1, 1]) {
