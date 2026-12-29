@@ -368,7 +368,8 @@ export function onBreak(s: Scene, e: Extract<GameEvent, { type: 'split' }>): voi
   const rank = golden ? 2 : { COMMON: 0, RARE: 1, EPIC: 2, MYTHIC: 3 }[res.rarity];
   s.punch(x, y, 0.018 + rank * 0.012);
   // the rarer the find, the more the room answers: always behind or around it, never across it
-  if (rank >= 2) vfx.flash(color, rank === 3 ? 0.28 : 0.14, 0.3);
+  // (over the dark room of a Mythic a sheet of light turns to mud: its column is the flash)
+  if (rank === 2) vfx.flash(color, 0.14, 0.3);
   if (rank >= 2) twinkles(s, x, y - r * 0.2, r * 1.5, 2 + rank * 2, color, 0.6);
   if (res.rarity === 'MYTHIC') {
     s.shake(8);

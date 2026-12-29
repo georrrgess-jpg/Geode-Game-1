@@ -128,71 +128,14 @@ export function wedge(ctx: Ctx, pts: Pt[], w0: number, w1: number, fill: string)
 /** Where the lid comes off (radii from the centre). */
 export const CUT = -0.04;
 
-/** A part of the shell. Its sides are the very cracks that were seen running over the stone. */
-export interface Piece {
-  poly: Pt[];
-  mid: Pt;
-  /** The sides of it that lie on the stone: its broken edges. */
-  rim: Array<[Pt, Pt]>;
-  /** The part of the shell's picture it needs: left, top, right, bottom. */
-  box: [number, number, number, number];
-}
-
 export interface Fracture {
   /** The cracks from the point of contact across the shell: the first runs along the line it will part on. */
   routes: Pt[][];
   /** Finer cracks off them, and how far along (0 to 1) each one starts. */
   web: Array<{ pts: Pt[]; at: number }>;
-  /** For a shell that crazes: the edges of its pieces. */
-  craze: Pt[][];
-  pieces: Piece[];
 }
 
 const inShell = ([x, y]: Pt): boolean => Math.hypot(x, y - 0.02) < 0.92;
-
-/** Whether a point lies on the stone, a little inside its outline. */
-function onStone(geo: Geometry, [x, y]: Pt): boolean {
-  const px = x / 0.94;
-  const py = y / 0.94;
-  let inside = false;
-  const o = geo.outline;
-  for (let i = 0, j = o.length - 1; i < o.length; j = i++) {
-    const [ax, ay] = o[i]!;
-    const [bx, by] = o[j]!;
-    if (ay > py !== by > py && px < ((bx - ax) * (py - ay)) / (by - ay) + ax) inside = !inside;
-  }
-  return inside;
-}
-
-function pieceOf(poly: Pt[], geo: Geometry): Piece {
-  // only what lies on the stone counts for its middle
-  const seen = poly.map(([x, y]): Pt => {
-    const d = Math.max(1, Math.hypot(x, y) / 0.95);
-    return [x / d, y / d];
-  });
-  const mid: Pt = [seen.reduce((n, p) => n + p[0], 0) / seen.length, seen.reduce((n, p) => n + p[1], 0) / seen.length];
-  const rim: Piece['rim'] = [];
-  poly.forEach((a, i) => {
-    let b = poly[(i + 1) % poly.length]!;
-    let p = a;
-    if (!onStone(geo, p)) [p, b] = [b, p];
-    if (!onStone(geo, p)) return;
-    if (!onStone(geo, b)) {
-      // cut it off where it leaves the stone
-      let [near, far] = [0, 1];
-      for (let j = 0; j < 7; j++) {
-        const u = (near + far) / 2;
-        if (onStone(geo, [p[0] + (b[0] - p[0]) * u, p[1] + (b[1] - p[1]) * u])) near = u;
-        else far = u;
-      }
-      b = [p[0] + (b[0] - p[0]) * near, p[1] + (b[1] - p[1]) * near];
-    }
-    rim.push([p, b]);
-  });
-  const xs = poly.map((p) => p[0]);
-  const ys = poly.map((p) => p[1]);
-  return { poly, mid, rim, box: [Math.max(-1.28, Math.min(...xs)), Math.max(-1.5, Math.min(...ys)), Math.min(1.28, Math.max(...xs)), Math.min(1.02, Math.max(...ys))] };
-}
 
 /** The torn edge of the lid, left to right. */
 export const lidEdge = (seed: number, i: number): number => CUT + (((seed >> (i % 16)) & 3) / 3 - 0.5) * 0.07;
@@ -217,7 +160,7 @@ export function buildFracture(style: BreakStyle, seed: number, from: Pt, geo: Ge
     }
     return out;
   };
-  const f: Fracture = { routes: [], web: [], craze: [], pieces: [] };
+  const f: Fracture = { routes: [], web: [] };
   const [cx, cy] = from;
   const way = cx < 0 ? -1 : 1;
   if (style === 'lid') {
@@ -229,63 +172,6 @@ export function buildFracture(style: BreakStyle, seed: number, from: Pt, geo: Ge
     f.routes = [
       [...jag([from, edge[2]!]), ...edge.slice(3)],
       jag([from, [cx - way * 0.45, -0.72], [-way * 0.55, -0.5], edge[12]!]),
-    ];
-  } else if (style === 'peel') {
-    const rib = (x: number): Pt[] => jag([[x * 0.7, -1.5], [x, -0.5], [x * 1.05, 0.2], [x * 0.9, 1]], 0.2, 0.045);
-    const near = rib(way * 0.32);
-    const far = rib(-way * 0.3);
-    const on = (line: Pt[]): Pt[] => line.filter(inShell);
-    f.routes = [[from, ...on(near).filter((p) => p[1] > cy)], [from, [cx - way * 0.36, -0.7], ...on(far)]];
-    const rim = way * 2;
-    f.pieces = [
-      pieceOf([...far, [-rim, 1], [-rim, -1.5]], geo),
-      pieceOf([...near, [rim, 1], [rim, -1.5]], geo),
-      pieceOf([...far, ...[...near].reverse()], geo),
-    ];
-  } else if (style === 'spin') {
-    const tilt = 0.34;
-    const cuts = [-0.52, -0.2, 0.12, 0.44].map((y) => jag([[-1.7, y - tilt * 1.7], [0, y + off(0.03)], [1.7, y + tilt * 1.7]], 0.24, 0.035));
-    const along = (line: Pt[]): Pt[] => {
-      const seen = line.filter(inShell);
-      return way > 0 ? seen.reverse() : seen;
-    };
-    f.routes = [[from, ...along(cuts[1]!).slice(2)], [from, ...along(cuts[3]!)]];
-    const lines: Pt[][] = [[[-1.7, -2.4], [1.7, -1.4]], ...cuts, [[-1.7, 1.1], [1.7, 1.5]]];
-    for (let i = 1; i < lines.length; i++) f.pieces.push(pieceOf([...lines[i - 1]!, ...[...lines[i]!].reverse()], geo));
-  } else if (style === 'shatter') {
-    // rings and spokes round the blow, as glass gives
-    const spokes = 7;
-    const turn = roll() * 0.8;
-    const at = [0.3, 0.78, 1.28, 2.7].map((d) => Array.from({ length: spokes }, (_, i): Pt => {
-      const a = turn + ((i + off(0.2)) / spokes) * TAU;
-      const far = d * (1 + off(d > 2 ? 0 : 0.16));
-      return [cx + Math.cos(a) * far, cy + Math.sin(a) * far];
-    }));
-    // every side is torn, and both of its neighbours share the very same tear
-    const torn = new Map<string, Pt[]>();
-    const side = (a: Pt, b: Pt): Pt[] => {
-      const there = `${a}|${b}`;
-      const hit = torn.get(there);
-      if (hit) return hit;
-      const line = jag([a, b], 0.15, 0.032);
-      torn.set(there, line);
-      torn.set(`${b}|${a}`, [...line].reverse());
-      return line;
-    };
-    const ringed = (corners: readonly Pt[]): Pt[] => corners.flatMap((p, i) => side(p, corners[(i + 1) % corners.length]!).slice(0, -1));
-    f.pieces.push(pieceOf(ringed(at[0]!), geo));
-    for (let ring = 1; ring < at.length; ring++) {
-      for (let i = 0; i < spokes; i++) {
-        const j = (i + 1) % spokes;
-        const quad = [at[ring - 1]![i]!, at[ring]![i]!, at[ring]![j]!, at[ring - 1]![j]!];
-        if (!quad.some(inShell) && !inShell(pieceOf(quad, geo).mid)) continue;
-        f.pieces.push(pieceOf(ringed(quad), geo));
-        f.craze.push(side(quad[0]!, quad[1]!), side(quad[0]!, quad[3]!));
-      }
-    }
-    f.routes = [
-      jag([from, [-way * 0.1, 0], [-way * 0.62, 0.5]]),
-      jag([from, [way * 0.55, 0.1], [way * 0.3, 0.76]]),
     ];
   } else {
     const line = geo.split.filter(([x, y]) => y > cy && inShell([x, y * 1.05]));
