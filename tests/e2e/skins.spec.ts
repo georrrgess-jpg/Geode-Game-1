@@ -78,7 +78,7 @@ test('the filters show what they say, and are remembered', async ({ page }) => {
   await legendary.click();
   await expect(cards).toHaveCount(Object.keys(OWNED).length);
   await show(page, 'all');
-  await expect(cards).toHaveCount(68);
+  await expect(cards).toHaveCount(72);
   await page.waitForTimeout(400);
   await page.getByTestId('drawer-close').click();
   await expect(page.getByTestId('vault-page-skins')).toBeHidden();

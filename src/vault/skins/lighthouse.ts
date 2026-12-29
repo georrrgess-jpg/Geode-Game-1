@@ -41,7 +41,7 @@ export default {
   trail: TRAIL(['#0c3c9c', '#20b8e0', '#ffe48a', '#fffbe8'], 'drop', 20, 1.3, 0.22, 0.44),
   draw(p) {
     const c = p.ctx;
-    const run = p.still ? 0.35 : p.t;
+    const run = p.still ? 1.366 : p.t; // at rest the lamp looks at the viewer
     const since = sinceBlow(p);
     tuck(p, 5);
     // the lamp turns; after a Perfect it races once or twice round before it finds its pace again

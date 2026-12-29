@@ -418,21 +418,24 @@ def orrery_sun():
 
 
 def _ring(front):
-    goldm = brass()
-    night = L.enamel('#101C5C', 0.1, 0.14)
-    n = 110
-    for r, w, h, m_ in ((50, 1.5, 3.4, goldm), (47.6, 1.0, 1.6, night)):
+    # deep polished gold with an enamel groove; a stone at every third hour
+    goldm = L.worked('#A85C08', '#FFB020', '#FFD050', edge='#FFE890', metal=0.8, rough=0.26, coat=0.6, strength=0.0, dirt=0.3, soot='#5A2A08')
+    night = mat('#1838C8', rough=0.12, coat=1.0, emit='#1C48F0', strength=0.35)
+    for r, w, h, m_ in ((50, 1.8, 4.6, goldm), (51.7, 0.5, 1.7, night)):
         def fn(u, v, r=r, w=w, h=h):
             a = (PI if front else 0) + PI * u
             b = TAU * v
             q = r + w * math.copysign(abs(math.cos(b)) ** 0.6, math.cos(b))
             return (q * math.cos(a), q * math.sin(a), 0.5 * h * math.copysign(abs(math.sin(b)) ** 0.6, math.sin(b))), None
-        o = surface(n, 16, fn, m_)
+        o = surface(110, 16, fn, m_)
         o.rotation_euler = (rad(19), 0, 0)
-    for i in range(18):   # studs of the hours
-        a = (PI if front else 0) + PI * (i + 0.5) / 18
-        c, s_ = 51.6 * math.cos(a), 51.6 * math.sin(a)
-        ball(1.25 if i % 3 else 1.9, goldm if i % 3 else glow('#BFE8FF', 1.3), at=(c, s_ * math.cos(rad(19)), s_ * math.sin(rad(19))), detail=3)
+    stone_ = mat('#6CC8FF', rough=0.05, coat=1.0, emit='#3CA8FF', strength=0.7)
+    for i in range(6):
+        a = (PI if front else 0) + PI * (i + 0.5) / 6
+        c, s_ = 52.2 * math.cos(a), 52.2 * math.sin(a)
+        at_ = Vector((c, s_ * math.cos(rad(19)), s_ * math.sin(rad(19))))
+        ball(2.7, goldm, at=tuple(at_), detail=3)
+        ball(1.8, stone_, at=tuple(at_ * 1.035), detail=3)
 
 
 def orrery_ringf():
