@@ -72,6 +72,8 @@ const isSpecial = (v: HammerVisual): v is HammerId => !(v in { wood: 1, iron: 1,
 
 /** The sweep's picture, in hammer lengths about the middle of the head: how far it reaches to each side. */
 const REACH = 1.06;
+/** The part of that square the crescent fills. Only this is kept and drawn: the rest would be paint for nothing. */
+const CROP = { x: -REACH, y: -1.01, w: REACH + 0.52, h: 1.14 };
 const FLASH_PX = 288;
 
 let sweep: HTMLCanvasElement | null = null;
@@ -102,12 +104,14 @@ function crescent(g: Ctx, from: number, to: number, at: number, wide: number): v
 }
 
 function paintSweep(px: number): void {
-  const size = Math.ceil(px * REACH * 2);
-  sweep ??= makeCanvas(size, size);
-  sweep.width = sweep.height = size;
+  const wide = Math.ceil(px * CROP.w);
+  const high = Math.ceil(px * CROP.h);
+  sweep ??= makeCanvas(wide, high);
+  sweep.width = wide;
+  sweep.height = high;
   const g = sweep.getContext('2d');
   if (!g) return;
-  g.setTransform(size / (REACH * 2), 0, 0, size / (REACH * 2), size / 2, size / 2);
+  g.setTransform(px, 0, 0, px, -CROP.x * px, -CROP.y * px);
   const { deep, main, light } = look;
   // light around it, built of faint wider crescents
   g.fillStyle = deep;
@@ -304,10 +308,10 @@ export function drawSweep(ctx: Ctx, keys: SwingKeys, pose: Posed, length: number
   ctx.translate(0, -L * 0.8);
   // it lags behind the head while that is slow, and runs ahead of it once it has stopped
   ctx.rotate(landed ? -p * 0.55 : (1 - fall) * 0.5);
-  const s = L * REACH * girth * (fine ? 1.06 : 1) * (landed ? 1 + p * 0.16 : 0.92 + 0.08 * fall);
+  const s = L * girth * (fine ? 1.06 : 1) * (landed ? 1 + p * 0.16 : 0.92 + 0.08 * fall);
   ctx.globalAlpha = base * alpha;
   ctx.imageSmoothingQuality = 'low';
-  ctx.drawImage(sweep, -s, -s, s * 2, s * 2);
+  ctx.drawImage(sweep, CROP.x * s, CROP.y * s, CROP.w * s, CROP.h * s);
   ctx.restore();
 }
 
@@ -471,9 +475,9 @@ function sign(ctx: Ctx, id: HammerId, t: number, R: number): void {
   const c = LOOKS[id];
   ctx.lineCap = ctx.lineJoin = 'round';
   // it is made of light: it shines on what lies behind it
-  const halo = R * 1.9 * pop;
+  const halo = R * 1.45 * pop;
   ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = base * gone * 0.55;
+  ctx.globalAlpha = base * gone * 0.6;
   ctx.drawImage(glowSprite(c.deep), -halo, -halo, halo * 2, halo * 2);
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = base * gone;
@@ -783,7 +787,7 @@ function drawContact(ctx: Ctx, x: number, y: number, r: number, t: number): void
     }
     return;
   }
-  dust(ctx, x, y + r * 0.04, r * force, t, fine ? 8 : 5, SMOKE);
+  dust(ctx, x, y + r * 0.04, r * force, t, fine ? 6 : 4, SMOKE);
   // the ring runs out over the shoulder of the rock, tilted with it
   const out = easeOutCubic(clamp(t / 0.26, 0, 1));
   if (t < 0.26) {
