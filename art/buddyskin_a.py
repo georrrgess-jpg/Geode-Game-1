@@ -812,7 +812,7 @@ def deepdiver():
     wood = worked('#3E1606', '#A8501E', '#D87C38', '#FFC888', rough=0.35, coat=0.6, relief='grain', strength=0.3, wear=0.7, dirt=0.8)
     claw = enamel('#F0442E', '#8E0E12', '#FFA27C', 0.3)
     claw2 = enamel('#FF7A3E', '#B82A14', '#FFD0A0', 0.25)
-    aqua = L.ember_glow('#E6FFF4', '#1EC6CE', 1.1)
+    aqua = L.ember_glow('#B4F6EA', '#0E9CB4', 0.8)
     warm = L.ember_glow('#FFF6D0', '#FFB03A', 2.2)
     violet = enamel('#B04CF0', '#4A128E', '#F0B0FF', 0.16)
     pink = enamel('#FF9AD8', '#C83C92', '#FFE0F4', 0.3)
@@ -926,10 +926,10 @@ def deepdiver():
             for s, x in ((-1, -6.2), (1, 6.2)):
                 fc.above(lambda: tube([(x - s * 2.6, -21.0, 9.0), (x + s * 0.8, -20.8, 10.2), (x + s * 3.8, -19.6, 9.4)], 0.9, ink, radii=[0.9, 1.0, 0.4]))
             for x in (-10.6, 10.6):
-                ball(1, fc.blush, at=(x, -18.4, -4.6), scale=(2.8, 1.2, 1.7))
+                ball(1, fc.blush, at=(x * 0.98, -21.2, -4.2), scale=(2.7, 1.2, 1.7))
             tube([(-3.2, -22.4, -5.4), (0, -22.6, -7.2), (3.2, -22.4, -5.4)], 0.9, ink, radii=[0.5, 1.0, 0.5])
             # a shine on the glass
-            tube([(-11.0, -19.6, 6.0), (-9.0, -19.8, 9.4), (-5.6, -19.8, 12.0)], 0.7, fc.spark, radii=[0.4, 1.0, 0.4])
+            tube([(-12.6, -21.0, 3.4), (-11.4, -21.8, 7.0), (-8.6, -21.8, 10.4)], 0.7, fc.spark, radii=[0.4, 1.0, 0.4])
         w = L.group(L.collect(face), at=(0, 0.6, -1.0))
         w.scale = (1.17, 1.0, 1.17)
         # his lamp
@@ -1243,11 +1243,134 @@ def scene_sungolem(which):
     K.surface(260, 120, fn, m, wrap=False)
 
 
+def fish(d, m, k, r, turn, big, way=1, fill=255):
+    """One fish of light on a ring, its nose along the ring."""
+    def at(u, v):
+        a = turn + way * u / r
+        q = r + v
+        return (m + q * k * math.cos(a), m + q * k * math.sin(a))
+    n = 14
+    top = [at(big * (1 - 2 * i / n), 0.34 * big * math.sin(math.pi * (i / n) ** 0.8)) for i in range(n + 1)]
+    low = [at(big * (1 - 2 * i / n), -0.34 * big * math.sin(math.pi * (i / n) ** 0.8)) for i in range(n, -1, -1)]
+    d.polygon(top + low, fill=fill)
+    d.polygon([at(-0.8 * big, 0), at(-1.6 * big, 0.5 * big), at(-1.35 * big, 0), at(-1.6 * big, -0.5 * big)], fill=fill)
+    x, y = at(0.55 * big, 0.06 * big)
+    q = 0.11 * big * k
+    d.ellipse([x - q, y - q, x + q, y + q], fill=0)
+
+
+def fx_deepdiver():
+    def shoal(d, m, k):
+        for n, r, big, off in ((9, 50, 4.6, 0.0), (11, 42, 3.2, 0.3), (7, 57, 2.6, 0.5)):
+            for i in range(n):
+                fish(d, m, k, r + 1.6 * math.sin(i * 2.4), math.tau * i / n + off, big * (1 + 0.16 * math.sin(i * 1.7)), 1, 255 if r != 57 else 190)
+        for i in range(26):
+            a, r = i * 2.39996, 36 + (i * 7.3) % 25
+            q = 0.5 + (i % 3) * 0.35
+            x, y = m + r * k * math.cos(a), m + r * k * math.sin(a)
+            d.ellipse([x - q * k, y - q * k, x + q * k, y + q * k], outline=200, width=max(1, int(0.35 * k)))
+    light_ring('deepdiver_halo', (3, -72), 62, shoal, '#1FD8E0', 1.6)
+
+    # a bubble of air: a thin bright rim, a window of light, nothing in the middle
+    n = 180
+    out = Image.new('RGBA', (n, n))
+    d = ImageDraw.Draw(out)
+    c = n / 2
+    for i in range(80, 0, -1):
+        q = i / 80
+        d.ellipse([c - 82 * q, c - 82 * q, c + 82 * q, c + 82 * q], fill=(150, 240, 255, int(26 + 190 * max(0, q - 0.72) ** 1.5 * 5)))
+    d.arc([14, 14, n - 14, n - 14], 185, 290, fill=(255, 255, 255, 235), width=9)
+    d.arc([18, 18, n - 18, n - 18], 20, 90, fill=(210, 255, 255, 190), width=7)
+    d.ellipse([46, 40, 74, 62], fill=(255, 255, 255, 240))
+    out = out.filter(ImageFilter.GaussianBlur(1.6)).resize((36, 36), Image.LANCZOS)
+    for name, x, y in (('bubA', 20, -92), ('bubB', 24, -88), ('bubC', 17, -90)):
+        B.painted(f'deepdiver_{name}', out, [x - 5, y - 5, 10, 10], (x, y), 80)
+
+    # the beam of his lamp, to the right
+    k = 1.6
+    w, h = int(150 * k), int(90 * k)
+    m = Image.new('L', (w, h))
+    px = m.load()
+    for x in range(w):
+        u = x / w
+        half = 0.07 + 0.40 * u
+        for y in range(h):
+            v = abs(y / h - 0.5) / half
+            if v < 1:
+                px[x, y] = int(235 * (1 - v ** 2.2) * (1 - u) ** 1.15 * min(1, u * 14 + 0.3))
+    out = Image.new('RGBA', (w, h), (255, 240, 190, 0))
+    out.putalpha(m)
+    B.painted('deepdiver_halobeam', out, [20, -107 - 45, 150, 90], (20, -107), 60)
+
+    # what rises behind him: the shape of something very large
+    k = 1.2
+    n = int(170 * k)
+    m = Image.new('L', (n * 2, n * 2))
+    d = ImageDraw.Draw(m)
+    q = 2 * k
+
+    def arm(pts, r0):
+        s = K.spline([(x, 0, z) for x, z in pts], 60)
+        for i, p in enumerate(s):
+            r = r0 * (1 - i / len(s)) ** 0.8 + 1.0
+            d.ellipse([(p[0] + 85 - r) * q, (p[2] + 85 - r) * q, (p[0] + 85 + r) * q, (p[2] + 85 + r) * q], fill=255)
+    d.ellipse([(85 - 34) * q, (85 - 72) * q, (85 + 34) * q, (85 + 6) * q], fill=255)
+    d.ellipse([(85 - 27) * q, (85 - 26) * q, (85 + 27) * q, (85 + 22) * q], fill=255)
+    for s in (-1, 1):
+        arm([(s * 14, 4), (s * 44, 14), (s * 66, -6), (s * 62, -40), (s * 74, -54), (s * 80, -40)], 12)
+        arm([(s * 12, 8), (s * 40, 34), (s * 66, 34), (s * 78, 14), (s * 72, 2)], 11)
+        arm([(s * 8, 8), (s * 22, 44), (s * 46, 62), (s * 62, 58), (s * 58, 48)], 11)
+        arm([(s * 3, 8), (s * 6, 44), (s * 20, 74), (s * 32, 76)], 10)
+        # eyes: two cold slits
+        d.polygon([((85 + s * 7) * q, (85 - 14) * q), ((85 + s * 21) * q, (85 - 22) * q), ((85 + s * 19) * q, (85 - 12) * q), ((85 + s * 11) * q, (85 - 9) * q)], fill=0)
+    m = m.resize((n, n), Image.LANCZOS).filter(ImageFilter.GaussianBlur(1.0))
+    out = Image.new('RGBA', (n, n), (2, 20, 38, 0))
+    out.putalpha(m)
+    B.painted('deepdiver_xshade', out, [-85, -85, 170, 170], (0, 0), 50)
+
+
+def scene_deepdiver(which):
+    """The bed of the sea: two banks of coral with a bare place between them."""
+    sand = worked('#3A6068', '#8FB4A4', '#D8E8C8', '#F4FFE8', rough=0.9, coat=0, relief='pebble', strength=0.4, wear=0.5, dirt=0.8)
+    rock = worked('#16323E', '#3C6470', '#6C9CA0', '#B4DCD4', rough=0.8, coat=0.1, wear=0.8, dirt=0.9)
+    colours = [enamel(c, d, l, 0.4) for c, d, l in (('#FF5E6C', '#96163A', '#FFB4A8'), ('#FFA23A', '#A84A08', '#FFE09A'), ('#B85CF4', '#4E1A98', '#ECB8FF'), ('#2ED8B8', '#08685E', '#B4FFE8'))]
+    rnd = random.Random(4)
+
+    def fan(at, h, mat, r, seed, spread=0.6):
+        q = random.Random(seed)
+
+        def grow(p, a, l, r, deep):
+            e = (p[0] + l * math.sin(a), p[1] + q.uniform(-2, 2), p[2] + l * math.cos(a))
+            tube([p, tuple((p[i] + e[i]) / 2 + (q.uniform(-1, 1) if i != 1 else 0) for i in range(3)), e], r, mat, radii=[1.1, 1, 0.9])
+            if deep:
+                for s in (-1, 1):
+                    grow(e, a + s * spread * q.uniform(0.5, 1.1), l * q.uniform(0.66, 0.86), r * 0.8, deep - 1)
+            else:
+                ball(r * 1.15, mat, at=e, detail=3)
+        grow(at, q.uniform(-0.15, 0.15), h, r, 3)
+    ball(1, sand, at=(0, 24, -9), scale=(130, 40, 11), detail=6)
+    for x, z, w in ((-88, 0, 20), (-68, -2, 14), (86, 0, 21), (64, -3, 13), (-104, 4, 16), (106, 4, 18)):
+        hewn(w, 14, w * 0.62, rock, at=(x, 16, z), n=24, seed=int(x) + 300, rough=0.06)
+    fan((-84, 6, 8), 13, colours[0], 2.3, 3)
+    fan((90, 6, 8), 14, colours[1], 2.4, 8)
+    fan((-62, 0, 2), 7, colours[1], 1.5, 5, 0.8)
+    fan((66, 0, 2), 7.4, colours[2], 1.6, 12, 0.8)
+    for x0, z0, mat, hs in ((-101, 8, colours[2], (30, 22, 15)), (74, 4, colours[3], (24, 17, 11)), (105, 8, colours[0], (26, 34, 17))):
+        for i, h in enumerate(hs):
+            lathe([(2.6, 0), (3.0, h * 0.5), (4.0, h - 1), (4.4, h), (3.2, h), (2.4, h - 4)], mat, at=(x0 + i * 7.4 - 7, 4 + i % 2 * 5, z0 - 3))
+    for x, y, r, a in ((-46, -8, 4.6, 12), (50, -10, 4.0, 40)):
+        extrude(soft(star_points(r, r * 0.45), 1), 1.8, colours[1], at=(x, y, 0.5), rot=(-62, 0, a), bevel=0.8)
+    for i in range(16):
+        x = rnd.choice((-1, 1)) * rnd.uniform(34, 100)
+        ball(rnd.uniform(1.2, 2.8), rock if i % 3 else pearl(), at=(x, rnd.uniform(-10, 4), rnd.uniform(-1.4, 0.6)), scale=(1.3, 1, 0.7), detail=3)
+
+
 CAST = {'clockprince': clockprince, 'rosequartz': rosequartz, 'sungolem': sungolem, 'deepdiver': deepdiver}
-FX = {'clockprince': fx_clockprince, 'rosequartz': fx_rosequartz, 'sungolem': fx_sungolem}
+FX = {'clockprince': fx_clockprince, 'rosequartz': fx_rosequartz, 'sungolem': fx_sungolem, 'deepdiver': fx_deepdiver}
 SCENE = {'clockprince': (scene_clockprince, ('xdial', 'xhand'), 3.0),
          'rosequartz': (scene_rosequartz, ('xpetal', 'xbud', 'xstem'), 3.6),
-         'sungolem': (scene_sungolem, ('xdune',), 2.6)}
+         'sungolem': (scene_sungolem, ('xdune',), 2.6),
+         'deepdiver': (scene_deepdiver, ('xreef',), 2.6)}
 # what is seen small, behind others or for a moment may be coarser: 230 KB for a skin
 QUALITY = {'sungolem_disc': 72, 'sungolem_body': 78, 'rosequartz_outfit': 74, 'clockprince_wheel': 66, 'clockprince_xdial': 62, 'clockprince_cape': 76, 'clockprince_outfit': 70}
 old_save = B.save
@@ -1308,5 +1431,5 @@ if __name__ == '__main__':
         look(args[0], float(os.environ.get('LOOK', 2.6)))
     else:
         # sharper where the 230 KB allow it: a skin is seen large when it is won
-        B.PX = {'rosequartz': 5.4, 'sungolem': 4.9}.get(args[0] if args else '', 4.48)
+        B.PX = {'rosequartz': 5.4, 'sungolem': 4.9, 'deepdiver': 4.9}.get(args[0] if args else '', 4.48)
         R.run('buddyskin_a', '../skins/_boxesA', CAST, {}, None)
