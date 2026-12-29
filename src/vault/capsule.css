@@ -1,0 +1,57 @@
+/* The buddy capsule: the plate on the Vault's page (bcap-) and the dressing room where one look is chosen (cs-). */
+#hud .bcap { position: relative; display: grid; grid-template-columns: 78px minmax(0, 1fr) auto; align-items: center; justify-items: stretch; gap: 10px; width: 100%; height: 84px; padding: 0 14px 0 6px; border-radius: var(--r-card); background: radial-gradient(120px 80px at 45px 50%, rgba(255, 210, 120, 0.3), transparent), linear-gradient(180deg, #0f6660, #0a4648 70%, #073336); box-shadow: inset 0 1.5px 0 rgba(200, 255, 240, 0.35), inset 0 -6px 12px rgba(0, 18, 20, 0.5), 0 0 0 1.5px var(--line), 0 0 0 3.5px var(--brass-mid), 0 0 0 5px var(--line), 0 6px 10px 3px rgba(20, 8, 2, 0.45); color: var(--cream); text-align: left; }
+.bcap-pic { position: relative; display: block; width: 78px; height: 78px; }
+.bcap-pic svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: rgba(0, 16, 18, 0.75); stroke-width: 7; }
+.bcap-pic path.is-on { stroke: #ffd23f; }
+.bcap-box { position: absolute; inset: 9px; display: block; }
+.bcap-box img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.bcap-glow { position: absolute; inset: -16px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 220, 120, 0.95), rgba(255, 170, 40, 0.4) 55%, transparent); opacity: 0; }
+.bcap-words { display: grid; gap: 2px; min-width: 0; }
+.bcap-words b { font-family: var(--display); font-weight: 400; font-size: 18px; line-height: 1.1; text-shadow: var(--outline-sm); }
+.bcap-words small { font-size: var(--t13); font-weight: 800; line-height: 1.2; color: #d8f3e6; text-wrap: balance; }
+.bcap em { min-width: 44px; font-family: var(--display); font-size: var(--t20); font-style: normal; text-align: center; color: var(--brass-hi); text-shadow: var(--outline-sm); white-space: nowrap; }
+#hud .bcap.is-ready { background: radial-gradient(140px 90px at 45px 50%, rgba(255, 236, 170, 0.75), transparent), linear-gradient(180deg, #ffcf52, #f0a01c 70%, #b86a0c); color: var(--parchment-ink); }
+.bcap.is-ready .bcap-words b { text-shadow: none; }
+.bcap.is-ready .bcap-words small { color: #4a2408; }
+.bcap.is-ready em { padding: 8px 12px 9px; border-radius: 12px; background: linear-gradient(180deg, #2fcf7c, #07914c); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.5), 0 0 0 1.5px var(--line), 0 3px 0 1.5px rgba(20, 8, 2, 0.45); font-size: var(--t16); color: #fff; }
+.bcap.is-ready .bcap-glow { animation: bcap-breathe 1.8s ease-in-out infinite alternate; }
+.bcap.is-ready .bcap-box { animation: bcap-shiver 2.8s ease-in-out infinite; transform-origin: 50% 90%; }
+@keyframes bcap-breathe { from { opacity: 0.45; transform: scale(0.92); } to { opacity: 1; transform: scale(1.06); } }
+@keyframes bcap-shiver { 0%, 70%, 100% { transform: none; } 74% { transform: rotate(-5deg) scale(1.04); } 79% { transform: rotate(5deg) scale(1.06); } 84% { transform: rotate(-4deg) scale(1.05); } 89% { transform: rotate(3deg); } }
+@container shell (max-height: 680px) {
+  #hud .bcap { height: 72px; grid-template-columns: 66px minmax(0, 1fr) auto; }
+  .bcap-pic { width: 66px; height: 66px; }
+}
+
+/* ====================================================================== the dressing room */
+#hud .rf.k-capsule { background: #1a0709; }
+.k-capsule > :is(.cs-room, .cs-canvas, .cs-flash) { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+.cs-room { background: linear-gradient(90deg, #3d0815, #1a0709 30% 70%, #3d0815); }
+.cs-room img { position: absolute; left: 0; top: 0; max-width: none; }
+.cs-fall { position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--edge) - 90px); background: linear-gradient(180deg, transparent, #1a0709 86px); }
+.cs-dim { position: absolute; inset: 0; background: radial-gradient(74% 46% at var(--cx) calc(var(--cy) - 70px), transparent 30%, rgba(14, 4, 6, 0.72)); }
+.cs-light { position: absolute; left: calc(var(--cx) - 260px); top: calc(var(--cy) - 330px); width: 520px; height: 520px; background: radial-gradient(closest-side, color-mix(in srgb, var(--hue, #ffc878) 42%, transparent), transparent); transition: opacity 0.3s; }
+.k-capsule.is-opening .cs-light { opacity: 0.3; }
+.cs-flash { background: radial-gradient(60% 40% at var(--cx) calc(var(--cy) - 80px), #fff6da, rgba(255, 226, 160, 0.4) 60%, transparent); opacity: 0; }
+.cs-flash.is-lit { animation: cs-flash 0.7s ease-out both; }
+@keyframes cs-flash { 0% { opacity: 0; } 22% { opacity: 0.6; } 100% { opacity: 0; } }
+.k-capsule .rf-head { transition: opacity 0.2s; }
+.k-capsule.is-opening :is(.rf-foot, .cs-arrow) { visibility: hidden; }
+.k-capsule.is-opening .rf-title { opacity: 0; }
+.k-capsule .rf-foot { gap: 8px; }
+.cs-card { display: grid; justify-items: center; align-content: start; gap: 5px; width: 100%; min-height: 62px; }
+.cs-top { display: flex; align-items: center; justify-content: center; gap: 9px; max-width: 100%; }
+.cs-top b { min-width: 0; font-size: var(--t16); font-weight: 900; line-height: 1.15; color: var(--cream); text-align: left; }
+.cs-blurb { max-width: 34ch; font-size: var(--t16); font-weight: 800; line-height: 1.25; color: #ffe7bd; text-align: center; text-wrap: balance; }
+.cs-note { font-size: var(--t13); font-weight: 800; line-height: 1.2; color: #e8c48e; text-align: center; }
+.rf.no-lines .cs-note, .rf.is-tight .cs-blurb { display: none; }
+#hud .cs-arrow { position: absolute; z-index: 4; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border-radius: 50%; background: radial-gradient(circle at 50% 28%, rgba(255, 220, 150, 0.28), transparent 60%), rgba(30, 10, 6, 0.72); box-shadow: 0 0 0 1.5px var(--line), 0 0 0 3px var(--brass-lo), 0 0 0 4px var(--line); translate: 0 -50%; }
+#hud .cs-arrow[hidden] { display: none; }
+.cs-arrow svg { width: 24px; height: 24px; fill: none; stroke: var(--brass-hi); stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; }
+.cs-arrow.is-left svg { transform: scaleX(-1); }
+.k-capsule.is-taken :is(.rf-head, .cs-arrow) { opacity: 0; transition: opacity 0.2s; }
+.k-capsule.is-taken .rf-foot { opacity: 0.35; pointer-events: none; transition: opacity 0.2s; }
+@media (prefers-reduced-motion: reduce) {
+  .bcap.is-ready :is(.bcap-glow, .bcap-box), .cs-flash.is-lit { animation: none; }
+  .bcap.is-ready .bcap-glow { opacity: 0.8; }
+}

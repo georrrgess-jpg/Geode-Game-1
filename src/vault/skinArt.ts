@@ -7,7 +7,6 @@
 import { clamp, hash, TAU, type Ctx } from '../render/fxMath';
 import { drawElementBack, drawElementFront, drawForceBands } from '../render/hammerElement';
 import { drawHammer, drawHammerFire, hammerDesign, type HammerPose } from '../render/hammerRenderer';
-import { setTrailVisual } from '../render/hammerSwing';
 import { hasSprite, loadPack, spriteUrl } from '../render/sprites';
 import type { HammerVisual, HitGrade } from '../shared/types';
 import { additive, bolt, drawTrail, rays, ring, soft, starBurst, starHalo, starReach, starShimmer, starTrail, twinkle, dropFields, underBlast, withFields } from './skinFx';
@@ -42,16 +41,6 @@ export const wornSkin = (): string | null => worn;
 /** Is this one of the pictures the bench draws all the time: the worn skin whole (skins/<id>) or a part of it (skins/<id>_<part>)? */
 export const ofWornSkin = (name: string): boolean =>
   worn !== null && (name === `skins/${worn}` || name.startsWith(`skins/${worn}_`));
-
-/**
- * True when the worn skin draws its own swing trail (Rare and better), so the stage can leave
- * out the hammer's smear and after-images underneath it.
- */
-export const skinOwnsTrail = (): boolean => {
-  const look = worn ? skinModule(worn) : undefined;
-  // until the art has loaded the plain hammer keeps its smear
-  return !!look && !!(look.trail ?? starTrail()) && ready(worn!, look.meta);
-};
 
 /** How the player is doing, for the skins that show it. The stage sets it every frame. */
 export function setSkinMood(streak: number, grade: HitGrade | null, sinceHit: number): void {
@@ -133,7 +122,6 @@ export function drawStageHammer(
     drawHammer(ctx, visual, pose, time);
     return;
   }
-  setTrailVisual(visual);
   const s = pose.length / UNIT;
   if (!(s > 0)) return;
   const still = calm();
@@ -295,6 +283,28 @@ export function drawSkinPortrait(
   ctx.translate(-cx, -cy);
   look.draw({ ctx, id, meta, t, squash: 1, flash: 0, ghost: false, still, spread: 1, down: 0, menu: true });
   ctx.restore();
+}
+
+/**
+ * The skin upright in the hand of nobody, alive, with its grip at (x, y) and 100 of its units `unit` px long: what the
+ * hammer room puts on its stand. SKIN_BOUNDS[id][2] is its outline in the same units. False while its parts are not here.
+ */
+export function drawSkinStanding(ctx: Ctx, id: string, x: number, y: number, unit: number, time: number, stars = 0, flash = 0): boolean {
+  const look = skinModule(id);
+  if (!look || !(unit > 0) || !ready(id, look.meta)) return false;
+  const still = calm();
+  const big = STAGE_SIZE[look.def.rarity];
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(unit / UNIT, unit / UNIT);
+  ctx.translate(0, GROW_FROM * (1 - big));
+  ctx.scale(big, big);
+  ctx.imageSmoothingQuality = 'high';
+  starHalo(ctx, 0, HY, 34, still ? 0 : time, stars);
+  look.draw({ ctx, id, meta: look.meta, t: still ? 0 : time, squash: 1, flash, ghost: false, still, spread: 1, down: 0, menu: true });
+  if (!still) starShimmer(ctx, 0, HY, 34, time, stars);
+  ctx.restore();
+  return true;
 }
 
 /** Every skin's still travels in one small pack; menus wait for this before they show cards. */

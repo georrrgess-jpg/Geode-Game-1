@@ -4,13 +4,14 @@
  * once; from then on only transforms and opacity move.
  */
 import { drawCrystal } from '../render/crystalArt';
+import { CRYSTAL_TIPS } from '../render/crystalMeta';
 import { spriteArrived, spriteUrl } from '../render/sprites';
 import type { CrystalDef } from '../shared/types';
 import { el, reducedMotion } from './dom';
 
-/** The rendered wood, lamp, rings and tongs come in a pack; shelf.css draws a plain cabinet until they are here. */
+/** The rendered case, niches, rings and tongs come in a pack; shelf.css draws a plain cabinet until they are here. */
 if (typeof document !== 'undefined') {
-  for (const name of ['bay', 'lamp', 'ring1', 'ring2', 'ring3', 'tongs']) {
+  for (const name of ['case', 'lit', 'stand', 'ring1', 'ring2', 'ring3', 'tongs', 'caustic']) {
     void spriteArrived(`crystal/cabinet_${name}`).then((url) => {
       if (!url) return;
       document.documentElement.style.setProperty(`--cb-${name}`, `url("${url}")`);
@@ -74,26 +75,38 @@ function shape(c: CrystalDef, url: string, cls: string, px: number): HTMLCanvasE
     for (let i = 0; i < 5; i++) g.drawImage(img, 0, 0, px, px);
     g.globalCompositeOperation = 'source-atop';
     const dark = g.createLinearGradient(0, 0, 0, px);
-    dark.addColorStop(0, '#08383B');
-    dark.addColorStop(1, '#031518');
-    g.globalAlpha = 0.93;
+    dark.addColorStop(0, '#0A2A28');
+    dark.addColorStop(1, '#020C0B');
+    g.globalAlpha = 0.95;
     g.fillStyle = dark;
     g.fillRect(0, 0, px, px);
     g.globalAlpha = 0.13;
     g.fillStyle = c.color;
     g.fillRect(0, 0, px, px);
+    // the light behind it: the same shape in pale velvet green, a hair larger, under the dark one
+    const rim = document.createElement('canvas');
+    rim.width = rim.height = px;
+    const r = rim.getContext('2d');
+    if (!r) return;
+    r.drawImage(node, 0, 0);
+    r.globalCompositeOperation = 'source-in';
+    const pale = r.createLinearGradient(0, 0, 0, px);
+    pale.addColorStop(0, '#C8FFE6');
+    pale.addColorStop(1, '#2E7A66');
+    r.fillStyle = pale;
+    r.fillRect(0, 0, px, px);
     g.globalCompositeOperation = 'destination-over';
-    g.globalAlpha = 0.3;
-    const d = px / 80;
-    g.drawImage(img, -d, -d, px, px);
+    g.globalAlpha = 0.62;
+    const d = px / 110;
+    for (const [x, y] of [[-d, -d], [d, -d], [0, -d * 1.5]] as const) g.drawImage(rim, x, y);
   }, () => drawn(c, node, true));
   return node;
 }
 
-/** A crystal in its arch: 52 px, so 156 real ones. The pictures of rows far below are fetched when they come near. */
+/** A crystal in its niche: up to 100 px, so 300 real ones. The pictures of rows far below are fetched when they come near. */
 export function specimenPic(c: CrystalDef, mine: boolean): HTMLElement {
-  if (!mine) return shape(c, smallUrl(c), 'cb-pic is-dark', 156);
-  return picture(c, smallUrl(c), 'cb-pic', 156, true);
+  if (!mine) return shape(c, smallUrl(c), 'cb-pic is-dark', 256);
+  return picture(c, smallUrl(c), 'cb-pic', 256, true);
 }
 
 export interface TurningCrystal {
@@ -102,17 +115,45 @@ export interface TurningCrystal {
   face: HTMLElement;
 }
 
+/**
+ * The light that turns over the great crystal: a band that wanders through the stone, cut to the picture's own shape by
+ * a mask that never moves, and sparks that jump from one of its points to the next. Only transforms and opacity run.
+ */
+export function playLight(c: CrystalDef, holder: HTMLElement): void {
+  if (reducedMotion()) return;
+  const url = largeUrl(c);
+  if (url) {
+    const cut = el('div', 'cb-sweep', '<i></i>');
+    cut.style.webkitMaskImage = cut.style.maskImage = `url("${url}")`;
+    holder.appendChild(cut);
+  }
+  const tips = CRYSTAL_TIPS[c.id] ?? [];
+  tips.slice(0, 4).forEach(([x, y], i, all) => {
+    const spark = el('i', 'cb-spark');
+    spark.style.left = `${50 + x * 47}%`;
+    spark.style.top = `${50 + y * 47}%`;
+    spark.style.animationDelay = `${0.5 + (i * 5.2) / all.length}s`;
+    holder.appendChild(spark);
+  });
+}
+
 /** The great crystal on its card. Two layers, gem and shadow, lean against each other under the finger. */
 export function turningCrystal(c: CrystalDef, mine: boolean): TurningCrystal {
   const node = el('div', 'cb-turn');
   const shade = el('i', 'cb-shade');
+  const pool = mine ? el('div', 'cb-pool', '<i></i><i></i>') : null;
   const face = el('div', 'cb-face');
   if (mine) {
     // in a box of its own: the card takes it off and on again
-    const holder = el('div');
+    const holder = el('div', 'cb-holder');
     holder.appendChild(picture(c, largeUrl(c), 'cb-big', 480, false));
+    playLight(c, holder);
     face.appendChild(holder);
   } else face.appendChild(shape(c, largeUrl(c), 'cb-big is-dark', 480));
+  if (pool) {
+    pool.style.setProperty('--gem', c.color);
+    node.appendChild(pool);
+  }
   node.append(shade, face);
 
   const lean = (x: number, y: number): void => {

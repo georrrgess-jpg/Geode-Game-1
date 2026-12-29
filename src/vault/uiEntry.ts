@@ -84,7 +84,7 @@ export function createVaultEntry(
       closeFound(false);
       closeIntro();
       // the pictures of the usual openings come while the page is being looked at
-      void Promise.all(['vault-roll', 'scene-common', 'scene-rare', 'scene-epic'].map(loadPack))
+      void Promise.all(['vault-door9', 'vault-room9', 'vault-roll', 'scene-common', 'scene-rare', 'scene-epic'].map(loadPack))
         // the rarest scene is the heaviest: it comes when all that is likely has come and the page has nothing to do
         .then(() => (typeof requestIdleCallback === 'function' ? requestIdleCallback(rarest, { timeout: 4000 }) : window.setTimeout(rarest, 2500)));
       hooks.open();

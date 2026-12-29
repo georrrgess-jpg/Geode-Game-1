@@ -4,7 +4,7 @@
  * Primordial: everything goes dark, living gold grows out of the corners of the room into the stone, and the skin rises
  * out of the molten light. It is the longer and the heavier of the two.
  */
-import { galaxy, silhouette } from '../cosmos';
+import { silhouette } from '../cosmos';
 import { createFx, perSecond } from '../fx';
 import { sprite } from '../../render/sprites';
 import { hump, out, plate, put, seg, smooth, starBar, thud, type CopyStage, type Ctx } from './_props';
@@ -27,15 +27,13 @@ export const celestialCopy: VaultScene = {
   assets: ['vault/orrery'],
   build(stage) {
     const s = stage as CopyStage;
-    const { ctx, u, home, w, h } = s;
+    const { ctx, u, home, w } = s;
     const [blue, pale, second] = NIGHT;
     const MEET = 1.85;
     const fx = createFx(ctx);
     fx.warm([...NIGHT, '#ffffff', '#ffd23f'], [12]);
-    const sky = galaxy();
     const shape = silhouette(s.skin.id, blue, pale);
     const trail = perSecond(46);
-    const far = Math.hypot(w, h) * 1.04;
     let met = false;
     let begun = false;
     let ended = false;
@@ -90,14 +88,9 @@ export const celestialCopy: VaultScene = {
             fx.burst(s.x, s.y, 26, [blue, pale, second], 340 * u, 'star');
           }
         }
-        s.dim(0.7 * seg(t, 0, 0.3));
+        // the observatory has a sky of its own: it only darkens until the two are one
+        s.dim(0.58 * seg(t, 0, 0.3) - 0.48 * smooth(seg(since, 0.1, 0.9)));
         s.camera(0, 1 + 0.06 * smooth(seg(t, 0.4, MEET)) - 0.06 * smooth(seg(since, 0.1, 0.8)) + 0.035 * thud(t, MEET, 0.3));
-        ctx.save();
-        ctx.globalAlpha = 0.92 * smooth(seg(t, 0, 0.45)) - 0.3 * smooth(seg(since, 0.3, 1));
-        ctx.translate(w / 2, h / 2);
-        ctx.rotate(t * 0.07 + 0.5 * smooth(seg(t, 0, MEET)));
-        ctx.drawImage(sky, -far / 2, -far / 2, far, far);
-        ctx.restore();
         const lit = seg(since, -0.25, 0.1);
         fx.glow(home.x, home.y, 170 * u, blue, 0.6 * seg(t, 0.1, 0.5) * (1 - seg(since, -0.5, -0.25))); // the rays take over from it
         if (lit > 0) fx.rays({ x: home.x, y: home.y, r: 222 * u, color: second, alpha: 0.4, speed: 0.2, n: 12 }, lit * (1 + 0.9 * thud(t, MEET, 0.5)));

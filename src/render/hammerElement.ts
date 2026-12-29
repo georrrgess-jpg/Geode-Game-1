@@ -4,8 +4,7 @@
  * flash, every ten levels). Every picture is painted once, while the bench is idle; a frame only copies.
  */
 import type { HammerId, HammerVisual } from '../shared/types';
-import { wornSkin } from '../vault/skinArt';
-import { clamp, easeOutBack, easeOutCubic, hash, poly, roundRect, TAU, type Ctx } from './fxMath';
+import { clamp, easeOutBack, hash, poly, roundRect, TAU, type Ctx } from './fxMath';
 import { addLayer } from './layers';
 
 /** The parts of a pose this file reads (hammerRenderer.ts, HammerPose). */
@@ -294,7 +293,6 @@ interface Art {
   mote: Pic;
   /** Light round the head: one picture, or two that take turns. */
   veil: Pic[];
-  burst: Pic;
 }
 
 /** Units a picture covers, about its own middle. */
@@ -302,7 +300,7 @@ const CHARM = 26;
 const MOTE = 32;
 const VEIL = 150;
 
-const art: Partial<Record<HammerId | 'plain', Art>> = {};
+const art: Partial<Record<HammerId, Art>> = {};
 let stack: Pic | null = null;
 let halos: Pic | null = null;
 let gleam: Pic | null = null;
@@ -486,42 +484,17 @@ function veilArt(g: Ctx, e: Element, frame: number): void {
   }
 }
 
-/** Where the blow lands: a white-hot star with spikes in the element's colour. */
-function burstArt(g: Ctx, main: string, light: string): void {
-  soft(g, 0, 0, 50, main, 0.85);
-  const n = 8;
-  for (const [long, waist, color] of [[49, 0.32, main], [40, 0.36, light], [29, 0.44, '#FFFFFF']] as const) {
-    g.fillStyle = color;
-    g.beginPath();
-    for (let i = 0; i < n * 2; i++) {
-      const a = 0.2 + (i * Math.PI) / n;
-      const r = i % 2 ? long * waist : long * (i % 4 ? 0.74 : 1);
-      const x = Math.cos(a) * r;
-      const y = Math.sin(a) * r;
-      if (i) g.lineTo(x, y);
-      else g.moveTo(x, y);
-    }
-    g.closePath();
-    g.fill();
-  }
-  soft(g, 0, 0, 22, '#FFFFFF', 1);
-}
-
-const BURST = 100;
-
-function bake(id: HammerId | 'plain'): boolean {
+function bake(id: HammerId): boolean {
   if (art[id]) return true;
-  const e = id === 'plain' ? null : ELEMENTS[id];
-  const blank = (): Pic | null => paint(2, 2, () => {});
-  const charm = e ? paint(112, CHARM, (g) => charmArt(g, e)) : blank();
-  const mote = e ? paint(80, MOTE, (g) => e.mote(g)) : blank();
-  const first = e ? paint(300, VEIL, (g) => veilArt(g, e, 0)) : blank();
-  const burst = paint(256, BURST, (g) => burstArt(g, e?.main ?? '#FF9A1F', e?.light ?? '#FFE58A'));
-  if (!charm || !mote || !first || !burst) return true;
+  const e = ELEMENTS[id];
+  const charm = paint(112, CHARM, (g) => charmArt(g, e));
+  const mote = paint(80, MOTE, (g) => e.mote(g));
+  const first = paint(300, VEIL, (g) => veilArt(g, e, 0));
+  if (!charm || !mote || !first) return true;
   const veil = [first];
-  const second = e?.motion === 'pull' ? paint(300, VEIL, (g) => veilArt(g, e, 1)) : null;
+  const second = e.motion === 'pull' ? paint(300, VEIL, (g) => veilArt(g, e, 1)) : null;
   if (second) veil.push(second);
-  art[id] = { charm, mote, veil, burst };
+  art[id] = { charm, mote, veil };
   return true;
 }
 
@@ -793,46 +766,15 @@ export function drawElementFront(ctx: Ctx, visual: HammerVisual, pose: Held, tim
   const g = pose.gleam ?? 0;
   if (g > 0.02 && gleam) stamp(ctx, gleam, -33, HY - 21, 74 * g, base * Math.min(1, g * 1.4), g * 0.7);
   ctx.globalAlpha = base;
-  if (onStage) follow(visual, pose);
 }
 
-// ---------------------------------------------------------------- the trail and the blow
-/** What is left of the element's burst under the burst of a worn skin: that one is what the player chose to see. */
-const BESIDE_SKIN = 0.3;
-
-const DUST = 8;
-const dustX = new Float32Array(DUST);
-const dustY = new Float32Array(DUST);
-const dustAge = new Float32Array(DUST).fill(9);
-let next = 0;
-let lastX = 0;
-let lastY = 0;
-let falling = false;
-let onStage = false;
+// ---------------------------------------------------------------- the blow
 let blow = 9;
 let blowForce = 0;
-let held: HammerId | 'plain' = 'plain';
-const BLOW = 0.5;
-
-/** Pieces of the element shaken loose along the way down. */
-function follow(visual: HammerVisual, pose: Held): void {
-  held = isSpecial(visual) ? visual : 'plain';
-  const x = pose.x + Math.sin(pose.angle) * pose.length * 0.86;
-  const y = pose.y - Math.cos(pose.angle) * pose.length * 0.86;
-  if (falling && held !== 'plain' && !calm()) {
-    for (let i = 1; i <= 2; i++) {
-      dustX[next] = lastX + ((x - lastX) * i) / 2 + (hash(next * 3.3 + x) - 0.5) * pose.length * 0.22;
-      dustY[next] = lastY + ((y - lastY) * i) / 2 + (hash(next * 5.1 + y) - 0.5) * pose.length * 0.22;
-      dustAge[next] = 0;
-      next = (next + 1) % DUST;
-    }
-  }
-  lastX = x;
-  lastY = y;
-}
+const BLOW = 0.2;
 
 const jobs: Array<() => boolean> = [
-  bakeLights, paintBands, () => bake('plain'), ...(Object.keys(ELEMENTS) as HammerId[]).map((id) => () => bake(id)),
+  bakeLights, paintBands, ...(Object.keys(ELEMENTS) as HammerId[]).map((id) => () => bake(id)),
 ];
 let job = 0;
 
@@ -848,58 +790,25 @@ addLayer({
   update(dt, view) {
     blow += dt;
     fresh += dt;
-    for (let i = 0; i < DUST; i++) dustAge[i]! += dt;
-    falling = !!view.swing && !view.swing.isAuto && view.swing.t > 0.5;
     setHammerForce(view.hammerLevel);
     // one picture a frame, and only while the bench is still
     if (job >= jobs.length || view.phase !== 'IDLE' || view.split || view.swing || view.time - view.geode.spawnedAt < 0.8) return;
     if (jobs[job]!()) job++;
   },
 
-  drawBack() {
-    onStage = true;
-  },
-
   drawFront(ctx, view, stage) {
-    onStage = false;
     if (view.frenzy || view.recut) return;
-    const a = art[held];
-    if (!a) return;
-    if (held !== 'plain') {
-      const size = stage.hammer.length * 0.2;
-      for (let i = 0; i < DUST; i++) {
-        const k = dustAge[i]! / 0.42;
-        if (k < 1) stamp(ctx, a.mote, dustX[i]!, dustY[i]! + k * k * size * 0.8, size * (1.15 - k * 0.6), 1 - k * k, k * 2 + i);
-      }
-    }
-    if (blow < BLOW) drawBlow(ctx, stage.hammer.impact.x, stage.hammer.impact.y, stage.geode.r, a);
+    if (blow < BLOW && !calm()) drawForce(ctx, stage.hammer.impact.x, stage.hammer.impact.y, stage.geode.r);
     ctx.globalAlpha = 1;
   },
 });
 
-/** The flash where the head lands: five steps in size and light by Power alone, then the element flies out. */
-function drawBlow(ctx: Ctx, x: number, y: number, r: number, a: Art): void {
-  const still = calm();
-  const k = clamp(blow / 0.2, 0, 1);
-  // (small on purpose: at the contact the stone is what is looked at, so Power shows in the light's spikes)
-  const size = r * (0.44 + 0.016 * blowForce);
-  if (k < 1) {
-    const open = still ? 1 : 0.72 + 0.4 * easeOutCubic(k);
-    stamp(ctx, a.burst, x, y, size * open, (0.8 + 0.02 * blowForce) * (1 - k * k) * (wornSkin() ? BESIDE_SKIN : 1), still ? 0 : k * 0.35);
-    if (flare && !still && blowForce >= 1) {
-      const long = size * (1.1 + 0.06 * blowForce) * (0.6 + 0.6 * k);
-      stamp(ctx, flare, x, y, long, 1 - k, -0.38);
-      if (blowForce >= 3) stamp(ctx, flare, x, y, long * 0.8, 1 - k, 1.19);
-      if (blowForce >= 6) stamp(ctx, flare, x, y, long * 0.7, 1 - k, 0.4);
-    }
-  }
-  if (held === 'plain' || still) return;
-  const p = blow / BLOW;
-  const out = easeOutCubic(p);
-  for (let i = 0; i < 6; i++) {
-    // up and away from the rock, never across the find
-    const turn = -Math.PI * 0.95 + (i / 5) * Math.PI * 1.1;
-    const far = r * (0.2 + (0.62 + 0.24 * ((i * 7) % 3) / 2) * out);
-    stamp(ctx, a.mote, x + Math.cos(turn) * far, y + Math.sin(turn) * far + p * p * r * 0.34, r * 0.3 * (1 - p * 0.55), 1 - p * p, turn + p * 3);
-  }
+/** Power in the flash of the blow (hammerStrike.ts): blades of light across it, more and longer ones with every ten levels. */
+function drawForce(ctx: Ctx, x: number, y: number, r: number): void {
+  if (!flare || blowForce < 1) return;
+  const k = blow / BLOW;
+  const long = r * (0.62 + 0.05 * blowForce) * (0.6 + 0.6 * k);
+  stamp(ctx, flare, x, y, long, 1 - k, -0.38);
+  if (blowForce >= 3) stamp(ctx, flare, x, y, long * 0.8, 1 - k, 1.19);
+  if (blowForce >= 6) stamp(ctx, flare, x, y, long * 0.7, 1 - k, 0.4);
 }

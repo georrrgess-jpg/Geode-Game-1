@@ -14,7 +14,6 @@ import { drawSpecimenSprite, warmSpecimen } from './crystalArt';
 import { drawRadiantGlints, drawRadiantSprite, RADIANT_GOLD, warmRadiant } from './crystalRadiant';
 import { drawRadiantBadge, drawRarityBadge } from './rarity';
 import { clamp, easeInOut, easeOutBack, easeOutCubic, hash, sparkle, TAU, type Ctx } from './fxMath';
-import { drawPoints } from './fxBreak';
 import { gradeOf, MYTHIC_WORD, mythicFind, mythicTurn, ROOM_ALPHA, roomOf, roomSprite, twinFind, type Grade } from './fxRarity';
 import { CRYSTAL_TIPS } from './crystalMeta';
 import { drawWord, type ShowWord } from './fxShowcase';
@@ -69,30 +68,29 @@ export interface Beat {
   still: number;
   slow: number;
   stones: number;
-  /** Outlines of the rarity's own shape running out from the rock. */
+  /** Waves of its own light running out from the rock. */
   rings: number;
   /** After the burst the shell has the stage to itself this long. */
   alone: number;
-  /** How far above the rock's centre the crystal reaches, in radii, and how many points stand behind it. */
+  /** How far above the rock's centre the crystal reaches, in radii. */
   rise: number;
-  points: number;
   /** The coins set off. */
   coins: number;
 }
 
 export const BEATS: Record<Rarity, Beat> = {
-  COMMON: { contact: 50, cracks: 1, lift: 0, burst: 180, still: 0, slow: 0, stones: 6, rings: 0, alone: 120, rise: 0.9, points: 0, coins: 780 },
-  RARE: { contact: 60, cracks: 2, lift: 0, burst: 260, still: 0, slow: 0, stones: 10, rings: 1, alone: 180, rise: 1.1, points: 2, coins: 920 },
-  EPIC: { contact: 80, cracks: 14, lift: 10, burst: 480, still: 60, slow: 200, stones: 14, rings: 0, alone: 260, rise: 1.35, points: 5, coins: 1220 },
-  MYTHIC: { contact: 110, cracks: 14, lift: 28, burst: 800, still: 60, slow: 200, stones: 18, rings: 1, alone: 300, rise: 1.6, points: 9, coins: 1700 },
+  COMMON: { contact: 50, cracks: 1, lift: 0, burst: 180, still: 0, slow: 0, stones: 6, rings: 0, alone: 120, rise: 0.9, coins: 780 },
+  RARE: { contact: 60, cracks: 2, lift: 0, burst: 260, still: 0, slow: 0, stones: 10, rings: 1, alone: 180, rise: 1.1, coins: 920 },
+  EPIC: { contact: 80, cracks: 14, lift: 10, burst: 480, still: 60, slow: 200, stones: 14, rings: 0, alone: 260, rise: 1.35, coins: 1220 },
+  MYTHIC: { contact: 110, cracks: 14, lift: 28, burst: 800, still: 60, slow: 200, stones: 18, rings: 2, alone: 300, rise: 1.6, coins: 1700 },
 };
 /** What the shining version of any crystal changes about its beats. */
 const RADIANT_BEAT: Beat = {
-  contact: 110, cracks: 0, lift: 0, burst: 940, still: 180, slow: 0, stones: 0, rings: 0, alone: 400, rise: 1.7, points: 0, coins: 2000,
+  contact: 110, cracks: 0, lift: 0, burst: 940, still: 180, slow: 0, stones: 0, rings: 0, alone: 400, rise: 1.7, coins: 2000,
 };
 /** Gold melts: it glows, softens and runs, and nothing flies. */
 const GOLDEN_BEAT: Beat = {
-  contact: 80, cracks: 0, lift: 0, burst: 480, still: 0, slow: 0, stones: 0, rings: 0, alone: 350, rise: 1.45, points: 0, coins: 1250,
+  contact: 80, cracks: 0, lift: 0, burst: 480, still: 0, slow: 0, stones: 0, rings: 0, alone: 350, rise: 1.45, coins: 1250,
 };
 /** The shell of a Radiant turns to glass: from when (s after the impact) and for how long. */
 export const RADIANT_GLASS = { from: 0.11, takes: 0.5 } as const;
@@ -169,18 +167,11 @@ export function paintFind(side: 'back' | 'front' | 'near' | 'skin', ctx: Ctx, st
   paint?.[side]?.(moment);
   ctx.restore();
 }
-/** The points of crystal behind the find. */
-const points: FindPainter = {
-  back: (at) => drawPoints(at.ctx, at.stage, at.reveal, at.since - beatOf(at.reveal).alone / 1000, at.calm),
-};
-registerFind('RARE', points);
-registerFind('EPIC', points);
 // (looked up when they paint: these two files know each other)
 registerFind('TWIN', { near: (at) => twinFind.near!(at) });
 registerFind('MYTHIC', {
   back(at) {
     mythicFind.back!(at);
-    points.back!(at);
     mythicFind.near!(at);
   },
 });
@@ -394,15 +385,12 @@ export function drawRevealFront(ctx: Ctx, stage: Stage, r: Reveal, t: number, ti
 }
 
 /** How far the opened shell goes into shade while the find stands before it. */
-const SHADE = 0.42;
-/** A shell in loose pieces is out of the way by itself: the same shade on it would only turn stone into a ghost. */
-const SHADE_LOOSE = 0.15;
+const SHADE = 0.4;
 let shadeImg: HTMLCanvasElement | null = null;
 /** Over the opened shell, under the crystal: whatever colour the two share, one is lit and the other is not. */
 export function drawFindShade(ctx: Ctx, stage: Stage, r: Reveal, t: number): void {
   if (r.miss) return;
-  const loose = r.style === 'shatter' || r.style === 'spin' || r.style === 'peel';
-  const u = t - r.hold - beatOf(r).alone / 1000 + (loose ? -0.12 : 0.06);
+  const u = t - r.hold - beatOf(r).alone / 1000 + 0.02;
   if (u <= 0) return;
   if (!shadeImg) {
     const img = makeCanvas(128, 128);
@@ -417,10 +405,11 @@ export function drawFindShade(ctx: Ctx, stage: Stage, r: Reveal, t: number): voi
     shadeImg = img;
   }
   const { x, y, r: R } = stage.geode;
-  const wide = R * 1.95;
-  const top = y - R * 1.35;
+  // only the middle: the glittering insides stay bright on both sides of it
+  const wide = R * (r.twin ? 1.7 : 1.05);
+  const top = y - R * 1.3;
   ctx.save();
-  ctx.globalAlpha *= (loose ? SHADE_LOOSE : SHADE) * clamp(u / 0.16, 0, 1);
+  ctx.globalAlpha *= SHADE * clamp(u / 0.16, 0, 1);
   ctx.drawImage(shadeImg, x - wide, top, wide * 2, stage.benchY + R * 0.42 - top);
   ctx.restore();
 }
@@ -445,6 +434,48 @@ function paintRim(g: Ctx, c: CrystalDef, rest: number): void {
     g.shadowOffsetX = blur < 10 ? -1 : 0;
     g.shadowOffsetY = blur < 10 ? -1 : 0;
     drawSpecimenSprite(g, c, RIM_PX / 2, RIM_PX / 2, size, rest, false);
+  }
+}
+
+const sheens = new SpriteCache(6, 600_000);
+/** The same crystal with the lamp full on it. Only a band of it is ever shown: see sweep(). */
+const sheenSprite = (c: CrystalDef, rest: number): HTMLCanvasElement =>
+  sheens.get(`${c.id}|${sprite(`crystal/${c.id}`) ? 1 : 0}`, RIM_PX, RIM_PX, (g) => {
+    drawSpecimenSprite(g, c, RIM_PX / 2, RIM_PX / 2, RIM_PX * RIM_FILL, rest, false);
+    // the facets stay: light on them, not paint over them
+    for (const [mode, a] of [['overlay', 0.8], ['source-atop', 0.3]] as const) {
+      g.globalCompositeOperation = mode;
+      g.fillStyle = `rgba(255,255,255,${a})`;
+      g.fillRect(0, 0, RIM_PX, RIM_PX);
+    }
+    // (an overlay also paints where there was nothing)
+    g.globalCompositeOperation = 'destination-in';
+    drawSpecimenSprite(g, c, RIM_PX / 2, RIM_PX / 2, RIM_PX * RIM_FILL, rest, false);
+  });
+/** Half widths of the band, one laid over the other, so that it is soft on both sides. */
+const BAND = [0.15, 0.1, 0.055] as const;
+const SLANT = 0.16;
+/** A slanting band of light runs over a crystal of this size, standing at the origin: `k` from 0 to 1. */
+function sweep(ctx: Ctx, img: HTMLCanvasElement, size: number, k: number): void {
+  if (k <= 0 || k >= 1) return;
+  const full = size / RIM_FILL;
+  const mid = -0.75 + 1.5 * k;
+  const base = ctx.globalAlpha;
+  for (const half of BAND) {
+    const from = Math.max(-0.5, mid - half - SLANT);
+    const to = Math.min(0.5, mid + half + SLANT);
+    if (to <= from) continue;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo((mid - half + SLANT) * full, -full / 2);
+    ctx.lineTo((mid + half + SLANT) * full, -full / 2);
+    ctx.lineTo((mid + half - SLANT) * full, full / 2);
+    ctx.lineTo((mid - half - SLANT) * full, full / 2);
+    ctx.closePath();
+    ctx.clip();
+    ctx.globalAlpha = base * 0.42;
+    ctx.drawImage(img, (from + 0.5) * RIM_PX, 0, (to - from) * RIM_PX, RIM_PX, from * full, -full / 2, (to - from) * full, full);
+    ctx.restore();
   }
 }
 
@@ -495,10 +526,12 @@ export function drawHero(ctx: Ctx, stage: Stage, r: Reveal, t: number, time: num
     // paint them before they are needed, not on their first frame
     if (warmSpecimen(ctx, r.crystal, R * PAINTED)) return;
     rimSprite(r.crystal, R * PAINTED);
+    sheenSprite(r.crystal, R * PAINTED);
     if (r.radiant && t < 0.05) warmRadiant(ctx, r.crystal, R * PAINTED);
     if (r.twin) {
       warmSpecimen(ctx, r.twin, R * PAINTED);
       rimSprite(r.twin, R * PAINTED);
+      sheenSprite(r.twin, R * PAINTED);
     }
     return;
   }
@@ -563,11 +596,20 @@ function drawFind(
   const leap = plain ? R * LEAP * (up * (2 - up) - down * down) : 0;
   const since = u - LEAP_LAND;
   const give = plain && since > 0 ? 0.17 * Math.cos(since * 24) * Math.exp(-since * 13) : 0;
-  const rise = bare ? 1 : easeOutCubic(clamp(u / (plain ? LEAP_TOP : 0.34), 0, 1));
-  const size = bare ? full : plain ? full * (0.35 + 0.65 * rise) : full * easeOutBack(clamp(u / (mythic ? 0.42 : 0.32), 0, 1), mythic ? 1.2 : 1.7);
+  // an Epic grows as its shards come back to it: see hangingShards()
+  const late = !calm && r.rarity === 'EPIC' && !r.twin && !r.golden && !r.radiant ? 0.08 : 0;
+  const rise = bare ? 1 : easeOutCubic(clamp((u - late) / (plain ? LEAP_TOP : 0.34), 0, 1));
+  const size = bare ? full : plain ? full * (0.35 + 0.65 * rise) : full * easeOutBack(clamp((u - late) / (mythic ? 0.42 : 0.32), 0, 1), mythic ? 1.2 : 1.7);
   const bob = calm ? 0 : Math.sin(time * 2.1) * R * 0.022 * clamp((u - 0.5) / 0.3, 0, 1);
-  const cy = foot - (size * (1 - give)) / 2 + (1 - rise) * R * 0.25 + bob - leap;
+  // it comes up out of the light between the halves
+  const deep = plain || bare ? 0.3 : 0.55;
+  const cy = foot - (size * (1 - give)) / 2 + (1 - rise) * R * deep + bob - leap;
   const back = clamp(u / 0.12, 0, 1);
+  // tipped as it comes, upright as it stands
+  const hand = r.seed & 1 ? 1 : -1;
+  const tip = calm || bare || mythic ? 0
+    : plain ? hand * (0.2 * Math.sin(clamp(u / LEAP_LAND, 0, 1) * Math.PI) + (since > 0 ? 0.075 * Math.sin(since * 21) * Math.exp(-since * 8) : 0))
+    : hand * (0.34 * (1 - rise) + 0.09 * Math.sin(u * 13) * Math.exp(-u * 5));
   const good = r.quality;
   ctx.save();
   const base = ctx.globalAlpha;
@@ -591,17 +633,20 @@ function drawFind(
   ctx.globalAlpha = base * back * (0.12 + good * 0.08);
   const halo = size * (0.62 + good * 0.05);
   ctx.drawImage(glowSprite(light), x - halo, cy - halo, halo * 2, halo * 2);
+  const birth = calm || bare ? 0 : clamp(1 - u / 0.3, 0, 1);
+  if (birth > 0) {
+    // the light it is born from
+    const s = R * (0.75 + 0.35 * (1 - birth));
+    ctx.globalAlpha = base * 0.85 * birth;
+    ctx.drawImage(glowSprite('#FFF8E6'), x - s, cy - s, s * 2, s * 2);
+  }
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = base;
-  // it turns once on its way up, catching the light
-  // (an Epic takes its time over it; a Common only rises)
-  const turns = calm || (r.rarity === 'COMMON' && !r.golden) ? 0 : 1;
-  const spin = turns * easeOutCubic(clamp(u / (r.rarity === 'EPIC' ? 0.55 : 0.4), 0, 1));
-  // a Mythic turns right round before our eyes; what was never thrown up has no need to turn
-  const face = bare ? 1 : mythic && !calm ? mythicTurn(u) : Math.max(0.22, Math.abs(Math.cos(spin * Math.PI)));
+  // a Mythic turns right round before our eyes; any other swings its face to us as it rises
+  const face = bare || calm ? 1 : mythic ? mythicTurn(u) : 1 - 0.32 * (1 - easeOutCubic(clamp(u / 0.32, 0, 1)));
   ctx.save();
   ctx.translate(x, cy);
-  ctx.rotate(lean);
+  ctx.rotate(lean + tip);
   ctx.scale(face * (r.mirror ? -1 : 1) * (1 + give * 0.6), 1 - give);
   const shines = !!r.radiant && c === r.crystal;
   const rim = size / RIM_FILL;
@@ -609,7 +654,12 @@ function drawFind(
   ctx.drawImage(rimSprite(c, R * PAINTED), -rim / 2, -rim / 2, rim, rim);
   ctx.globalAlpha = base;
   if (shines) drawRadiantSprite(ctx, c, 0, 0, size, R * PAINTED, time);
-  else drawSpecimenSprite(ctx, c, 0, 0, size, R * PAINTED, false);
+  else {
+    drawSpecimenSprite(ctx, c, 0, 0, size, R * PAINTED, false);
+    // it stands, and catches the light: once at once, and again for as long as it is shown
+    const stood = u - (mythic ? 0.95 : plain ? LEAP_LAND + 0.05 : 0.34);
+    if (!calm && stood > 0) sweep(ctx, sheenSprite(c, R * PAINTED), size, (stood % 1.9) / 0.42);
+  }
   ctx.restore();
   // small glints on its own points: the better the piece, the more of them
   if (shines && u > 0.3) drawRadiantGlints(ctx, c, x, cy, size, time, r.mirror);

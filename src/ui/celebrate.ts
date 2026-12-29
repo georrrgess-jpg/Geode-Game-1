@@ -13,6 +13,7 @@
  *
  * One after another, never more than three in a row; the rest is said in one line.
  */
+import { openCapsule, type CapsuleShow } from '../vault/capsuleShow';
 import { openHatch, type HatchOrder, type HatchShow } from '../buddy/hatch';
 import { BUDDIES, type BuddyId } from '../buddy/roster';
 import { FORGE_BONUS, forgeStep } from '../game/forging';
@@ -390,6 +391,10 @@ export const seeHatchAgain = (id: BuddyId): void => again?.(id);
 
 /** The unlock scene of a look: with its card, or only the scene once more. Over whatever asks for it. */
 export const seeDebut = (buddy: BuddyId, skin: string, scene = false): void => debut?.(buddy, skin, scene);
+/** The full buddy capsule opens, over whatever asks for it. `after` once it is over, its unlock scene included. */
+export const seeCapsule = (after?: () => void): void => capsule?.(after);
+let capsule: ((after?: () => void) => void) | null = null;
+
 let debut: ((buddy: BuddyId, skin: string, scene: boolean) => void) | null = null;
 
 let forced: ((reveal: Reveal) => void) | null = null;
@@ -414,7 +419,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
   let oldEra: number | null = null;
 
   /** The stage of a hatching: it closes itself, and clear() ends it at once. */
-  const hatching = (order: HatchOrder): void => {
+  const hatching = (order: HatchOrder, after?: () => void): void => {
     const run: { show?: HatchShow } = {};
     const mine = {
       get node() {
@@ -427,6 +432,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     run.show = openHatch(host, ui, order, () => {
       if (current === mine) current = null;
       ui.lock('reveal', false);
+      after?.();
     });
     current = mine;
     ui.lock('reveal', true);
@@ -850,6 +856,27 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
   };
   debut = (id, skin, scene) => {
     if (!current) hatching({ id, repeat: false, mastery: 0, skin, again: scene });
+  };
+  capsule = (after) => {
+    if (current) return;
+    const run: { show?: CapsuleShow | null } = {};
+    const mine = {
+      get node() {
+        return run.show!.node;
+      },
+      close: () => (mine.readyAt === 0 ? run.show?.end() : run.show?.dismiss()),
+      readyAt: 1,
+      kind: 'hatch' as const,
+    };
+    run.show = openCapsule(host, ui, (kept) => {
+      if (current === mine) current = null;
+      if (kept) return hatching({ id: kept.buddy, repeat: false, mastery: 0, skin: kept.id }, after);
+      ui.lock('reveal', false);
+      after?.();
+    });
+    if (!run.show) return;
+    current = mine;
+    ui.lock('reveal', true);
   };
   forced = (reveal) => {
     api.clear();
