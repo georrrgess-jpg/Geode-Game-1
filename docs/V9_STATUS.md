@@ -7,6 +7,10 @@ Read this first when picking the work up. The rules for working beside other cha
 - Version 9, "the beautiful update", was built on 29 December 2026 on `claude/focused-lamport-p8itqt` by one leading chat and sixteen helpers
   on branches `claude/v9-*`. All of them are merged there. It is **not** in the shared branch and **not** on the game link: both wait for the person's word.
 - A private test copy with separate progress exists on the account that built it. It is not the game link.
+- Tests: every browser test ran on `beb94d5` with `LAYOUT_FULL=1` for the layout files: 468 of 470 passed. The two others named the bare back wall of the Vault and of
+  the hammer room, which are wider than their frame on purpose; the walls now count as scenery like the front wall and the curtains (`tests/e2e/fit.ts`), and both pass.
+  After the last mends (Safari, the wall's name) the type check, 1234 of 1234 unit tests, and the vault, buddies, skins and openings tests passed again; the other
+  browser files were not repeated for them.
 - Design: `docs/DESIGN_V9.md`. What the builders left behind: `docs/v9/notes/`.
 - Prices, pay, odds, keys and the pace of the game are as in version 8. Old saves load unchanged; the save has one new section, `wardrobe`.
 

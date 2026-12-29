@@ -237,7 +237,7 @@ export function eyes(): void {
    */
   const AIR = new RegExp([
     'scrim', 'veil', 'fog', 'mist', 'cloud', 'sky', 'glow', 'light', 'halo', 'rays?\\b', 'shine', 'sheen', 'glint', 'beam', 'dust', 'spark', 'flash', 'fx-wave', 'ember',
-    'wash', 'shade', 'wall', 'bank', 'ground', 'far\\b', 'hill', 'world', 'wood', 'backdrop', '\\bbg', 'sun\\b', 'flare', 'burst', 'boom', 'smoke', 'streaks?-', 'aura', 'motes', 'ht-bit', 'ht-pool', 'puff', 'cone', 'rs-table', 'dg-night', 'mouthart', 'tv-isle', 'star-fly', 'vb-warm', 'ar-curtain',
+    'wash', 'shade', 'wall', 'bank', 'ground', 'far\\b', 'hill', 'world', 'wood', 'backdrop', '\\bbg', 'sun\\b', 'flare', 'burst', 'boom', 'smoke', 'streaks?-', 'aura', 'motes', 'ht-bit', 'ht-pool', 'puff', 'cone', 'rs-table', 'dg-night', 'mouthart', 'tv-isle', 'star-fly', 'vb-warm', 'ar-curtain', '(^| )hs-room( |$)',
   ].join('|'));
 
   /** Where each thing was at the last look: what travels may come in over the edge of the screen and leave over it. */
