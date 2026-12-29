@@ -33,7 +33,8 @@ AGATE = {
     3: ['#9A3E28', '#F4C079', '#FFF0CC', '#D0603A', '#F7D592', '#B84A44', '#FFE2B0', '#E88C4E'],
     4: ['#5A4A78', '#D9C2EE', '#7A3CC0', '#F4E8FF', '#4A2288', '#B88CE0', '#FFFFFF', '#8E5AD0'],
     5: ['#2A5CA8', '#D8F2FF', '#3F9FE0', '#FFFFFF', '#1C4488', '#9AD8F6', '#EAFBFF', '#5AB0EA']}
-DRUSE = {1: ('#00A084', '#D8FFF2'), 2: ('#8E22DC', '#FFD6FF'), 3: ('#0E9C98', '#D2FFF6'), 4: ('#6A12D8', '#F2D0FF'), 5: ('#1478E8', '#E6FAFF')}
+DRUSE = {1: ('#00A084', '#D8FFF2'), 2: ('#8E22DC', '#FFD6FF'), 3: ('#0A92B8', '#D4FAFF'), 4: ('#6A12D8', '#F2D0FF'), 5: ('#0A5CE4', '#E6FAFF')}
+WARM = {5: '#58D8FF'}     # the light at the bottom of a hollow; ice has none that is warm
 RARE = ('#0F6CF0', '#D8F6FF')
 EPIC = ('#7412DC', '#F4C4FF')
 AMBER = ('#FF9408', '#FFF6BC')
@@ -544,6 +545,14 @@ def hollow(tier, b, x, k, open_, wall, look, seed, move=None):
     area = np.where((k > wall - 0.012) & (open_ < -0.004) & (b.n @ look > -0.6))[0]
     mid = b.p[area].mean(0)
     kept = []
+    # two great ones, brighter than all the rest: they are what still sparkles when the picture is as small as a thumb
+    inner = area[open_[area] < -0.12]
+    side = norm(np.cross(look, (0.0, 1.0, 0.0)) if abs(look[2]) > 0.7 else np.array([0, 0.45, -1.0]))
+    for way, long, wide in ((side, 0.56, 0.118), (-side * 0.6 + norm(np.cross(side, look)), 0.44, 0.096)):
+        i = inner[np.argmax((b.p[inner] - mid) @ norm(way - look * 0.55))]
+        out = norm(norm(mid - b.p[i]) + look * 0.62)
+        x.add(b.p[i] - out * 0.04, out, long, wide, np.clip(mix(col(deep), col(pale), 0.18) * 1.15, 0, 1), '#FFFFFF', glow=1.0, tip=False, point=1.5)
+        kept.append((b.p[i], wide * 2.3))
     for width, apart, count, reach in ((0.080, 0.21, 11, 0.46), (0.055, 0.125, 34, 0.32), (0.034, 0.066, 130, 0.19), (0.017, 0.030, 700, 0.06)):
         pool = area if width < 0.03 else area[open_[area] < -0.05]
         for i in m.spread(b.p[pool], apart, count, rs, kept):
@@ -552,6 +561,8 @@ def hollow(tier, b, x, k, open_, wall, look, seed, move=None):
             out = norm(b.n[i] * 0.55 + norm(mid - p) * 0.55 + look * 0.25 + rs.normal(size=3) * 0.24)
             room = max(0.03, 0.09 - open_[i])
             ln = min(reach * rs.uniform(0.7, 1.25), room / max(0.25, out @ look))
+            if open_[i] > -0.16:        # near the cut nothing long: it would lie across the view as a dark bar
+                ln = min(ln, 0.15)
             tone = rs.uniform(0.7, 1.15)
             w = min(width * rs.uniform(0.75, 1.2), ln * 0.42)
             x.add(p - b.n[i] * 0.02, out, ln + 0.02, w, np.clip(col(deep) * tone, 0, 1), pale, glow=0.55 if width > 0.03 else 0.3, tip=False,
@@ -610,6 +621,7 @@ def make_half(tier, meta):
     x.turn(turn)
     x.build()
     m.lamp((mid + look * 0.05) @ turn.T, DRUSE[tier][1], 15.0, 0.10)
+    m.lamp((mid - look * 0.16) @ turn.T, WARM.get(tier, '#FFB45A'), 8.0, 0.08)     # warm in the depth
 
     def ring(at):
         out = []
@@ -643,6 +655,7 @@ def make_bowl(tier, meta):
     put(tier, b, s, matter(tier, wall))
     x.build()
     m.lamp(heart + up * 0.06, DRUSE[tier][1], 15.0, 0.10)
+    m.lamp(heart - up * 0.10, WARM.get(tier, '#FFB45A'), 10.0, 0.08)
 
     def ring(inside):
         out = []
