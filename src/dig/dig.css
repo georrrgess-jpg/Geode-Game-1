@@ -467,7 +467,8 @@
   position: absolute;
   left: 0;
   box-sizing: border-box;
-  transform: translateX(-50%);
+  /* centred apart from the motion, which is in px: Safari */
+  translate: -50% 0;
   display: flex;
   flex-direction: column;
   align-items: center;
