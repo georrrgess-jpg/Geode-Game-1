@@ -339,6 +339,12 @@ export class Rehearsal {
           if (k === 19) this.known = skin;
         });
       }
+      // and its swing: what flies off the head comes only while it whips over
+      steps.push(() => {
+        for (let k = 0; k < 9; k++) {
+          drawStageHammer(ctx, visual, { x, y, angle: 1.5 - k * 0.32, length: stage.hammer.length, squash: 1, stretch: 1, flash: 0, electric: 0 }, live.time + 20 + k / 60);
+        }
+      });
     }
     // what other modules have left with rehearse()
     const own = { ctx, view, stage, layout, r, calm };
