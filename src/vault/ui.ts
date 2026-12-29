@@ -1,5 +1,5 @@
 /**
- * The Treasure Vault: one page that spends keys (openPage.ts). The skins won here live in the hammer room (ui/sheetShop.ts), where
+ * The Treasure Vault: the chamber with its door, where keys are spent (openPage.ts). The skins won here live in the hammer room (ui/sheetShop.ts), where
  * the button "Your skins" leads. This file holds the page itself, the cards that tell, and the openings put on over it.
  */
 import { animate, button, el, shake, type UiContext } from '../ui/dom';
