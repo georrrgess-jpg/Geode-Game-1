@@ -54,6 +54,8 @@ export const TALL = 0.86;
  * room and stand, its middle behind the head, stronger or weaker for each hammer.
  */
 export const ROOM = { pack: 'hammer-shop', room: 'hammer/shop_room', stand: 'hammer/shop_stand', lamp: 'hammer/shop_lamp',
+  /** The stage of the hammer room, 1200x760, and what hangs before it (art/armory9.py). */
+  hall: 'hammer/shop_hall', front: 'hammer/shop_front',
   /** The smith's own hammer, for the upgrade scene alone. */
   sledge: 'hammer/shop_smith',
 } as const;
