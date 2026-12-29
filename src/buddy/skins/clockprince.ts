@@ -4,7 +4,7 @@ import { acting, clamp, easeInOut, easeOutBack, easeOutCubic, jolt, play, span, 
 import { breath, FOLDED, HALF, habit, hold, smooth, type BuddyModule } from '../cast/_kit';
 import { partsOf } from '../cast/_kitNew';
 import type { Ctx } from '../../render/fxMath';
-import { gearPath, heartPath, row, set5, size } from './_showA';
+import { framed, gearPath, heartPath, row, set5, size } from './_showA';
 import type { BuddySkin } from './types';
 
 /** The handle slides through his glove: he chokes up for the blow. */
@@ -105,9 +105,10 @@ const prince: BuddyModule = {
     build(s) {
       const { ctx } = s;
       const k = Math.min(s.w / 184, (s.h * 0.94) / 178);
-      const half = s.w / 2 / k;
-      const top = -(s.h * 0.5 + 72 * k) / k;
-      const low = (s.h * 0.5 - 72 * k) / k;
+      // a little more than the screen: the scene may shake
+      const half = s.w / 2 / k + 8;
+      const top = -(s.h * 0.5 + 72 * k) / k - 8;
+      const low = (s.h * 0.5 - 72 * k) / k + 8;
       const night = ctx.createLinearGradient(0, top, 0, low);
       night.addColorStop(0, '#03061C');
       night.addColorStop(0.5, '#0C1A52');
@@ -210,7 +211,7 @@ const prince: BuddyModule = {
           [4.32, (h) => (h.stage.sound('perkFull'), h.burst('ring', 1, 8, -25, 0, 0, 30, 0.6, 1))],
           [4.94, (h) => (h.stage.sound('buddyCall'), h.burst('spark', 18, 0, -60, 150, 110, 6, 1, 0, 90), h.burst('ring', 1, 0, -50, 0, 0, 86, 0.8, 3))],
         ],
-        draw(h, t) {
+        draw: framed(s, { from: 3.0, to: 4.7, zoom: 1.28, tall: 126 }, (h, t) => {
           at = t;
           const was = ctx.globalAlpha;
           const dark = easeInOut(span(t, 0, 0.35));
@@ -299,7 +300,7 @@ const prince: BuddyModule = {
             }
             ctx.globalAlpha = was;
           }
-        },
+        }),
       });
     },
   },
