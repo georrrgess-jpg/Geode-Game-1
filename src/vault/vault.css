@@ -193,7 +193,9 @@
 .vp-open::-webkit-scrollbar { display: none; }
 .vp-open > * { flex: none; }
 .vp-open.has-goal { --rest: calc(376px + env(safe-area-inset-bottom, 0px)); }
-.vp-open > .vd-room { position: sticky; z-index: -1; top: 0; height: 100%; margin-bottom: calc(-1 * var(--tall)); overflow: hidden; overflow: clip; background: radial-gradient(circle at var(--cx) var(--cy), #37505a, #131d22 60%, #0c1114); }
+.vp-open > .vd-room { position: sticky; z-index: -1; top: 0; height: 100%; margin-bottom: calc(-1 * var(--tall)); overflow: hidden; overflow: clip; }
+/* the wall in plain colours, for when its picture is missing */
+.vd-room::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at var(--cx) var(--cy), #37505a, #131d22 60%, #0c1114); }
 .vd-room img { position: absolute; max-width: none; }
 /* 700 x 536.5 and 400 x 420 units, where the leaf has 200; their middles lie 8 below and 30 above the axis */
 .vd-back { left: calc(var(--cx) - var(--D) * 1.75); top: calc(var(--cy) - var(--D) * 1.301); width: calc(var(--D) * 3.5); animation: vd-drift 17s ease-in-out infinite alternate; }
