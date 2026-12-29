@@ -64,7 +64,8 @@ Read this first when picking the work up. The rules for working beside other cha
 - **The Hammers page** opens with an empty stand for about 0.3 s the first time, while its pictures load.
 - **Unlock scenes of looks** have no paint test of their own; dress-d measured most at 2.7 to 3.0 screens usual, 3.7 to 3.9 worst (limit of hatching
   3 and 3.5), Phoenix Pup 3.8 and 5.2. Trim the light behind them, never a limit.
-- **"Sixty strikes"** of `paint-budget.spec.ts` failed twice for one team while other tests ran beside it (2.477 of 2.460, 6.72 of 6.5); run it alone.
+- **"Sixty strikes"** of `paint-budget.spec.ts` is **not green**: run alone on the crystals team's final commit it failed "late in the streak", 2.63 of 2.53 (version 9 passed
+  it alone once); twice more beside other tests (2.477 of 2.460, 6.72 of 6.5). It passed in the run of 14 on `6b38b3d`. Find the cause; never raise the limit.
 - **WebKitGTK**: the glow and the pin of the Journey looked still in two pictures 0.8 s apart; the sun and moon of the Floating Isle pass in front of its dome.
 - **Debug only**: `forceRarity` with a lower-case name breaks the bench; `forceSkin` seemed to land one opening late for a critic.
 - A late-player critic found the "Your find is safe" card on every visit to the Vault: it stays until "Lovely" is pressed, which the script never did;
