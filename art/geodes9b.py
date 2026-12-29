@@ -21,6 +21,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import geodes as G  # noqa: E402
 import geodes_lib as g  # noqa: E402
+import geodes9_lib as m  # noqa: E402
 import rig  # noqa: E402
 from geodes_lib import TAU, Body, Paint, cells, col, fbm, fib, hit, lin, mix, noise, norm, planes, rot, smax, smin, smooth  # noqa: E402
 
@@ -392,6 +393,13 @@ class Glass:
         return mesh(self.v, self.f, paint, glass(deep, round(thick, 3), milk, glow, ior), soft=False)
 
 
+class Cut(m.Gems):
+    """The crystals of places 1 to 5 (art/geodes9_lib.py): crisper than Glass, for hollows and crowns."""
+
+    def build(self, glow=1.0, **_):
+        return super().build(glow=glow)
+
+
 def sugar(points, normals, size, deep, pale, seed=1, glow=0.34):
     """A crust of tiny points, each a closed three-sided spire: too small to look into, big enough to sparkle."""
     rs = np.random.RandomState(seed)
@@ -514,7 +522,7 @@ G.Crystals = g.Crystals = Glass
 
 # ====================================================================== the four stones
 BANDS = {  # rind first, then the clear bands, the hairline white last
-    6: ['#2A1512', '#8A1C08', '#F7941E', '#34100C', '#FFC65A', '#B8300A', '#FFF0C8'],
+    6: ['#2A1512', '#F7941E', '#8A1C08', '#34100C', '#FFC65A', '#B8300A', '#FFF0C8'],
     7: ['#3A2408', '#0FA064', '#FFC22E', '#065238', '#3FE0A0', '#0A7A50', '#FFF8DC'],
     8: ['#1A2238', '#2E4E9C', '#7FD0F8', '#181E4A', '#7A5CD8', '#D8C4FF', '#F2FAFF'],
     9: ['#8A6A4C', '#FF7A66', '#FFC49A', '#0FA8A4', '#F04A48', '#7FE8D8', '#FFF8EC'],
@@ -708,7 +716,7 @@ G.finish = stone
 # ====================================================================== the finds
 RARE, EPIC, FIRE = ('#0A6CFF', '#A4ECFF'), ('#8A0CF4', '#EEA0FF'), ('#FF9208', '#FFE478')
 PALE = ('#18C4FF', '#F2FFFF')      # on the blue stone of the meteor
-DRUSE = {6: ('#FF5A08', '#FFD868'), 7: ('#06B060', '#8CFFC4'), 8: ('#1484FF', '#A4F0FF'), 9: ('#FF3C68', '#FFB4A8')}
+DRUSE = {6: ('#F64404', '#FFD060'), 7: ('#06B060', '#8CFFC4'), 8: ('#1484FF', '#A4F0FF'), 9: ('#FF3C68', '#FFB4A8')}
 INNER = {6: '#FFB040', 7: '#9CFFB8', 8: '#8CD8FF', 9: '#FFB8A0'}
 
 
@@ -740,31 +748,33 @@ def cut_face(tier, paint, on, t):
     paint.emit = paint.emit * (1 - on)[:, None]
 
 
-def line_hollow(tier, b, k, wall, open_dir, inside, room, seed, hue=None, lens=(0.42, 0.25, 0.13), centre=None):
-    """Fill a hollow: a few large points, more middling ones, many small, and sugar between them. room(i, out): the longest allowed."""
-    deepc, pale = hue or DRUSE[tier]
-    x = Glass(seed)
-    rs = x.rs
-    lining = np.where(inside)[0]
-    rs.shuffle(lining)
-    kept, girth = np.zeros((0, 3)), np.zeros(0)
-    for size, gap, n, ln in ((1.15, 0.22, 11, lens[0]), (0.62, 0.115, 50, lens[1]), (0.34, 0.064, 170, lens[2])):
-        put = 0
-        for i in lining:
-            p = b.p[i]
-            if put == n:
-                break
-            if len(kept) and np.min(np.sum((kept - p) ** 2, 1) / (0.5 * (girth + gap)) ** 2) < 1:
-                continue
-            aim = norm(b.n[i] + open_dir * 0.45 + (0 if centre is None else 0.6 * norm(np.asarray(centre) - p)) + rs.normal(size=3) * 0.13)
-            long = min(ln * rs.uniform(0.7, 1.2), room(i, aim))
-            if long < ln * 0.25:
-                continue
-            kept, girth = np.vstack([kept, p]), np.append(girth, gap)
-            x.add(p - aim * 0.02, aim, long, 0.088 * size * rs.uniform(0.75, 1.2), deepc, pale, glow=0.30, tip=False, point=1.35)
-            put += 1
-    x.build(glow=1.0, thick=0.17, milk=0.07)
-    return x
+def line_hollow(tier, b, open_, look, inside, seed):
+    """The druse as places 1 to 5 have it: two great crystals that still sparkle at the size of a thumb, then three sizes that
+    point to the middle. open_: how far a point lies behind the cut, below zero = inside; look: which way the hollow opens."""
+    deep, pale = DRUSE[tier]
+    x = Cut(seed)
+    rs = np.random.RandomState(seed)
+    area = np.where(inside & (open_ < -0.03))[0]
+    mid = b.p[area].mean(0)
+    kept = []
+    inner = area[open_[area] < -0.12]
+    side = norm(np.cross(look, (0.0, 1.0, 0.0)) if abs(look[2]) > 0.7 else np.array([0, 0.45, -1.0]))
+    for way, long, wide in ((side, 0.56, 0.118), (-side * 0.6 + norm(np.cross(side, look)), 0.44, 0.096)):
+        i = inner[np.argmax((b.p[inner] - mid) @ norm(way - look * 0.55))]
+        out = norm(norm(mid - b.p[i]) + look * 0.62)
+        x.add(b.p[i] - out * 0.04, out, long, wide, np.clip(mix(col(deep), col(pale), 0.18) * 1.15, 0, 1), '#FFFFFF', glow=1.0, tip=False, point=1.5)
+        kept.append((b.p[i], wide * 2.3))
+    for width, apart, count, reach in ((0.080, 0.21, 11, 0.46), (0.055, 0.125, 34, 0.32), (0.034, 0.066, 130, 0.19), (0.017, 0.032, 500, 0.06)):
+        pool = area if width < 0.03 else area[open_[area] < -0.05]
+        for j in m.spread(b.p[pool], apart, count, rs, kept):
+            i = pool[j]
+            out = norm(b.n[i] * 0.55 + norm(mid - b.p[i]) * 0.55 + look * 0.25 + rs.normal(size=3) * 0.24)
+            ln = min(reach * rs.uniform(0.7, 1.25), max(0.03, 0.09 - open_[i]) / max(0.25, float(out @ look)))
+            if open_[i] > -0.16:        # near the cut nothing long: it would lie across the view as a dark bar
+                ln = min(ln, 0.15)
+            x.add(b.p[i] - b.n[i] * 0.02, out, ln + 0.02, min(width * rs.uniform(0.75, 1.2), ln * 0.42), np.clip(col(deep) * rs.uniform(0.7, 1.15), 0, 1), pale,
+                  glow=0.6 if width > 0.03 else 0.35, tip=False, point=rs.uniform(1.2, 1.9))
+    x.build()
 
 
 def make_half(tier, meta):
@@ -791,7 +801,7 @@ def make_half(tier, meta):
     b.p, b.n = v, b.n @ turn.T
     way = turn @ np.array([1.0, 0, 0])
     g.mesh(v, b.f, paint, stone(tier), normals=b.n)
-    line_hollow(tier, b, k, wall, way, lining, lambda i, out: max(0.03, 0.09 - x0[i]) / max(0.3, float(out @ way)), tier * 5 + 3)
+    line_hollow(tier, b, x0, way, lining, tier * 5 + 3)
     crust = np.where((np.abs(k - wall) < 0.035) & (x0 > -0.16) & (n0 @ np.array([1.0, 0, 0]) > -0.3) & (deep(whole) > wall * 0.7))[0]
     grow_sugar(tier, b, crust, way, 2600)
     lamp(turn @ np.array([-0.20, -0.02, 0.02]), INNER[tier], 14.0)
@@ -847,7 +857,7 @@ def make_bowl(tier, meta):
     hollow_paint(tier, paint, b, k, wall, on, np.clip(-h / 0.42, 0, 1))
     g.mesh(b.p, b.f, paint, stone(tier), normals=b.n)
     lining = (k > wall - 0.02) & (h < -0.03) & (deep(b.p) > wall * 0.8) & (b.n @ up > -0.5) & (b.n @ g.TOCAM > -0.45)
-    line_hollow(tier, b, k, wall, up, lining, lambda i, out: max(0.05, 0.16 - h[i]) / max(0.3, float(out @ up)), tier * 5 + 9)
+    line_hollow(tier, b, h, up, lining, tier * 5 + 9)
     crust = np.where((np.abs(k - wall) < 0.035) & (h > -0.16) & (b.n @ up > -0.3))[0]
     grow_sugar(tier, b, crust, up, 2600)
     lamp(mid - up * 0.20, INNER[tier], 20.0)
@@ -956,7 +966,7 @@ def make_rare(tier, meta):
     where = part(b.p, s)
     g.mesh(where, b.f, paint, stone(tier), normals=b.n)
     G.trim_parted(tier, Glass(1), side, part, lambda p: gap(p) > -0.09)
-    x, y = Glass(tier * 7 + 2), Glass(tier * 7 + 3)
+    x, y = Cut(tier * 7 + 2), Cut(tier * 7 + 3)
     rs = x.rs
     walls = np.where((np.abs(wide) < 0.016) & (k > 0.05) & (k < 0.30) & (b.n @ g.TOCAM > -0.35))[0]
     rs.shuffle(walls)
@@ -973,7 +983,7 @@ def make_rare(tier, meta):
             kept, girth = np.vstack([kept, p]), np.append(girth, apart)
             room = float(np.interp(b.p[i, 2], wz, ww)) + 0.035
             out = norm(b.n[i] * rs.uniform(0.35, 0.8) + g.TOCAM * 0.55 + (0, 0, rs.uniform(0.0, 0.8)))
-            y.add(p - out * 0.03, out, size * room * rs.uniform(1.7, 2.6) + 0.04, size * min(0.066, room * 0.5) * rs.uniform(0.8, 1.2), *hue, glow=0.36, tip=False, point=1.5)
+            y.add(p - out * 0.03, out, size * room * rs.uniform(1.7, 2.6) + 0.04, size * min(0.066, room * 0.5) * rs.uniform(0.8, 1.2), *hue, glow=0.6, tip=False, point=1.5)
     seen = g.project(where)
     ring = np.where((np.abs(wide) < 0.03) & (k > 0.03) & (k < 0.10) & (where[:, 1] < 0.25))[0]
     for (px, py), way, n, long in how['points']:
@@ -985,8 +995,8 @@ def make_rare(tier, meta):
             off = 0 if j == 0 else 0.055 + 0.014 * j
             fan = u * math.cos(a) + v * math.sin(a)
             x.add(root + fan * off * 0.8 - w * 0.09, norm(w + fan * off * 4.6), long * (1.5 if j == 0 else rs.uniform(0.6, 1.1)) + 0.10,
-                  0.088 if j == 0 else rs.uniform(0.044, 0.066), *hue, glow=0.40, tip=j < 3, point=1.7)
-    more = 1.7 if tier == 8 else 1.0
+                  0.088 if j == 0 else rs.uniform(0.044, 0.066), *hue, glow=0.65, tip=j < 3, point=1.7)
+    more = 1.12 if tier == 8 else 1.0
     y.build(glow=1.0 * more, thick=0.11 * more, milk=0.08)
     x.build(glow=1.0 * more, thick=0.15 * more, milk=0.06)
     edge = np.where((np.abs(wide) < 0.012) & (k > 0.02) & (k < 0.09) & (b.n @ g.TOCAM > -0.1) & (np.interp(b.p[:, 2], wz, ww) > 0.035))[0]
@@ -1038,7 +1048,7 @@ def make_epic(tier, meta):
     vein = (1 - smooth(0.012, 0.05, f2 - f1)) * smooth(0.36, 0.06, near) * (1 - on)
     paint.put(vein, '#E2A8FF', emit='#A848FF', k=0.9)
     g.mesh(b.p, b.f, paint, stone(tier), normals=b.n)
-    x, y = Glass(tier * 11 + 4), Glass(tier * 11 + 5)
+    x, y = Cut(tier * 11 + 4), Cut(tier * 11 + 5)
     rs = np.random.RandomState(tier * 3 + 1)
     rows = [(0.0, 0.0, 1.0, 1.15), (-0.20, -0.05, 0.80, 0.86), (0.23, -0.02, 0.70, 0.95), (-0.42, 0.0, 0.52, 0.72), (0.46, -0.06, 0.50, 0.62),
             (-0.09, -0.34, 0.50, 0.78), (0.17, -0.38, 0.40, 0.66), (0.40, -0.32, 0.32, 0.55), (-0.36, -0.30, 0.36, 0.6), (0.08, 0.2, 0.62, 0.7)]
@@ -1046,7 +1056,7 @@ def make_epic(tier, meta):
         to = norm(axis + np.array([u * 1.2, v * 1.3, -abs(u) * 0.25]))
         at = bed + np.array([u * 0.42, v * 0.40 - 0.03, -abs(u) * 0.12])
         ln = ln * long * rs.uniform(0.94, 1.05) + 0.09
-        x.add(at, to, ln, wide * w, *EPIC, glow=0.26, point=point)
+        x.add(at, to, ln, wide * w, *EPIC, glow=0.45, point=point)
     lining = np.where((np.abs(m) < 0.012) & (k > 0.03))[0]
     rs.shuffle(lining)
     kept = np.zeros((0, 3))
@@ -1058,7 +1068,7 @@ def make_epic(tier, meta):
             continue
         kept = np.vstack([kept, p])
         to = norm(axis * 0.8 + b.n[i] * 0.4 + (p - bed) * 1.2 + rs.normal(size=3) * 0.2)
-        y.add(p - to * 0.02, to, rs.uniform(0.10, 0.22), wide * rs.uniform(0.24, 0.42), *EPIC, glow=0.34, tip=False, point=1.5)
+        y.add(p - to * 0.02, to, rs.uniform(0.10, 0.22), wide * rs.uniform(0.24, 0.42), *EPIC, glow=0.45, tip=False, point=1.5)
     y.build(glow=1.0, thick=0.10, milk=0.07)
     x.build(glow=1.0, thick=0.17, milk=0.05)
     rim = np.where((np.abs(m) < 0.03) & (k < 0.07) & (k > 0.004))[0]
@@ -1119,11 +1129,11 @@ def make_mythic(tier, meta):
     flip = np.einsum('ij,ij->i', np.cross(d[hull[:, 1]] - d[hull[:, 0]], d[hull[:, 2]] - d[hull[:, 0]]), d[hull[:, 0]]) < 0
     hull[flip] = hull[flip][:, ::-1]
     g.mesh(d * 0.27 + lift, hull, heart, solid(0.0, 0.0, 1.0))
-    x = Glass(tier * 9)
+    x = Cut(tier * 9)
     for i, d in enumerate(fib(54, 7, 0.16)):
         big = i % 4 == 0
         x.add(d * 0.20 + lift, norm(d + x.rs.normal(size=3) * 0.12), x.rs.uniform(0.44, 0.58) if big else x.rs.uniform(0.26, 0.40), x.rs.uniform(0.10, 0.13) if big else x.rs.uniform(0.055, 0.085),
-              *FIRE, glow=0.32, tip=d[1] < 0, point=1.5)
+              *FIRE, glow=0.75, tip=d[1] < 0, point=1.5)
     x.build(glow=1.1, thick=0.26, milk=0.12)
     y = Glass(tier)
     for i in range(9):
@@ -1300,7 +1310,7 @@ def shoot(tier, kind, meta, size, samples):
     if kind == 'scars':
         return
     bloom = {'common': 0.4 if tier in (6, 8) else 0.0, 'rare': 0.85 if tier == 8 else 0.6, 'epic': 0.45, 'mythic': 0.5}.get(kind, 0.0)
-    g.photograph(f'{tier}-{kind}', bloom=bloom, quality=QUALITY.get(kind, 82), ink=6.5 if kind == 'golden' else 4.0, bright=1.10 if kind in ('half', 'bowl') else 1.0)
+    g.photograph(f'{tier}-{kind}', bloom=bloom, quality=QUALITY.get(kind, 82), ink=6.5 if kind == 'golden' else 4.0, bright=1.05 if kind in ('half', 'bowl') and tier in (6, 8) else 1.0)
 
 
 QUALITY = {'golden': 74}
