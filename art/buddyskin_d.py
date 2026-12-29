@@ -937,8 +937,278 @@ def worldturtle_effects():
     B.painted('worldturtle_glowwave', Image.fromarray(np.dstack([col, k * 240]).astype('uint8'), 'RGBA'), Q.about(0, -20, 100, 100), (0, -20), 66)
 
 
-CAST = {'phoenixpup': phoenixpup, 'voidfox': voidfox, 'worldturtle': worldturtle}
-HATCH = {'phoenixpup': (hatch_phoenixpup, ('ash', 'ember', 'wing', 'fire'), 8), 'voidfox': (hatch_voidfox, ('eyes',)), 'worldturtle': (hatch_worldturtle, ('sea', 'eyes'))}
+# ---------------------------------------------------------------- the crystal king
+AMETHYST = ('#2A0A6E', '#5A1EC8', '#9A46FF', '#C88CFF', '#F4DCFF')
+CARTGEMS = (0, 3, 4, 2, 7, 5, 1, 8)
+
+
+def spar(l, r, at, rot=(0, 0, 0), tones=AMETHYST, seed=1, sides=6):
+    """One cut crystal that grows along its own z."""
+    def make():
+        rnd = random.Random(seed)
+        ring = [(math.cos(math.tau * (i + rnd.uniform(-0.18, 0.18)) / sides), math.sin(math.tau * (i + rnd.uniform(-0.18, 0.18)) / sides)) for i in range(sides)]
+        tip = (r * rnd.uniform(-0.25, 0.25), r * rnd.uniform(-0.25, 0.25), l)
+        rows = [(0.78, -l * 0.04), (1.0, l * 0.30), (0.92, l * 0.68), (0.0, l)]
+
+        def fn(u, v):
+            i, j = round(u * 3), round(v * sides) % sides
+            k, z = rows[i]
+            if i == 3:
+                return tip, None
+            z += l * 0.09 * math.sin(j * 2.1 + seed) * (i > 0)
+            return (r * k * ring[j][0], r * k * ring[j][1], z), None
+        o = K.surface(4, sides, fn, ruby(), smooth=False)
+        deepcut(o, tones, ((0, 0, 0), (0, 0, l)), seed, sparkle=0.05)
+    L.group(L.collect(make), at=at, rot=rot)
+
+
+def geode(r, at, rot=(0, 0, 0), seed=1, crystals=True, deep=0.8, tones=AMETHYST, long=0.42):
+    """Half a stone, open towards the viewer: rough outside, bands of agate, and a cave of amethyst."""
+    stone = [rig.linear(c) for c in ('#4A4258', '#7E748E', '#A89CB4')]
+    bands = [rig.linear(c) for c in ('#F0C24A', '#FFF4E0', '#8C6CE0', '#E8DCFF', '#5A2CB8', '#F6ECFF')]
+    dark = rig.linear('#2A0A5A')
+
+    def make():
+        def lump(a, s=0.0):
+            return 1 + 0.05 * math.sin(3 * a + seed) + 0.035 * math.sin(7 * a + 2 * seed + s) + 0.02 * math.sin(13 * a + s)
+
+        def fn(u, v):
+            a = math.tau * v
+            k = lump(a)
+            if u < 0.5:
+                q = u / 0.5 * math.pi / 2
+                n = 1 + 0.05 * math.sin(a * 9 + q * 7 + seed) * math.sin(q * 11 + a * 3)
+                c = Q.mix3(stone[0], stone[2], 0.5 + 0.5 * math.sin(a * 11 + q * 9 + seed) * math.sin(q * 6 + a * 4))
+                return (r * k * n * math.sin(q) * math.cos(a), r * deep * math.cos(q) * n, r * k * n * math.sin(q) * math.sin(a)), c
+            if u < 0.8:
+                x = (u - 0.5) / 0.3
+                rr = 1 - 0.27 * x
+                return (r * k * rr * math.cos(a), -r * 0.10 * math.sin(math.pi * min(1, x * 1.2)) ** 0.5, r * k * rr * math.sin(a)), bands[min(5, int(x * 6))]
+            x = (u - 0.8) / 0.2
+            rr = 0.73 * (1 - x)
+            return (r * k * rr * math.cos(a), r * 0.34 * math.sin(x * math.pi / 2), r * k * rr * math.sin(a)), dark
+        K.surface(61, 120, fn, K.vcol(rough=0.35, coat=0.5, emit=0.12, metal_=0.0))
+        torus(r * 1.0, r * 0.045, brass(0.12, 0.2), at=(0, 0, 0), rot=(90, 0, 0), scale=(1, 1, 1))
+        if crystals:
+            for ring, (n, k, ln) in enumerate(((13, 0.60, long * 0.8), (8, 0.36, long), (1, 0.0, long * 1.25))):
+                for i in range(n):
+                    q = math.tau * (i + 0.5 * ring) / n
+                    x, z = r * k * math.cos(q), r * k * math.sin(q)
+                    lean = 46 * k / 0.6 + (9 if n == 1 else 0)
+                    spar(r * ln * (0.85 + 0.3 * ((i * 7 + seed) % 5) / 4), r * (0.13 if ring else 0.105), (x, r * 0.10, z),
+                         rot=(90 - lean * math.sin(q) * -1 * -1, 0, 0) if abs(math.cos(q)) < 0.05 else (90 - lean * math.sin(q), 0, lean * math.cos(q)), tones=tones, seed=seed * 40 + ring * 17 + i)
+    L.group(L.collect(make), at=at, rot=rot)
+
+
+def crystalmole():
+    f = start(17)
+    fc = Face()
+    gold, pale = brass(0.13, 0.4), brass(0.09, 0.2)
+    coat_ = worked('#2A1E52', '#4A3A86', '#7462B8', rough=0.7, coat=0, wear=0, dirt=0.2)
+    hair = worked('#362868', '#6654AC', '#A48EE0', rough=0.5, coat=0.2, wear=0, dirt=0.15)
+    white = rig.material('ermine', '#FFFFFF', rough=0.6, emit='#E4DCFF', emit_strength=0.05)
+    cream = worked('#B08458', '#F6DCB4', '#FFF2DA', rough=0.6, coat=0.1, wear=0, dirt=0.15)
+    pink = worked('#C06A78', '#F6A8A8', '#FFD0C8', '#FFE8E4', rough=0.4, coat=0.4, wear=0.3, dirt=0.4)
+    velvet = enamel('#C01838', '#5A0420', '#FF6A7A', 0.35)
+    iris = K.fresnel('#5A18D8', '#F0B8FF', emit=0.6, rough=0.05, metal_=0.1, blend=0.6, mid='#A040FF')
+
+    with f.part('cape', (0, 14, 52)):
+        def fall(u, v):
+            a = math.radians(-102 + 204 * v)
+            fold = 1 + 0.06 * math.sin(v * math.tau * 7) * u
+            r = (33 + 33 * u ** 0.8) * fold
+            return (r * 1.12 * math.sin(a), 8 + r * 0.72 * math.cos(a), 56 - 53 * u + 2.0 * math.sin(v * math.tau * 7) * u), None
+        K.surface(40, 160, fall, velvet, wrap=False)
+        rnd = random.Random(2)
+        for s in (-1, 1):
+            # ermine along the front edges, dark tails in it
+            pts = [fall(k / 6, 0.0 if s < 0 else 1.0)[0] for k in range(7)]
+            fur(K.loft([(x, y - 1.5, z) for x, y, z in pts], [3.6] * 6 + [4.2], [3.4] * 6 + [3.6], white, n=30), 900, 1.8, white, seed=4 + s)
+            for x, y, z in pts[1:6:2]:
+                K.loft([(x, y - 5.4, z + 2), (x + rnd.uniform(-1, 1), y - 6.0, z - 2.4)], [1.1, 0.3], [0.9, 0.3], fc.ink, n=8)
+    with f.part('tails', (-20, 12, 14)):
+        K.loft([(-18, 12, 14), (-30, 14, 9), (-40, 12, 11), (-46, 10, 18)], [5, 4.2, 3.2, 1.0], [5, 4.2, 3.2, 1.0], pink, n=30)
+        for i in range(4):
+            torus(4.4 - i * 0.34, 0.8, pale, at=(-25 - i * 4.4, 13.4, 11.4 - (i > 1) * 0.6), rot=(0, 86 + i * 6, 0))
+    for s, n in ((-1, 'legL'), (1, 'legR')):
+        with f.part(n, (s * 15, 0, 14)):
+            fur(ball(11, coat_, at=(s * 16, 0, 12)), 420, 2.6, hair, seed=s + 3)
+            smooth_lathe([(9.6, 0), (11.6, 1), (10.8, 4), (11.4, 7), (12.6, 8.6), (11.6, 9.4)], gold, at=(s * 16.4, -2, 6))
+            ball(1, gold, at=(s * 18, -9, 4.6), scale=(11.6, 15, 5.6))
+            for x in (-7, 0, 7):
+                spar(9.5, 3.0, (s * 18 + x, -17.6, 4.4), rot=(80, 0, s * 2 + x * 1.5), seed=int(x + 20 + s))
+            stone_(2.6, 2.6, 7, (s * 17.4, -13.8, 12.2), rot=(-34, 0, 0), bezel=pale, seed=5 + s)
+    with f.part('body', (0, 0, 14)):
+        fur(ball(32, coat_, at=(0, 2, 36), scale=(1.1, 0.86, 1.0)), 1700, 2.8, hair)
+        # the great geode he was found in is his breastplate now
+        geode(20.5, (1, -29.5, 31), rot=(-6, 0, 0), seed=3, long=0.52)
+        torus(1, 0.09, gold, at=(0, 1, 21), rot=(0, 0, 0), scale=(37.6, 31.4, 34))
+        for q in (-62, -44, 44, 62):
+            a = math.radians(q)
+            stone_(2.6, 2.8, {-62: 4, -44: 0, 44: 3, 62: 2}[q], (40.6 * math.sin(a), 1 - 34.6 * math.cos(a), 21), rot=(0, 0, q), bezel=pale, seed=q + 90)
+    with f.part('armL', (-26, -6, 46)):
+        fur(ball(8.8, coat_, at=(-33, -7, 42), scale=(1.1, 1, 1)), 420, 2.4, hair, seed=8)
+        fur(ball(7.6, coat_, at=(-38, -11, 38)), 320, 2.0, hair, seed=9)
+        torus(7.4, 2.4, gold, at=(-42, -13.4, 38), rot=(0, 64, 20))
+        torus(8.2, 0.9, pale, at=(-43.4, -13.8, 38.4), rot=(0, 64, 20))
+        Q.paw(pink, pale, gold, (-49, -17, 43), -1, -28)
+    for s, n in ((-1, 'padL'), (1, 'padR')):
+        with f.part(n, (s * 28, -8, 48)):
+            geode(9.8, (s * 37, -15, 47.5), rot=(-34, 0, s * 26), seed=8 + s, long=0.62)
+    with f.part('head', (0, 0, 52), under=()):
+        fur(ball(26, coat_, at=(0, -3, 64), scale=(1.16, 0.94, 0.9)), 2000, 2.2, hair, seed=11)
+        fur(ball(15, cream, at=(1, -13.4, 61), scale=(1.45, 0.86, 0.94)), 900, 1.6, cream, seed=12)
+        for s in (-1, 1):
+            fur(ball(8.6, cream, at=(1 + s * 9, -25, 50.5), scale=(1.1, 0.9, 0.86)), 380, 1.8, cream, seed=13 + s)
+        ball(1, cream, at=(1, -28, 54), scale=(8.6, 9, 6.2))
+        ball(1, worked('#C8304A', '#FF6E7C', '#FFA6A4', '#FFFFFF', rough=0.16, coat=1, wear=0.1, dirt=0.2), at=(1, -39, 58), scale=(6.8, 5.4, 5.4))
+        ball(1.4, fc.spark, at=(-1.6, -43.4, 60.6), detail=3)
+        for s in (-1, 1):
+            # a king's moustache, curled at the ends, and brows to match
+            fur(K.loft([(1 + s * 1, -36.6, 53.4), (1 + s * 9, -37.4, 51.0), (1 + s * 18, -33.6, 50.6), (1 + s * 25, -28.6, 54.6), (1 + s * 25.4, -27.4, 59.2), (1 + s * 22.0, -28.6, 59.6)],
+                   [2.6, 4.4, 3.8, 2.6, 1.7, 0.4], [2.2, 3.0, 2.8, 2.0, 1.4, 0.4], white, n=40, sides=20), 520, 0.9, white, seed=41 + s)
+            fur(K.loft([(1 + s * 5.6, -28.4, 77.6), (1 + s * 12, -27.6, 80.2), (1 + s * 21.6, -20.6, 78.0)], [1.2, 3.0, 0.5], [1.0, 2.2, 0.5], white, n=24, sides=16), 300, 0.9, white, seed=51 + s)
+        fc.smile(1, -34.6, 45.2, 4.6, 1.2)
+        for s in (-1, 1):
+            box(3.2, 1.6, 4.0, white, at=(1 + s * 1.7, -34.4, 42.4), bevel=0.8)
+        for s in (-1, 1):
+            x = 1.2 + s * 11.6
+            torus(10.6, 1.9, gold, at=(x, -26.4, 66), rot=(90, 0, s * 9))
+            torus(10.4, 0.8, pale, at=(x, -28.4, 66), rot=(90, 0, s * 9))
+            for k in range(4):
+                q = math.tau * (k + 0.5) / 4
+                stone_(1.3, 1.3, (4, 7, 0, 3)[k], (x + 11 * math.cos(q), -28.6, 66 + 11 * math.sin(q)), bezel=pale, seed=k + 3)
+            ball(1, worked('#7A58D0', '#B08CF4', '#D4BCFF', rough=0.5, coat=0.3, wear=0.1, dirt=0.2), at=(x, -24.8, 66), scale=(9.6, 4.4, 9.8))
+            fc.eye(x, -26.0, 66, 9.8, 10.0, iris, look=0.12)
+        box(5, 3, 3.4, gold, at=(1.2, -28.2, 67), bevel=1)
+    with f.part('lids', (1, -27, 78)):
+        lidskin = worked('#7A68C0', '#B4A2EE', '#D4C8FF', rough=0.6, coat=0.1, wear=0.1, dirt=0.2)
+        for s in (-1, 1):
+            fc.lid(1.2 + s * 11.6, -25.6, 66, 8.8, 9.0, lidskin)
+    with f.part('grin', (1, -33, 46)):
+        fc.grin(1, -35.6, 43.8, 6.4, 6.0)
+        for s in (-1, 1):
+            box(3.2, 1.4, 3.4, white, at=(1 + s * 1.7, -37.6, 45.4), bevel=0.7)
+    with f.part('crown', (0, 0, 82)):
+        def crown():
+            fur(torus(23.4, 3.7, white, at=(0, 0, 0), scale=(1, 0.93, 1)), 1300, 1.5, white, seed=31)
+            for a in range(-80, 81, 40):
+                q = math.radians(a)
+                K.loft([(27 * math.sin(q), -25.2 * math.cos(q), 2.4), (27.4 * math.sin(q), -25.8 * math.cos(q), -2.4)], [1.1, 0.3], [0.9, 0.3], fc.ink, n=8)
+            smooth_lathe([(22.4, 2.6), (22.8, 4), (22.0, 6), (22.2, 9.4), (23.6, 11), (22.0, 11.8), (20.6, 10)], gold)
+            torus(23.2, 0.7, pale, at=(0, 0, 11))
+            for i in range(11):
+                a = math.tau * i / 11 - math.pi / 2
+                front = 0.5 - 0.5 * math.sin(a)
+                x, y = 20.6 * math.cos(a), 20.6 * math.sin(a)
+                h = 19 + 13 * front * abs(math.sin(a)) ** 2
+                spar(h, 5.0, (x, y, 7.4), rot=(-17 * math.sin(a) * -1, 17 * math.cos(a), 0), seed=70 + i)
+                q = a + math.tau / 22
+                spar(h * 0.52, 3.0, (21 * math.cos(q), 21 * math.sin(q), 8), rot=(24 * math.sin(q), 24 * math.cos(q), 0), tones=('#8A1EA8', '#D83CE8', '#FF7AF0', '#FFB8F8', '#FFF0FF'), seed=90 + i)
+            for a, hue in ((-64, 4), (-32, 3), (0, 0), (32, 2), (64, 5)):
+                q = math.radians(a)
+                stone_(3.4 if a else 4.4, 3.0 if a else 4.4, hue, (22.8 * math.sin(q), -22.8 * math.cos(q), 7.2), rot=(0, 0, a), bezel=pale, seed=a + 100)
+        L.group(L.collect(crown), at=(0, -2, 83.5), rot=(-7, -5, 0))
+    with f.part('drill', (44, -24, 40), flat=True):
+        def bit():
+            spar(38, 8.2, (0, 0, 1), seed=8, sides=8)
+            pts = K.helix(3, 30, 8.4, 2.6, n=60)
+            k = len(pts)
+            tube([(x * (1 - 0.62 * i / k), y * (1 - 0.62 * i / k), z) for i, (x, y, z) in enumerate(pts)], 1.5, pale, radii=[1.2 - 0.7 * i / k for i in range(k)])
+            for i in range(5):
+                a = math.tau * i / 5
+                spar(12, 2.6, (6 * math.cos(a), 6 * math.sin(a), -1), rot=(-38 * math.sin(a), 38 * math.cos(a), 0), tones=('#8A1EA8', '#D83CE8', '#FF7AF0', '#FFB8F8', '#FFF0FF'), seed=30 + i)
+            smooth_lathe([(3, -20), (7.4, -18), (8.6, -12), (8.0, -5), (9.6, -1.6), (8.0, 1)], gold)
+            for z, r in ((-16.6, 7.8), (-3, 9.4)):
+                torus(r, 0.8, pale, at=(0, 0, z))
+            tube([(0, 0, -20), (0, 0, -30)], 2.0, gold, smooth=False)
+            stone_(3.6, 3.6, 4, (0, -8.6, -10.6), bezel=pale, seed=3)
+            loose_gem(0, 5.6, seed=5, at=(0, 0, -34), rot=(180, 0, 0))
+        L.group(L.collect(bit), at=(47, -26, 36), rot=(0, 62, 0))
+    with f.part('armR', (27, -8, 46)):
+        fur(ball(8.8, coat_, at=(32, -10, 40.5), scale=(1.1, 1, 1)), 420, 2.4, hair, seed=18)
+        fur(ball(7.4, coat_, at=(35, -17, 35)), 320, 2.0, hair, seed=19)
+        torus(7.4, 2.3, gold, at=(36, -21, 34.4), rot=(0, 70, -30))
+        ball(1, pink, at=(41, -27, 34), scale=(9, 7.4, 9))
+        for i in range(4):
+            z = 41 - i * 4.7
+            ball(1, pink, at=(45.6, -34, z), scale=(5.4, 3.6, 2.9), rot=(0, 24, 20), detail=4)
+            K.loft([(40.4, -36.4, z + 1), (35.6, -38.4, z - 0.4), (31.6, -37.4, z - 3)], [2.1, 1.7, 0.4], [2, 1.6, 0.4], pale, n=12)
+    with f.part('cartgems', (-58, -26, 24), flat=True):
+        rnd = random.Random(12)
+        for lay, (n, z, w) in enumerate(((7, 25, 19), (6, 30.6, 14), (4, 36, 8.4), (2, 41, 3.4))):
+            for i in range(n):
+                x = -60 + w * (2 * (i + 0.5) / n - 1) + rnd.uniform(-1, 1)
+                loose_gem(CARTGEMS[(i * 3 + lay * 2) % 8], rnd.uniform(5.0, 6.6), seed=lay * 10 + i, at=(x, -26 - rnd.uniform(0, 5) + lay * 1.4, z), rot=(rnd.uniform(-10, 40), rnd.uniform(-50, 50), rnd.uniform(0, 60)))
+        spar(20, 4.4, (-68, -22, 26), rot=(0, -20, 0), seed=3)
+        spar(15, 3.6, (-51, -22, 28), rot=(0, 24, 0), tones=('#003A4C', '#0A8CA0', '#1AD6DC', '#9CF6FF', '#FFFFFF'), seed=4)
+    with f.part('cart', (-60, -24, 8), flat=True):
+        wood = worked('#3A1C10', '#7A3E22', '#B8703C', rough=0.45, coat=0.4, grain='x', wear=0.4)
+        for i, (z, w) in enumerate(((11, 17), (16.4, 19), (21.8, 21))):
+            box(w * 2, 17 + i * 1.6, 5.0, wood, at=(-60, -26, z), bevel=0.9)
+        for s in (-1, 1):
+            extrude([(-60 + s * 18.4, 7), (-60 + s * 14.2, 7), (-60 + s * 17.6, 25), (-60 + s * 22.4, 25)], 21, gold, at=(0, -26, 0), bevel=0.7)
+            for z, x in ((11, 16.4), (21.6, 19)):
+                rivet(pale, (-60 + s * x, -37, z), 1.2)
+        box(47, 21.4, 2.6, gold, at=(-60, -26, 25.4), bevel=0.8)
+        geode(7.6, (-60, -36.4, 16.4), seed=14, long=0.5, deep=0.3)
+    for s, n in ((-1, 'wheelA'), (1, 'wheelB')):
+        with f.part(n, (-60 + s * 11.5, -40, 6.6), flat=True):
+            L.group(L.collect(lambda: (torus(6.0, 1.3, gold, rot=(90, 0, 0)), torus(5.0, 0.5, pale, at=(0, -1, 0), rot=(90, 0, 0)), [tube([(0, 0, 0), (5.6 * math.cos(q), 0, 5.6 * math.sin(q))], 0.8, pale, smooth=False) for q in np.arange(6) * math.tau / 6],
+                                       stone_(2.0, 2.0, 0, (0, -1.4, 0), bezel=pale, seed=4))), at=(-60 + s * 11.5, -39, 6.6))
+    with f.part('outfit', (0, 0, 46)):
+        # the chain of the realm: gold links with a stone in each
+        for i in range(11):
+            a = math.radians(-75 + 15 * i)
+            low = math.cos(a) ** 2
+            p = (29 * math.sin(a), -1 - 34 * math.cos(a), 49 - 4 * low)
+            stone_(3.0, 3.0, (2, 0, 4)[i % 3], p, rot=(0, 0, math.degrees(a)), bezel=pale, seed=i + 3)
+    a = math.radians(62)
+    f.point('tip', (47 + 40 * math.sin(a), -26, 36 + 40 * math.cos(a)), flat=True)
+    return f
+
+
+def nine_gems():
+    for i in range(9):
+        loose_gem(i, 7.2, seed=i + 13, at=((i % 3 - 1) * 18, 0, (1 - i // 3) * 18 + 1), rot=(14, 0, 9))
+
+
+def boulder(half=0):
+    """The stone he slept in. half: 0 shut, -1 the left half open, 1 the right half open."""
+    if half == 0:
+        rough = worked('#3A3448', '#7A7088', '#B0A4BC', '#E8DCF0', rough=0.8, coat=0.1, wear=0.7, dirt=0.8, scale=0.5, soot='#2A2036')
+        hewn(41, 30, 38, rough, at=(0, 0, 0), n=70, seed=5, rough=0.13, bevel=1.0)
+        # small crystals look out of it here and there: it is no common stone
+        for i, (q, k) in enumerate(((-2.5, 0.72), (-0.5, 0.8), (0.9, 0.7), (2.2, 0.82), (-1.5, 0.6), (3.0, 0.5))):
+            for j in (-1, 0, 1):
+                spar(9 + 3 * (j == 0), 2.4, (38 * k * math.cos(q) + j * 3, -26 * math.sqrt(1 - k * k), 35 * k * math.sin(q)), rot=(62, 0, 30 * math.cos(q) + j * 22), seed=i * 3 + j + 5)
+        return
+    geode(40, (0, 0, 0), rot=(0, 0, 0), seed=5, long=0.46)
+
+
+def crystalmole_effects():
+    n = 340
+    y, x = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1
+    rr, aa = np.hypot(x, y), np.arctan2(y, x)
+    # light as it falls through a stone: broad and narrow facets, violet into rose
+    edge = np.abs(((aa / math.tau * 14) % 1) - 0.5) * 2
+    k = np.clip(1 - rr, 0, 1) ** 1.0 * (0.45 + 0.75 * edge ** 1.5)
+    m = np.clip(rr * 1.4, 0, 1)[..., None]
+    col = rgb('#F0C8FF') * (1 - m) + rgb('#9A3CFF') * m
+    B.painted('crystalmole_halo', Image.fromarray(np.dstack([col, np.clip(k, 0, 1) * 205]).astype('uint8'), 'RGBA'), Q.about(0, -60, 188, 188), (0, -60), 70)
+    B.painted('crystalmole_starsglint', Q.twinkle(96, ((0.5, 0.5, 0.5),), (255, 255, 255), (220, 150, 255)), Q.about(0, -50, 30, 30), (0, -50), 66)
+    alone('crystalmole_gems', nine_gems, px=4.2, exact=(54, 54), line=1.2)
+
+    alone('crystalmole_gem', lambda: loose_gem(0, 7.2, seed=13, rot=(14, 0, 9)), px=4.2, at=(-52, -40), joint=(-52, -40), line=1.2)
+
+    def spikes():
+        for i, (px, h, a) in enumerate(((-34, 18, -34), (-26, 28, -24), (-16, 38, -13), (-5, 48, -4), (7, 44, 6), (17, 34, 15), (26, 25, 26), (34, 16, 36))):
+            spar(h, h * 0.15 + 2, (px, (i % 2) * 4, 0), rot=(0, a, 0), seed=50 + i, tones=AMETHYST if i % 3 else ('#8A1EA8', '#D83CE8', '#FF7AF0', '#FFB8F8', '#FFF0FF'))
+    alone('crystalmole_spikes', spikes, px=3.6, at=(0, 0), joint=(0, 0))
+
+
+CAST = {'phoenixpup': phoenixpup, 'voidfox': voidfox, 'worldturtle': worldturtle, 'crystalmole': crystalmole}
+HATCH = {'phoenixpup': (hatch_phoenixpup, ('ash', 'ember', 'wing', 'fire'), 8), 'voidfox': (hatch_voidfox, ('eyes',)), 'worldturtle': (hatch_worldturtle, ('sea', 'eyes')), 'crystalmole': (lambda n: boulder({'boulder': 0, 'open': 1}[n]), ('boulder', 'open'), 12)}
 
 
 def rays(n, rgb, count, inner=0.3, seed=1, top=200):
@@ -1055,6 +1325,8 @@ def effects():
         voidfox_effects()
     if which == 'worldturtle':
         worldturtle_effects()
+    if which == 'crystalmole':
+        crystalmole_effects()
     if which == 'phoenixpup':
         alone('phoenixpup_plume', lambda: feather([(-13, 0, -5), (-3, -1, -3), (6, -1, 1), (14, 0, 8)], 4.8, EMBER, K.vcol(rough=0.34, coat=0.5, emit=0.45, rim='#FFE9A0'), brass(0.1, 0.2), n=70, m=21, point=0.8, edge='#FFE27A'), px=5, at=(0, -60), joint=(0, -60))
         B.painted('phoenixpup_halo', rays(260, ((255, 226, 130), (255, 96, 20)), 9, inner=0.45, top=205), Q.about(-2, -62, 184, 184), (0, -54), 62)

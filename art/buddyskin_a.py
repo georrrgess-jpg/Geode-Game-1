@@ -6,6 +6,7 @@
 Feet, size, tip and grip are the buddy's own; everything one sees is new. Pictures of the unlock scenes are named
 <id>_x<name>, so that a skin is one group of files.
 """
+import copy
 import json
 import math
 import os
@@ -1029,6 +1030,235 @@ def deepdiver():
     return f
 
 
+# ---------------------------------------------------------------- the first spark (pip)
+def white_gold(rough=0.13, dirt=0.55, relief=None):
+    """Nearly white, warm in the light, with a red glow caught in its grooves."""
+    return worked('#C4AA98', '#FFF3E4', '#FFFDF8', '#FFFFFF', metal=0.55, rough=rough, coat=0.7, wear=0.7, dirt=dirt, relief=relief, strength=0.1, soot='#8A3A2A')
+
+
+FIRE = ('#FFF6D0', '#FFD25A', '#FF8A22', '#FF3A1E', '#E0102E', '#8E0638')
+
+
+def flame_mat(emit=0.85):
+    return K.vcol(rough=0.35, coat=0.3, emit=emit, rim='#FFE0A0', rim_strength=0.5)
+
+
+def ramp(q, cols=FIRE):
+    q = min(0.9999, max(0, q)) * (len(cols) - 1)
+    i = int(q)
+    a, b = K.lin(cols[i]), K.lin(cols[i + 1])
+    return tuple(a[j] * (1 - q + i) + b[j] * (q - i) for j in range(3)) + (1.0,)
+
+
+def tongue(mat, base, height, wide, lean=0.0, wave=0.0, phase=0.0, hot=0.0, deep=0.6):
+    """A tongue of living light: broad and pale below, thin and crimson above, and never straight."""
+    bx, by, bz = base
+
+    def fn(u, v):
+        a = math.tau * u
+        r = wide * (math.sin(math.pi * min(1, (0.16 + 0.84 * v) ** 0.8)) ** 0.85 + 0.02) * (1 - 0.35 * v)
+        x = lean * v ** 1.6 + wave * math.sin(v * 4.6 + phase) * v
+        rib = 1 + 0.07 * math.sin(a * 5 + v * 7 + phase)
+        q = v * 1.02 + 0.10 * math.sin(a * 3 + v * 9 + phase) * v - hot
+        return (bx + x + r * rib * math.sin(a), by - r * rib * math.cos(a) * deep, bz + height * v), ramp(q)
+    return K.surface(36, 30, fn, mat)
+
+
+def shell(ac, ec, da, de, r, mat, rim=None, centre=(0, 0, 45), thick=1.8, power=3.4, w=0.8):
+    """A plate of armour lying round a ball: middle at angle ac (0 is the front), height ec, and how far each way (degrees)."""
+    cx, cy, cz = centre
+
+    def at(x, y, k=0.0):
+        a, e = math.radians(ac + da * x), math.radians(ec + de * y)
+        return (cx + (r + k) * math.sin(a) * math.cos(e), cy - (r + k) * math.cos(a) * math.cos(e), cz + (r + k) * math.sin(e))
+
+    def edge(u):
+        c, s_ = math.cos(math.tau * u), math.sin(math.tau * u)
+        q = (abs(c) ** power + abs(s_) ** power) ** (-1 / power)
+        return c * q, s_ * q
+
+    def fn(u, v):
+        x, y = edge(u)
+        return at(x * v, y * v, 0.9 * (1 - v ** 6)), None
+    o = K.surface(64, 14, fn, mat, caps=False)
+    o.modifiers.new('s', 'SOLIDIFY').thickness = thick * U
+    if rim:
+        tube([at(*edge(i / 64), 0.5) for i in range(65)], w, rim)
+    return o
+
+
+def spark_star(r, inner, n, depth, mat, at, rot=(0, 0, 0), bevel=0.4):
+    return extrude(star_points(r, inner, n) if n != 5 else star_points(r, inner), depth, mat, at=at, rot=rot, bevel=bevel)
+
+
+def firstspark():
+    f = start(20)
+    fc = Face()
+    wg, wg2 = white_gold(), white_gold(0.18, 0.8, 'fine')
+    bright = worked('#B89A60', '#FFE9B0', '#FFF6DA', '#FFFFFF', metal=1, rough=0.08, coat=0.7, wear=0.5, dirt=0.2, soot='#8A2A10')
+    core = K.noisy(rig.material('core', '#FF3A1E', rough=0.4, emit='#FF3A1E', emit_strength=1.0), [(0.30, '#C00A28'), (0.44, '#FF2E1C'), (0.56, '#FF8A22'), (0.70, '#FFE08A')], scale=2.6, detail=4, distort=1.4, emit=1.5)
+    hot = L.ember_glow('#FFF2B8', '#FF4A12', 1.25)
+    red = tones('#FF1E2C', '#8A0018', '#FFA08A', 0.75)
+    space = K.noisy(rig.material('space', '#1C0618', rough=0.12, coat=1.0), [(0.34, '#1A0524'), (0.48, '#4A0A3A'), (0.60, '#A01A40'), (0.74, '#F0583A')], scale=1.3, detail=5, distort=1.3)
+    lamp = glow('#FFD06A', 1.25, base='#FFD06A')
+    rosy = glow('#FF4A4A', 1.1, base='#FF4A4A')
+    iris = rig.gem('iris', '#FF5A1E', glow=0.9)
+    fire = flame_mat()
+
+    # two long tails of light at his back
+    for s, n in ((-1, 'tailL'), (1, 'tailR')):
+        with f.part(n, (s * 10, 20, 52)):
+            for k, (long, w, bend, z0) in enumerate(((52, 9.5, 16, 60), (40, 7, 26, 52), (30, 5.5, 9, 48))):
+                def fn(u, v, s=s, long=long, w=w, bend=bend, z0=z0, k=k):
+                    a = math.tau * u
+                    r = w * (math.sin(math.pi * min(1, 0.22 + 0.78 * v)) ** 0.8 + 0.015)
+                    x = s * (13 + 9 * k * 0.4 + bend * math.sin(v * 1.7) + 7 * v * v * math.sin(v * 6 + k))
+                    z = z0 - long * v * 0.98 + 12 * v ** 3
+                    return (x + r * math.cos(a) * 0.9, 21 + 2 * k + 0.34 * r * math.sin(a), z + r * 0.42 * math.cos(a) * s), ramp(0.12 + 0.88 * v + 0.05 * math.sin(a * 3 + v * 8))
+                K.surface(30, 34, fn, fire)
+    # his hair: two walls of flame, one behind the other
+    with f.part('flameB', (0, 8, 68)):
+        for x, h, w, l, p in ((-19, 27, 8.5, -11, 0.4), (-9, 37, 9.5, -6, 1.6), (3, 43, 11, 2, 2.7), (14, 35, 9.5, 8, 0.9), (22, 24, 7.5, 11, 2.0)):
+            tongue(fire, (x, 11, 62 - abs(x) * 0.3), h, w, l, 3.0, p, hot=-0.10)
+    with f.part('flameA', (0, 0, 70)):
+        for x, h, w, l, p in ((-15, 21, 7.0, -7, 2.4), (-5.5, 30, 8.0, -4, 0.2), (6.5, 33, 8.6, 5, 1.4), (16, 20, 6.4, 8, 3.0)):
+            tongue(fire, (x, 2, 66 - abs(x) * 0.25), h, w, l, 2.4, p, hot=0.16)
+    # the wheels that go round him, each cut in its own way
+    for i, (n, r, teeth, spokes, m, m2) in enumerate((('cogA', 9.6, 10, 5, wg, bright), ('cogB', 6.4, 8, 0, red[0], bright), ('cogC', 8.2, 12, 4, bright, wg), ('cogD', 7.0, 9, 3, wg, bright), ('cogE', 9.0, 14, 6, bright, wg), ('cogF', 6.0, 7, 0, red[0], bright))):
+        a = math.tau * i / 6 + 0.35
+        c = (47 * math.sin(a), 24, 57 + 47 * math.cos(a))
+        with f.part(n, c, flat=True):
+            flat_gear(r, teeth, 3.4, m, c, hole=0.58 if spokes else 0.5, spokes=spokes, bevel=0.6)
+            torus(r * 0.66, 0.6, m2, at=(c[0], c[1] - 1.8, c[2]), rot=(90, 0, 0))
+            ball(1, hot, at=(c[0], c[1] - 1.2, c[2]), scale=(r * 0.25, 1.6, r * 0.25))
+    for s, n in ((-1, 'legL'), (1, 'legR')):
+        with f.part(n, (s * 12, 0, 20)):
+            ball(4.6, core, at=(s * 11.6, 0, 18), detail=4)
+            ball(1, wg, at=(s * 13, -5, 7.4), scale=(9.4, 14, 7.4))
+            ball(1, core, at=(s * 13, -5, 5.0), scale=(9.0, 13.6, 3.6))
+            extrude(soft([(-9, 0), (9, 0), (9, 2.8), (-9, 2.8)], 1), 25, wg2, at=(s * 13, -5.5, 0.4), bevel=1.1)
+            lathe([(6.4, 9), (8.8, 13.4), (8.2, 15.4), (6.0, 14.2)], wg, at=(s * 12.6, -1, 0))
+            torus(8.6, 0.8, bright, at=(s * 12.6, -1, 13.9))
+            # wings at the heel, and a star on the toe
+            for k in range(3):
+                extrude(soft([(0, -1.6), (9 - k * 1.8, 1.2 + k), (0.4, 1.8)], 1), 1.3, bright if k % 2 == 0 else wg, at=(s * 20.4, -1 + k, 8.5 + k * 3.2), rot=(0, 0 if s > 0 else 180, 0), bevel=0.3)
+            spark_star(4.0, 1.5, 5, 1.4, bright, (s * 13, -18.4, 8.0), (-38, 0, 0))
+    with f.part('body', (0, 0, 24)):
+        ball(28.6, core, at=(0, 0, 45), detail=6)
+        # petals of white gold hold the fire: it shines through every seam
+        for i in range(6):
+            shell(-150 + 60 * i, -46, 27.6, 31, 29.4, wg, bright)
+        for a in (-104, 104, -152, 152):
+            shell(a, 14, 22, 24.6, 29.4, wg, bright)
+        for a in (-54, 0, 54, 108, 162, -108):
+            shell(a, 64, 25, 18, 29.4, wg, bright)
+        # each petal has a line of light and a jewel
+        for i in range(1, 5):
+            a = math.radians(-150 + 60 * i)
+            if abs(-150 + 60 * i) > 40:
+                e = math.radians(-34)
+                stone(2.6, 3.4, red, bright, (31.4 * math.sin(a) * math.cos(e), -31.4 * math.cos(a) * math.cos(e), 45 + 31.4 * math.sin(e)), rot=(32, 0, math.degrees(a)), claws=0)
+            else:
+                e = math.radians(-46)
+                spark_star(5.4, 1.7, 4, 1.4, bright, (31.0 * math.sin(a) * math.cos(e), -31.0 * math.cos(a) * math.cos(e), 45 + 31.0 * math.sin(e)), (44, 0, math.degrees(a)), bevel=0.4)
+        # shoulders of three feathers
+        for s in (-1, 1):
+            for k in range(3):
+                ball(1, wg if k % 2 == 0 else bright, at=(s * (27.0 + 2.4 * k), -5, 55.4 - 4.6 * k), scale=(7.6, 7.4, 3.1), rot=(0, s * (26 + 13 * k), 0))
+            stone(2.4, 2.4, red, bright, (s * 29.6, -12.2, 53.4), rot=(0, 0, s * 26), claws=0)
+        # the face: the sky before there were stars, and a few that came early
+        torus(1, 0.135, wg, at=(0, -19.4, 54), rot=(72, 0, 0), scale=(25.0, 21.6, 24))
+        ball(1, space, at=(0, -16.4, 54), scale=(24.6, 18.4, 20.6), rot=(-16, 0, 0))
+        fc.above(lambda: (torus(1, 0.045, bright, at=(0, -23.4, 54), rot=(70, 0, 0), scale=(24.8, 21.4, 30)),))
+        for x, z, r in ((-20, 58, 0.7), (-16, 66.4, 0.5), (-1, 70.6, 0.7), (18, 65, 0.55), (21.6, 55, 0.7), (-20.6, 49, 0.45), (0.8, 63.6, 0.5), (14, 40.4, 0.5), (-12.6, 39.6, 0.6)):
+            zz = z - 54
+            y = -16.6 + zz * 0.26 - 18.4 * math.sqrt(max(0.05, 1 - (x / 24.8) ** 2 - (zz / 20.6) ** 2))
+            ball(r, lamp, at=(x, y - 0.3, z), detail=3)
+        fc.eye(-9.4, -31.5, 54.4, 8.3, 10.6, iris)
+        fc.eye(10.4, -31.5, 54.4, 8.3, 10.6, iris)
+        for s, x in ((-1, -9.6), (1, 10.6)):
+            fc.above(lambda: tube([(x - s * 3.6, -32.4, 68.6), (x + s * 0.6, -32.2, 69.9), (x + s * 5.6, -29.8, 67.6)], 1.2, lamp, radii=[1.0, 1.1, 0.4]))
+        for x in (-18.4, 19.6):
+            ball(1, rosy, at=(x, -28.8 if x < 0 else -28.2, 44.2), scale=(3.4, 1.4, 1.9))
+        tube([(-3.4, -33.8, 43.2), (0.8, -34.4, 40.8), (5.2, -33.8, 43.0)], 1.1, lamp, radii=[0.6, 1.1, 0.6])
+        # a circlet: the star of his birth, and two rays each way
+        def circlet():
+            for s in (-1, 1):
+                for k, (x, z, a, h) in enumerate(((8, 0.6, 15, 10.5), (15.5, -3.2, 32, 8), (21.6, -8.6, 48, 6))):
+                    extrude(soft([(-3.0, -2.6), (3.0, -2.6), (0, h)], 1), 2.0, wg if k % 2 == 0 else bright, at=(s * x, 2.0 + 0.35 * k * k * 2.2, z), rot=(0, s * a, 0), bevel=0.5)
+            tube([(-24, 6.4, -12.4), (-16, 2.6, -5.8), (-8, 0.8, -2.2), (0, 0, -1), (8, 0.8, -2.2), (16, 2.6, -5.8), (24, 6.4, -12.4)], 1.5, bright)
+            spark_star(9.4, 3.2, 4, 2.6, bright, (0, -1.4, 2.6), bevel=0.7)
+            stone(3.0, 3.0, red, wg, (0, -3.4, 2.6), claws=0)
+        L.group(L.collect(circlet), at=(0, -20.4, 74.4), rot=(-14, 0, 0))
+    with f.part('spark', (0, -31, 24.6)):
+        # the first of all sparks sits in his chest
+        torus(8.6, 1.5, bright, at=(0, -29.8, 24.6), rot=(66, 0, 0))
+        torus(7.0, 0.7, wg, at=(0, -30.8, 24.4), rot=(66, 0, 0))
+        g = L.collect(lambda: (spark_star(8.6, 2.6, 4, 2.0, hot, (0, 0, 0), bevel=0.6), spark_star(5.6, 2.2, 4, 2.2, hot, (0, -0.4, 0), (0, 45, 0), bevel=0.6), ball(2.8, glow('#FFFFFF', 3, base='#FFFFFF'), at=(0, -1.4, 0), detail=4)))
+        L.group(g, at=(0, -32, 24.4), rot=(-24, 0, 0))
+    with f.part('lids', (0, -31, 66)):
+        for x in (-9.4, 10.4):
+            fc.lid(x, -31.5, 54.4, 8.3, 10.6, rig.material('night', '#2A0820', rough=0.3, coat=0.6), lamp, 2.0)
+    with f.part('grin', (1, -33, 44)):
+        fc.grin(1, -34.8, 41.6, 6.8, 5.8)
+        tube([(-6.4, -35.4, 43.6), (1, -36.0, 43.2), (8.4, -35.4, 43.6)], 0.9, lamp, radii=[0.7, 1, 0.7])
+
+    def gaunt(x, y, z, thumb):
+        mitt(wg, (x, y, z), 7.3, thumb, bright)
+        ball(1, hot, at=(x, y - 7.2, z + 1.6), scale=(2.0, 0.9, 2.0), detail=3)
+    with f.part('armL', (-27, -8, 40)):
+        ball(5.0, core, at=(-29, -10, 39.6), detail=4)
+        limb(core, [(-28, -10, 39), (-36, -14, 33), (-37, -18, 25)], 3.0)
+        lathe([(4.4, -6), (5.6, -5), (6.6, 4), (8.6, 7.4), (7.4, 7.8), (4.8, 5)], wg, at=(-36.8, -16.8, 27.6), rot=(18, 6, 0))
+        torus(8.0, 0.8, bright, at=(-36.2, -14.6, 34.6), rot=(18, 6, 0))
+        gaunt(-37, -20, 19.4, 1)
+    with f.part('armR', (27, -8, 41)):
+        ball(5.0, core, at=(29, -10, 40), detail=4)
+        limb(core, [(28, -10, 39), (36, -14, 33), (44, -18, 37)], 3.0)
+        lathe([(4.4, -6), (5.6, -5), (6.4, 3), (8.2, 6), (7.0, 6.4), (4.8, 4)], wg, at=(41.4, -17, 35.4), rot=(0, 62 + 180, 0))
+        torus(7.6, 0.8, bright, at=(36.4, -16.4, 32.6), rot=(0, 62, 0))
+    with f.part('hammer', (50, -20, 40)):
+        # the haft: red glass with a thread of fire, held in white gold
+        cyl(2.5, 74, core, at=(50, -20, 42))
+        for i in range(2):
+            tube([(50 + 2.9 * math.cos(t * 0.7 + i * math.pi), -20 + 2.9 * math.sin(t * 0.7 + i * math.pi), 47 + t * 1.42) for t in range(23)], 0.7, bright)
+        lathe([(0.4, -6), (2.8, 0), (3.6, 3), (2.4, 5.6), (4.0, 7.4), (3.4, 10)], wg, at=(50, -20, 0))
+        for z in (28, 45, 78):
+            torus(3.3, 1.2, wg, at=(50, -20, z))
+        # the head: a young star between two jaws of white gold
+        ball(8.4, core, at=(50, -20, 87), detail=5)
+        torus(9.6, 1.5, wg, at=(50, -20, 87), rot=(90, 0, 0))
+        torus(9.6, 1.1, bright, at=(50, -20, 87), rot=(0, 0, 0))
+        lathe([(7.4, 6.4), (6.4, 8), (6.0, 9.6), (8.4, 11), (9.6, 12.4), (9.6, 15.6), (8.4, 17)], wg, at=(50, -20, 87), rot=(0, 90, 0))
+        torus(9.6, 0.8, bright, at=(64, -20, 87), rot=(0, 90, 0))
+        lathe([(7.6, 5.4), (6.0, 7.6), (4.8, 9.4)], wg, at=(50, -20, 87), rot=(0, -90, 0))
+        for a, h, w in ((-90, 21, 3.8), (-66, 14, 2.8), (-114, 14, 2.8)):
+            faceted(crystal(h, w, red[0], at=(50 + 7 * math.sin(math.radians(a)), -20, 87 + 7 * math.cos(math.radians(a))), rot=(0, a, 0), tip=0.7), red)
+        spark_star(6.6, 1.9, 4, 2.0, hot, (50, -28.6, 87), bevel=0.5)
+        spark_star(6.2, 2.0, 4, 2.0, bright, (50, -20, 101), bevel=0.5)
+    with f.part('hand', (50, -22, 40)):
+        gaunt(50, -24, 39, -1)
+    with f.part('outfit', (0, -20, 36)):
+        # a sash cut from the night, with the first constellation on it
+        night = velvet('#0C0A2E', '#28206E', '#6A5CD0')
+
+        def band(u, v):
+            a = math.radians(-66 + 132 * u)
+            e = math.radians(4 - 62 * u + 9 * math.sin(u * math.pi) + (v - 0.5) * 17)
+            r = 33.4
+            return (r * math.sin(a) * math.cos(e), -r * math.cos(a) * math.cos(e), 45 + r * math.sin(e))
+        K.surface(60, 6, lambda u, v: (band(u, v), None), night, wrap=False).modifiers.new('s', 'SOLIDIFY').thickness = 1.2 * U
+        for v in (0, 1):
+            tube([band(i / 40, v) for i in range(41)], 0.95, bright)
+        dots = [band(u, v) for u, v in ((0.08, 0.6), (0.24, 0.3), (0.38, 0.7), (0.56, 0.36), (0.72, 0.7), (0.9, 0.4))]
+        dots = [(x * 1.03, y * 1.03, 45 + (z - 45) * 1.03) for x, y, z in dots]
+        tube(dots, 0.45, lamp, smooth=False)
+        for i, p in enumerate(dots):
+            ball(1.5 if i % 2 else 1.1, lamp, at=p, detail=3)
+    f.point('tip', (67, -20, 87))
+    return f
+
+
 # ---------------------------------------------------------------- lights, painted
 def hexed(c):
     return tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
@@ -1365,18 +1595,111 @@ def scene_deepdiver(which):
         ball(rnd.uniform(1.2, 2.8), rock if i % 3 else pearl(), at=(x, rnd.uniform(-10, 4), rnd.uniform(-1.4, 0.6)), scale=(1.3, 1, 0.7), detail=3)
 
 
-CAST = {'clockprince': clockprince, 'rosequartz': rosequartz, 'sungolem': sungolem, 'deepdiver': deepdiver}
-FX = {'clockprince': fx_clockprince, 'rosequartz': fx_rosequartz, 'sungolem': fx_sungolem, 'deepdiver': fx_deepdiver}
+#: the figures of the sky: what stands where, and which star is joined to which
+SKY = {
+    'hammer': ([(0, -9), (0, -2), (0, 5), (-6, 5), (-6, 9), (7, 9), (7, 5)], [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 2)]),
+    'rose': ([(0, -9), (0, -1), (-6, 3), (-5, 9), (0, 6), (5, 9), (6, 3), (4, -5)], [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 1), (0, 7)]),
+    'sun': ([(6, 0), (3, 5.2), (-3, 5.2), (-6, 0), (-3, -5.2), (3, -5.2), (9.5, 0), (-9.5, 0), (0, 9.5), (0, -9.5)], [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0), (0, 6), (3, 7)]),
+    'fish': ([(9, 0), (4, 5), (-3, 4), (-6, 0), (-3, -4), (4, -5), (-10, 5), (-10, -5)], [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0), (3, 6), (6, 7), (7, 3)]),
+    'crown': ([(-8, -5), (-9, 6), (-4, 0), (0, 9), (4, 0), (9, 6), (8, -5)], [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 0)]),
+    'heart': ([(0, -8), (-8, 1), (-6, 7), (0, 4), (6, 7), (8, 1)], [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0)]),
+}
+
+
+def star_dot(d, x, y, r, fill=255):
+    d.polygon([(x, y - r * 2.4), (x + r * 0.5, y - r * 0.5), (x + r * 2.4, y), (x + r * 0.5, y + r * 0.5), (x, y + r * 2.4), (x - r * 0.5, y + r * 0.5), (x - r * 2.4, y), (x - r * 0.5, y - r * 0.5)], fill=fill)
+    d.ellipse([x - r * 0.8, y - r * 0.8, x + r * 0.8, y + r * 0.8], fill=fill)
+
+
+def figure(d, m, k, name, cx, cy, turn, big):
+    dots, lines = SKY[name]
+    c, s_ = math.cos(turn), math.sin(turn)
+    pts = [(m + k * (cx + big * (x * c + y * s_)), m + k * (cy + big * (x * s_ - y * c))) for x, y in dots]
+    for a, b in lines:
+        d.line([pts[a], pts[b]], fill=220, width=max(1, int(0.8 * k)))
+    for i, (x, y) in enumerate(pts):
+        star_dot(d, x, y, (1.25 if i % 3 == 0 else 0.9) * k)
+
+
+def fx_firstspark():
+    def sky(d, m, k):
+        for r, w, q in ((66, 0.5, 200), (41, 0.45, 150)):
+            d.ellipse([m - r * k, m - r * k, m + r * k, m + r * k], outline=q, width=max(1, int(w * k)))
+        for i, name in enumerate(('hammer', 'rose', 'sun', 'fish', 'crown', 'heart')):
+            a = math.tau * i / 6
+            figure(d, m, k, name, 53.5 * math.sin(a), -53.5 * math.cos(a), a, 0.98)
+            b = a + math.tau / 12
+            star_dot(d, m + 53 * k * math.sin(b), m - 53 * k * math.cos(b), 1.0 * k, 220)
+    light_ring('firstspark_halo', (0, -56), 70, sky, '#FF8A2E', 1.7)
+
+    def ring(d, m, k):
+        # four and twenty stars, as many as it took to wake him
+        d.ellipse([m - 47 * k, m - 47 * k, m + 47 * k, m + 47 * k], outline=190, width=max(1, int(0.7 * k)))
+        for i in range(24):
+            a = math.tau * i / 24
+            star_dot(d, m + 47 * k * math.cos(a), m + 47 * k * math.sin(a), (1.3 if i % 4 == 0 else 0.75) * k)
+    light_ring('firstspark_haloring', (0, -57), 52, ring, '#FF4A2A', 1.6)
+
+    def sign(d, m, k):
+        figure(d, m, k, 'heart', 0, 0, 0, 1.25)
+    light_ring('firstspark_halosign', (-47, -84), 15, sign, '#FF7A3A', 2.4)
+
+    # a galaxy, seen from above
+    import numpy as np
+    n = 400
+    y, x = np.mgrid[0:n, 0:n] / (n / 2) - 1
+    r = np.hypot(x, y) + 1e-6
+    a = np.arctan2(y, x)
+    rnd = np.random.default_rng(3)
+    grain = np.asarray(Image.fromarray((rnd.random((50, 50)) * 255).astype('uint8')).resize((n, n), Image.BICUBIC)) / 255.0
+    fine = np.asarray(Image.fromarray((rnd.random((130, 130)) * 255).astype('uint8')).resize((n, n), Image.BICUBIC)) / 255.0
+    arm = 0.5 + 0.5 * np.cos(2 * (a - 3.4 * np.log(r + 0.06)) + 1.6 * (grain - 0.5))
+    arm2 = 0.5 + 0.5 * np.cos(4 * (a - 3.4 * np.log(r + 0.06)) + 0.8)
+    light = (arm ** 2.2 * 0.95 + arm2 ** 3 * 0.25) * np.exp(-1.9 * r) * (0.45 + 0.9 * grain * fine * 2) * 1.5 + 1.1 * np.exp(-(r / 0.13) ** 2) + 0.5 * np.exp(-(r / 0.3) ** 2)
+    light *= np.clip((1 - r) / 0.25, 0, 1)
+    stops = np.array([0, 0.12, 0.34, 0.62, 1.0])
+    cols = np.array([[255, 250, 225], [255, 214, 120], [255, 96, 50], [214, 24, 84], [96, 40, 200]], float)
+    rgb = np.stack([np.interp(r, stops, cols[:, i]) for i in range(3)], -1)
+    hot = np.clip(light - 0.55, 0, 1)[..., None]
+    rgb = rgb * (1 - hot) + 255 * hot
+    alpha = np.clip(light * 1.25, 0, 1) * 255
+    out = Image.fromarray(np.dstack([rgb, alpha]).astype('uint8'), 'RGBA')
+    d = ImageDraw.Draw(out)
+    for i in range(210):
+        q = 0.12 + 0.8 * rnd.random()
+        b = 3.4 * math.log(q + 0.06) + (math.pi if i % 2 else 0) + rnd.normal() * 0.32
+        px, py, z = n / 2 * (1 + q * math.cos(b)), n / 2 * (1 + q * math.sin(b)), 0.6 + rnd.random() ** 3 * 1.7
+        d.ellipse([px - z, py - z, px + z, py + z], fill=(255, 240, 214, int(150 + 105 * rnd.random())))
+    out = out.resize((280, 280), Image.LANCZOS)
+    B.painted('firstspark_xgalaxy', out, [-125, -125, 250, 250], (0, 0), 36)
+
+
+CAST = {'clockprince': clockprince, 'rosequartz': rosequartz, 'sungolem': sungolem, 'deepdiver': deepdiver, 'firstspark': firstspark}
+FX = {'clockprince': fx_clockprince, 'rosequartz': fx_rosequartz, 'sungolem': fx_sungolem, 'deepdiver': fx_deepdiver, 'firstspark': fx_firstspark}
 SCENE = {'clockprince': (scene_clockprince, ('xdial', 'xhand'), 3.0),
          'rosequartz': (scene_rosequartz, ('xpetal', 'xbud', 'xstem'), 3.6),
          'sungolem': (scene_sungolem, ('xdune',), 2.6),
          'deepdiver': (scene_deepdiver, ('xreef',), 2.6)}
 # what is seen small, behind others or for a moment may be coarser: 230 KB for a skin
-QUALITY = {'sungolem_disc': 72, 'sungolem_body': 78, 'rosequartz_outfit': 74, 'clockprince_wheel': 66, 'clockprince_xdial': 62, 'clockprince_cape': 76, 'clockprince_outfit': 70}
+QUALITY = {'sungolem_disc': 72, 'sungolem_body': 78, 'rosequartz_outfit': 74, 'clockprince_wheel': 66, 'clockprince_xdial': 62, 'clockprince_cape': 76, 'clockprince_outfit': 70,
+           'firstspark_body': 76, 'firstspark_hammer': 74, 'firstspark_outfit': 70, 'firstspark_flameB': 74, 'firstspark_lids': 70, 'firstspark_still': 74}
 old_save = B.save
 B.save = lambda img, name, quality=82: old_save(img, name, QUALITY.get(name.split('/')[-1], quality))
-B.FACE.update({'clockprince': 'body', 'rosequartz': 'head', 'sungolem': 'body', 'deepdiver': 'head'})
+B.FACE.update({'clockprince': 'body', 'rosequartz': 'head', 'sungolem': 'body', 'deepdiver': 'head', 'firstspark': 'body'})
 B.EXTRA |= {'outfit', 'lids', 'grin', 'scarab', 'octoarm'}
+
+old_aura = B.aura
+
+
+def aura(who, fig):
+    """What wanders round a figure casts no glow of its own, for the glow stands still; its fire does."""
+    B.show(fig, set())
+    calm = copy.copy(fig)
+    calm.parts = {('body_' + n if n.startswith('flame') else n): p for n, p in fig.parts.items() if not n.startswith('cog')}
+    old_aura(who, calm)
+
+
+B.aura = aura
 
 
 def scene(who, names=()):
@@ -1431,5 +1754,5 @@ if __name__ == '__main__':
         look(args[0], float(os.environ.get('LOOK', 2.6)))
     else:
         # sharper where the 230 KB allow it: a skin is seen large when it is won
-        B.PX = {'rosequartz': 5.4, 'sungolem': 4.9, 'deepdiver': 4.9}.get(args[0] if args else '', 4.48)
+        B.PX = {'rosequartz': 5.4, 'sungolem': 4.9, 'deepdiver': 4.9, 'firstspark': 4.7}.get(args[0] if args else '', 4.48)
         R.run('buddyskin_a', '../skins/_boxesA', CAST, {}, None)

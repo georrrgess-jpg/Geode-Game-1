@@ -1075,12 +1075,15 @@ def grade(pic, sat, contrast, light):
 
 
 def save(pic, name, quality):
+    if os.environ.get('ROCK_MASTERS'):     # the picture without loss, to be saved again in another quality
+        os.makedirs(os.environ['ROCK_MASTERS'], exist_ok=True)
+        pic.save(os.path.join(os.environ['ROCK_MASTERS'], name + '.png'))
     path = os.path.join(g.SCRATCH or os.path.join(old.rig.ASSETS, 'geode'), name + '.webp')
-    pic.save(path, 'WEBP', quality=quality, alpha_quality=80, method=6)
+    pic.save(path, 'WEBP', quality=quality, alpha_quality=40, method=6)    # the edge loses nothing one can see, a fifth of the bytes
     print('saved', path, os.path.getsize(path) // 1024, 'KB', flush=True)
 
 
-QUALITY = {'common': 68, 'rare': 66, 'epic': 68, 'mythic': 64, 'half': 70, 'bowl': 70, 'golden': 64}
+QUALITY = {'common': 62, 'rare': 60, 'epic': 62, 'mythic': 56, 'half': 66, 'bowl': 66, 'golden': 62}
 GRADE = {'golden': (1.08, 1.06, 1.08)}       # colour, contrast, light
 
 
