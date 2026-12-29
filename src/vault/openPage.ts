@@ -40,7 +40,7 @@ function buildDoor(): HTMLElement {
     pic.style.transform = `translate(-50%, -50%) rotate(${BOLTS.first + i * BOLTS.step}deg) translateX(${(BOLTS.out / DOOR.bolt.wide) * 100}%)`;
     return pic;
   });
-  door.append(el('i', 'vd-halo'), el('i', 'vd-light'), part('hoard'), part('leaf'), ...bolts, part('rim'), part('jamb'), el('i', 'vd-seam'),
+  door.append(el('i', 'vd-halo'), el('i', 'vd-light'), part('hoard'), part('leaf'), el('i', 'vd-gap'), ...bolts, part('rim'), part('jamb'), el('i', 'vd-seam'),
     part('ringa', 'is-turning'), part('core'), part('ringb', 'is-turning'), part('wheel'), part('keyhole'), el('i', 'vd-gleam'),
     ...Array.from({ length: 6 }, () => el('i', 'vd-spark')));
   return door;

@@ -207,8 +207,9 @@
 /* the door in plain colours, for when its pictures are missing */
 .vd::before { content: ''; position: absolute; inset: 0; border: calc(var(--D) * 0.05) solid #d99a2b; border-radius: 50%; background: radial-gradient(circle at 40% 30%, #12857d, #0a4f52 70%); }
 /* light that comes out from behind: on the wall round the door, through the gap at its rim, through the pierced rings */
-.vd > .vd-halo { width: 205%; height: 205%; background: radial-gradient(closest-side, rgba(255, 196, 84, 0.95) 63%, rgba(255, 150, 44, 0.36) 67%, rgba(255, 130, 30, 0.14) 78%, transparent); opacity: 0.18; }
+.vd > .vd-halo { width: 205%; height: 205%; background: radial-gradient(closest-side, rgba(255, 176, 60, 0.8) 63.5%, rgba(255, 140, 40, 0.2) 67%, rgba(255, 120, 30, 0.07) 76%, transparent 88%); opacity: 0.18; }
 .vd > .vd-light { width: 108%; height: 108%; border-radius: 50%; background: radial-gradient(closest-side, #ff9a1e 60%, #ffc94e 96%, #ff9d20); }
+.vd > .vd-gap { width: 108%; height: 108%; border-radius: 50%; background: radial-gradient(closest-side, transparent 90%, rgba(255, 160, 40, 0.9) 93.5%, #fff7cf 95%, #ffd261 96%, rgba(255, 150, 30, 0.7) 98%, transparent); opacity: 0.25; }
 .vd > .vd-seam { width: 62%; height: 62%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 190, 60, 0.7) 40%, rgba(255, 150, 30, 0.55) 80%, rgba(255, 130, 20, 0.2)); opacity: 0; }
 .vd > .vd-ringa { transform: translate(-50%, -50%) rotate(6deg); }
 .vd > .vd-ringb { transform: translate(-50%, -50%) rotate(-10deg); }
@@ -217,32 +218,34 @@
 /* sparks on the great stones */
 .vd > .vd-spark { width: 13%; height: 13%; opacity: 0; background: radial-gradient(closest-side, #fff 8%, rgba(255, 255, 255, 0.5) 18%, transparent 40%), conic-gradient(from 0deg, transparent 0 24%, #fff 25%, transparent 26% 49%, #fff 50%, transparent 51% 74%, #fff 75%, transparent 76% 99%, #fff); -webkit-mask: radial-gradient(closest-side, #000 20%, transparent); mask: radial-gradient(closest-side, #000 20%, transparent); }
 .vd > .vd-spark:nth-last-child(6) { left: 86%; top: 48%; }
-.vd > .vd-spark:nth-last-child(5) { left: 23%; top: 21.500%; animation-delay: -2.1s; }
-.vd > .vd-spark:nth-last-child(4) { left: 49%; top: 86%; animation-delay: -5.2s; }
-.vd > .vd-spark:nth-last-child(3) { left: 48%; top: 11%; animation-delay: -7.4s; }
-.vd > .vd-spark:nth-last-child(2) { left: 75%; top: 75%; animation-delay: -3.7s; }
-.vd > .vd-spark:last-child { left: 11%; top: 48%; animation-delay: -8.8s; }
+.vd > .vd-spark:nth-last-child(5) { left: 23%; top: 21.500%; --wait: -2.1s; }
+.vd > .vd-spark:nth-last-child(4) { left: 49%; top: 86%; --wait: -5.2s; }
+.vd > .vd-spark:nth-last-child(3) { left: 48%; top: 11%; --wait: -7.4s; }
+.vd > .vd-spark:nth-last-child(2) { left: 75%; top: 75%; --wait: -3.7s; }
+.vd > .vd-spark:last-child { left: 11%; top: 48%; --wait: -8.8s; }
 .vd-shade { position: absolute; inset: 0; background: radial-gradient(circle at var(--cx) var(--cy), rgba(10, 8, 14, 0.1) calc(var(--D) * 0.6), rgba(10, 8, 14, 0.6) calc(var(--D) * 1.05)); }
 .vd-dusk { position: absolute; inset: 0; background: radial-gradient(circle at var(--cx) var(--cy), rgba(8, 10, 20, 0.12), rgba(8, 10, 20, 0.62) calc(var(--D) * 1.1)); }
 .vd-dust { position: absolute; left: calc(var(--cx) + var(--x, 0) * var(--D)); top: calc(var(--cy) + var(--D) * 0.62); width: 6px; height: 6px; border-radius: 50%; background: radial-gradient(circle, #fffbe0, #ffd45e 45%, transparent 70%); opacity: 0; }
 .vd-dust:nth-last-of-type(2) { --x: -0.7; }
-.vd-dust:nth-last-of-type(3) { --x: -0.42; animation-delay: -6s; }
-.vd-dust:nth-last-of-type(4) { --x: -0.12; animation-delay: -2.7s; }
-.vd-dust:nth-last-of-type(5) { --x: 0.2; animation-delay: -8.1s; }
-.vd-dust:nth-last-of-type(6) { --x: 0.46; animation-delay: -4.2s; }
-.vd-dust:nth-last-of-type(7) { --x: 0.7; animation-delay: -9.6s; }
-.vd-dust:nth-last-of-type(8) { --x: 0.6; animation-delay: -1.2s; }
+.vd-dust:nth-last-of-type(3) { --x: -0.42; --wait: -6s; }
+.vd-dust:nth-last-of-type(4) { --x: -0.12; --wait: -2.7s; }
+.vd-dust:nth-last-of-type(5) { --x: 0.2; --wait: -8.1s; }
+.vd-dust:nth-last-of-type(6) { --x: 0.46; --wait: -4.2s; }
+.vd-dust:nth-last-of-type(7) { --x: 0.7; --wait: -9.6s; }
+.vd-dust:nth-last-of-type(8) { --x: 0.6; --wait: -1.2s; }
 /* awake: a key is there. The rings creep against each other, the wheel tries its bolts, light breathes */
 .is-awake .vd-dusk { opacity: 0; }
 .is-awake .vd-halo { animation: vd-halo 4.6s ease-in-out infinite; }
+.is-awake .vd-gap { animation: vd-gap 4.6s ease-in-out infinite; }
 .is-awake .vd-seam { animation: vd-breath 4.6s ease-in-out infinite; }
 .is-awake .vd-ringa { animation: vd-round 96s linear infinite; }
 .is-awake .vd-ringb { animation: vd-round 64s linear infinite reverse; }
 .is-awake .vd-wheel { animation: vd-sway 11s ease-in-out infinite; }
 .is-awake .vd-gleam { animation: vd-gleam 13s linear infinite; }
-.is-awake .vd-spark { animation: vd-spark 10s ease-in-out infinite; }
-.is-awake .vd-dust { animation: vd-dust 11s linear infinite; }
-@keyframes vd-halo { 0%, 100% { opacity: 0.42; } 50% { opacity: 0.85; } }
+.is-awake .vd-spark { animation: vd-spark 10s ease-in-out var(--wait, 0s) infinite; }
+.is-awake .vd-dust { animation: vd-dust 11s linear var(--wait, 0s) infinite; }
+@keyframes vd-halo { 0%, 100% { opacity: 0.22; } 50% { opacity: 0.6; } }
+@keyframes vd-gap { 0%, 100% { opacity: 0.72; } 50% { opacity: 1; } }
 @keyframes vd-breath { 0%, 100% { opacity: 0; } 50% { opacity: 0.8; } }
 @keyframes vd-round { from { transform: translate(-50%, -50%) rotate(0deg); } to { transform: translate(-50%, -50%) rotate(360deg); } }
 @keyframes vd-sway { 0%, 100% { transform: translate(-50%, -50%) rotate(-9deg); } 46%, 54% { transform: translate(-50%, -50%) rotate(10deg); } }
@@ -253,7 +256,8 @@
 @media (prefers-reduced-motion: reduce) {
   .vd-room, .vd-room * { animation: none !important; }
   .is-awake .vd-halo { opacity: 0.6; }
-  .is-awake .vd-seam { opacity: 0.3; }
+  .is-awake .vd-seam { opacity: 0.4; }
+  .is-awake .vd-gap { opacity: 0.9; }
 }
 
 /* what stands left and right of the door, on the edge of the desk */
@@ -271,7 +275,7 @@
 .vd-desk { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; max-width: 480px; margin-inline: auto; padding: 24px 24px calc(20px + env(safe-area-inset-bottom, 0px)); }
 .vd-desk::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: 16px; background: #3a0d18; box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.55); border: 38px solid transparent; border-image: var(--panel) 76 fill / 38px stretch; }
 /* the tray: velvet with ten beds, a pane of glass over it */
-.vd-rack { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 54px; padding: 0 12px; background: linear-gradient(180deg, #0a4436, #06291f); border-radius: 12px; }
+.vd-rack { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 54px; padding: 0 12px; background: linear-gradient(180deg, #0a4436, #06291f); border-radius: 22px; }
 .vd-rack::before { content: ''; position: absolute; inset: 0; border: 14px solid transparent; border-image: var(--tray) 28 fill / 14px stretch; }
 .vd-rack::after { content: ''; position: absolute; inset: 6px; border-radius: 7px; background: linear-gradient(112deg, transparent 12%, rgba(255, 255, 255, 0.2) 12% 21%, transparent 21% 25%, rgba(255, 255, 255, 0.12) 25% 28%, transparent 28%), linear-gradient(180deg, rgba(255, 255, 255, 0.12), transparent 40%); pointer-events: none; }
 .vd-beds { position: relative; display: flex; flex: 1; justify-content: space-between; max-width: 330px; }
@@ -498,10 +502,11 @@
   .vk-words h2.is-long { font-size: 16px; }
   .vk-stars .st { width: 15px; height: 15px; }
   .vp-open { --tall: calc(100cqh - 48px); --rest: calc(300px + env(safe-area-inset-bottom, 0px)); }
-  .vp-open.has-goal { --rest: calc(340px + env(safe-area-inset-bottom, 0px)); }
+  .vp-open.has-goal { --rest: calc(352px + env(safe-area-inset-bottom, 0px)); }
   .vd-desk { gap: 5px; padding: 19px 20px calc(15px + env(safe-area-inset-bottom, 0px)); }
   .vd-desk::before { border-width: 30px; border-image-width: 30px; }
   .vd-rack { height: 48px; }
+  .vp-open.has-goal .vd-facts { order: 1; } /* the odds are in sight without scrolling */
   #hud .vd-opens .kb { min-height: 50px; }
 }
 /* very low phones: the skins come first, the stage is a strip with the name, the stars and the buttons */
@@ -529,6 +534,7 @@
   /* the chamber on the left, the desk on the right; the room itself goes on behind both */
   .vp-open, .vp-open.has-goal { --D: clamp(112px, min(26cqw, var(--tall) / 1.62), 430px); --cx: 27cqw; --cy: calc(var(--tall) * 0.53); }
   .vault-screen[data-tab='open'] .vp-open { display: block; }
+  .has-goal .vd-desk { justify-content: flex-start; }
   .vp-open > .vd-stage { position: absolute; left: 0; top: 0; width: 54cqw; height: var(--tall); min-height: 0; padding: 0 10px 18px; }
   .vp-open > .vd-desk { justify-content: center; width: min(43cqw, 460px); min-height: min(100%, 520px); margin: max(0px, (var(--tall) - 520px) / 2) 2cqw 0 auto; }
 }
