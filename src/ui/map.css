@@ -54,7 +54,8 @@
 .jp-pin { position: absolute; left: 50%; top: -12px; width: 34px; margin-left: -17px; filter: drop-shadow(0 4px 2px rgba(20, 8, 2, 0.45)); }
 .jp-pin { animation: jp-bob 1.9s ease-in-out infinite; }
 .jp-pin::before { content: ''; position: absolute; left: 50%; top: 35%; width: 104px; height: 104px; margin: -52px 0 0 -52px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 240, 170, 1) 26%, rgba(255, 190, 70, 0.75) 52%, rgba(255, 150, 60, 0)); animation: jp-glow 1.9s ease-in-out infinite; }
-@keyframes jp-bob { 50% { transform: translateY(-7px); } }
+/* (down from its place, not up: over the last place hangs the sign of the summit) */
+@keyframes jp-bob { 50% { transform: translateY(7px); } }
 @keyframes jp-glow { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 .jp-pin svg { position: relative; }
 .jp-pin svg { display: block; width: 100%; }

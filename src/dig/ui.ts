@@ -1151,7 +1151,7 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
       { transform: 'translateY(-0.8%) scale(0.995, 1.012)', opacity: 1, offset: 0.84 },
       { transform: 'translateY(0) scale(1)', opacity: 1 },
     ], { duration: RIDE });
-    domFx.querySelectorAll('.dg-shaft').forEach((n) => n.remove());
+    domFx.querySelectorAll('.dg-ride').forEach((n) => n.remove());
     if (!reducedMotion()) {
       const mood = moodOf(floor);
       fx.trickle(mood.glow, 9);
@@ -1162,26 +1162,28 @@ fx.warm([...new Set([...MOODS.flatMap((m) => [...m.chips, m.glow]), ...VEIN_COLO
         fx.roll(under, mood.chips[1]!, 18, cellSize * 5, cellSize * 1.05);
         for (const side of [-1, 1]) fx.chips({ x: under.x + side * cellSize * 2.2, y: under.y }, mood.key, 1, 5, 230, cellSize * 0.2);
       });
-      const t = el('div', `dg-ride${boss ? ' is-boss' : ''}`, `<div><b>Floor ${floor}</b><small>${boss ? 'Something big is waiting' : record ? 'Deeper than ever' : mood.name}</small></div>`);
+      const t = el('div', `dg-ride${boss ? ' is-boss' : ''}`, `<i></i><div><b>Floor ${floor}</b><small>${boss ? 'Something big is waiting' : record ? 'Deeper than ever' : mood.name}</small></div>`);
       const c = centre();
-      // it comes out from behind the beam over the floor: the numbers above stay free
+      // the floor's plate drops in on two chains from the beam over the floor, swings out and is wound up again
       const top = boxOf(wrap).top;
-      const shaft = el('div', 'dg-shaft');
-      shaft.style.top = `${top}px`;
-      t.style.cssText = `left:${c.x}px;top:${c.y - cellSize * 0.6 - top}px`;
-      shaft.appendChild(t);
-      domFx.appendChild(shaft);
-      // the floor's plate drops in on its chains, swings out and is pulled up again
-      const an = animate(t, [
-        { transform: 'translate(-50%,-420%) rotate(-7deg)', opacity: 1, easing: 'cubic-bezier(.4,0,.8,.6)' },
-        { transform: 'translate(-50%,-50%) rotate(4deg)', opacity: 1, offset: 0.26, easing: 'ease-out' },
-        { transform: 'translate(-50%,-66%) rotate(-3deg)', opacity: 1, offset: 0.37, easing: 'ease-in' },
-        { transform: 'translate(-50%,-50%) rotate(1.5deg)', opacity: 1, offset: 0.48, easing: 'ease-in-out' },
-        { transform: 'translate(-50%,-50%) rotate(0)', opacity: 1, offset: 0.76, easing: 'ease-in' },
-        { transform: 'translate(-50%,-420%) rotate(2deg)', opacity: 1 },
-      ], { duration: RIDE + 300 });
-      if (an) an.onfinish = () => shaft.remove();
-      else shaft.remove();
+      t.style.cssText = `left:${c.x}px;top:${top}px`;
+      domFx.appendChild(t);
+      const [chain, plate] = [t.firstElementChild as HTMLElement, t.lastElementChild as HTMLElement];
+      const rest = Math.max(24, c.y - cellSize * 0.6 - top - plate.offsetHeight / 2);
+      plate.style.top = chain.style.height = `${rest}px`;
+      const stops: Array<[number, number, number, string]> = [
+        // when, how far down, turned by, and how it goes on
+        [0, 0.06, -5, 'cubic-bezier(.4,0,.8,.6)'], [0.26, 1, 3.5, 'ease-out'], [0.37, 0.88, -2.5, 'ease-in'], [0.48, 1, 1.2, 'ease-in-out'],
+        [0.76, 1, 0, 'ease-in'], [1, 0.06, 1.5, 'linear'],
+      ];
+      const time = { duration: RIDE + 300 };
+      const at = (make: (down: number, turn: number) => Keyframe): Keyframe[] => stops.map(([offset, down, turn, easing]) => ({ offset, easing, ...make(down, turn) }));
+      animate(chain, at((down) => ({ transform: `scaleY(${down})` })), time);
+      animate(plate, at((down) => ({ transform: `translate(-50%, ${(rest * (down - 1)).toFixed(1)}px)` })), time);
+      animate(t, [{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 1, offset: 0.88 }, { opacity: 0 }], time);
+      const an = animate(t, at((_, turn) => ({ transform: `rotate(${turn}deg)` })), time);
+      if (an) an.onfinish = () => t.remove();
+      else t.remove();
     }
     holdFor(RIDE);
     sound.ui(boss ? 'mineBoss' : 'step');

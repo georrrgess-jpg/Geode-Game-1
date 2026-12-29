@@ -1572,7 +1572,7 @@ def star5(r, mat, at, rot=(0, 0, 0), deep=1.6, inner=0.5):
 
 def meteor(r, at, seed=1):
     """A small rock that fell from very far: dark stone, ice in its cracks."""
-    stone = K.noisy(K.mat('#4A5A8A', rough=0.5), [(0.40, '#1C2450'), (0.52, '#3C4C8C'), (0.585, '#5C70B8'), (0.60, '#7CF0FF'), (0.64, '#D8FFFF'), (0.665, '#5C70B8'), (0.8, '#8CA0DC')], scale=0.32 * 9 / r, detail=4, distort=0.7, bump=0.5, emit=0.22)
+    stone = K.noisy(K.mat('#4A5A8A', rough=0.5), [(0.38, '#3A4CA0'), (0.50, '#6A80D0'), (0.565, '#8CA4EC'), (0.58, '#8CF4FF'), (0.63, '#E8FFFF'), (0.655, '#8CA4EC'), (0.8, '#C0D0FF')], scale=0.32 * 9 / r, detail=4, distort=0.7, bump=0.5, emit=0.22)
     hewn(r, r * 0.92, r * 0.96, stone, at=at, n=130, seed=seed, rough=0.10, bevel=0.3)
     pale = worked('#4A5C9C', '#8CA0DC', '#D0DCFF', rough=0.5, coat=0.2, wear=0.4, dirt=0.4)
     ice = rig.gem('ice', '#8CF0FF', glow=0.9)
@@ -1625,7 +1625,7 @@ def cometpup():
     with f.part('heart', (0, -27, 47)):
         # the little meteor on his collar, still burning
         torus(2.4, 0.8, pale, at=(0, -26.4, 49.6), rot=(90, 0, 0))
-        for x, l, w in ((-8.6, 11, 3.4), (8.6, 10, 3.4), (-5, 17, 3.4), (5.4, 16, 3.4)):
+        for x, l, w in ((-10, 13, 3.6), (10, 12, 3.6), (-6, 19, 3.6), (6.4, 18, 3.6)):
             K.loft([(x * 0.9, -25, 41), (x * 1.5, -25, 41 + l * 0.6), (x * 1.3 + 2, -25, 41 + l)], [w, w * 0.8, 0.2], [1.6, 1.4, 0.2], cold, n=20, colors=['#E8FCFF', '#6CDCFF', '#2C7CFF'])
         meteor(8.4, (0, -28.4, 40), seed=4)
     for s, n in ((-1, 'legA'), (1, 'legB')):
@@ -1816,6 +1816,7 @@ def moonminer():
         fur(ball(14, cream, at=(1, -13.4, 60.4), scale=(1.45, 0.86, 0.96)), 860, 1.5, cream, seed=12)
         for s in (-1, 1):
             fur(ball(8.0, cream, at=(1 + s * 8.4, -24.4, 50.6), scale=(1.1, 0.9, 0.84)), 360, 1.6, cream, seed=13 + s)
+            ball(1, worked('#D09C90', '#F0CCBC', '#FFE8DC', rough=0.6, coat=0.1, wear=0, dirt=0.1), at=(1 + s * 11.0, -23.0, 65.4), scale=(10.2, 4.4, 11.4))
             fc.eye(1 + s * 11.0, -24.6, 65.4, 9.0, 10.4, iris, look=0.12)
             tube([(1 + s * 5.4, -27.4, 79.0), (1 + s * 11, -27.4, 81.0), (1 + s * 16.6, -24.6, 79.2)], 1.3, fc.ink, radii=[0.7, 1.1, 0.4])
             ball(1, fc.blush, at=(1 + s * 18.4, -25.0, 54.6), scale=(3.6, 1.6, 2.2))

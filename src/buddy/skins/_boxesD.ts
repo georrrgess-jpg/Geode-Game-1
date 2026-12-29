@@ -8,7 +8,7 @@ export const BOX: Readonly<Record<string, Box>> = {
   cometpup_grin: [3.35, -55.51, 19.2, 15.85],
   cometpup_halo: [-94.0, -154.0, 184, 184],
   cometpup_head: [-27.9, -106.63, 65.85, 65.4],
-  cometpup_heart: [-8.71, -55.29, 31.92, 29.24],
+  cometpup_heart: [-10.94, -57.07, 36.38, 31.03],
   cometpup_legA: [-29.46, -38.77, 30.58, 48.21],
   cometpup_legB: [6.92, -40.33, 32.37, 48.21],
   cometpup_legC: [-39.29, -38.77, 37.05, 46.21],
