@@ -139,13 +139,15 @@ export function playLight(c: CrystalDef, holder: HTMLElement): void {
 
 /** The great crystal on its card. Two layers, gem and shadow, lean against each other under the finger. */
 export function turningCrystal(c: CrystalDef, mine: boolean): TurningCrystal {
-  const node = el('div', 'cb-turn');
+  const node = el('div', `cb-turn${mine ? ' is-mine' : ''}`);
   const shade = el('i', 'cb-shade');
   const pool = mine ? el('div', 'cb-pool', '<i></i><i></i>') : null;
   const face = el('div', 'cb-face');
   if (mine) {
     // in a box of its own: the card takes it off and on again
     const holder = el('div', 'cb-holder');
+    // the same stone once more, a little further back: as it turns, its edge shows and it has a body
+    if (largeUrl(c) && !reducedMotion()) holder.appendChild(picture(c, largeUrl(c), 'cb-big cb-back', 480, false));
     holder.appendChild(picture(c, largeUrl(c), 'cb-big', 480, false));
     playLight(c, holder);
     face.appendChild(holder);
