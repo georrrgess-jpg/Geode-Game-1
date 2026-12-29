@@ -32,3 +32,16 @@ Read this first when picking the work up. The rules for working beside other cha
 - A late test save that has reached all nine places has earned The Floating Isle, and its scene opens over the bench. Tests that want the bench use `LOOKS_WON` from `tests/e2e/looks.ts`.
 - Pictures of a buddy skin load only when it is worn or shown.
 - The big last frames of the Vault's openings are close to their paint limits (Celestial 4.6 screens). Trim the light behind the skin, never the limit.
+- **Look at every new page in Safari's engine before it goes on the game link.** Chromium hid three faults of version 9 that every iPhone would have shown.
+  `python3 tools/v9/safari.py` takes the pictures (its head says how). What Safari does differently:
+  a percentage in an animated `transform` is worked out once, before the picture has a height (centre with `inset: 0; margin: auto` and a known `aspect-ratio`,
+  let the animation only turn); two things at the same depth inside `preserve-3d` may swap places (give each its own `translateZ`);
+  `text-wrap: pretty` in a very narrow column puts one word on a line (use `wrap` there); a button with a picture needs `align-items: stretch`.
+
+## Known and open
+- Nothing was looked at on a real phone, only in Chromium and in WebKitGTK.
+- A few last frames are close to their paint limits: Celestial 4.6 of 4.6, Legendary 6.5 of 6.6, Epic 2.9 of 3 screens. On a slow machine the scenes turn "lean" by
+  themselves, so a passing test there proves less.
+- "Sixty strikes in a row" is measured on a real clock and can exceed its limit on a busy machine; run it alone.
+- Rendering places 6 to 9 again with `art/geodes9b.py` gives files a little over 420 KB; the last step was a WebP encoding at quality 73 to 81.
+- Old styles `.vk-*`, `.vp-skins` and `.vs-tabs` in `src/vault/vault.css` are no longer used.

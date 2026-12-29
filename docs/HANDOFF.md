@@ -66,3 +66,7 @@ Next steps are under "Known and open" and "Later" in `docs/V7_STATUS.md`.
 On 28 December 2026 version 8 was finished on `claude/focused-lamport-p8itqt` and merged into the shared branch. It is on the
 game link since 14:44 UTC that day (commit `e704a07`). Only the account that owns the link updates it, after looking at the live version first.
 Start with `docs/V8_STATUS.md`; the handoff of its chat is in `docs/work/claude-focused-lamport-p8itqt.md`.
+
+On 29 December 2026 version 9 (new looks for rocks, crystals, hammers and the Vault, skins inside the Hammers page, twenty buddy skins) was built on
+`claude/focused-lamport-p8itqt`. It is not merged into the shared branch and not on the game link: both wait for the person's word.
+Start with `docs/V9_STATUS.md`. For the link, account A follows "The game link" in `CLAUDE.md`; about 156 paths change against version 8, so one update is enough.
