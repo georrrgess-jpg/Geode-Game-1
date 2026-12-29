@@ -3,6 +3,7 @@ import {
   acting, at, B, breath, chance, clamp, easeInOut, easeOutBack, easeOutCubic, FOLDED, habit, hold, jolt, partsOf, play, put, row, size, smooth, span,
   TAU, type Hatch, type Row,
 } from './_kitB';
+import { cave, staged } from './_roomsB';
 import type { BuddyModule, Pose, SetPart } from '../types';
 import type { BuddySkin } from './types';
 
@@ -293,15 +294,10 @@ const debut: BuddyModule['hatch'] = {
           h.burst('dust', 8, 0, -2, 90, 16, 8, 0.6, 0, 40);
         }],
       ],
-      draw(h, t) {
+      draw: staged(s, { from: HOME - 0.1, to: HOME + 0.6, zoom: 1.32, tall: 132, wide: 70 }, cave(s), (h, t) => {
         now = t;
         const was = ctx.globalAlpha;
         const free = span(t, FREE, FREE + 0.35);
-        // the room goes dark; what lights it from now on is his work
-        ctx.globalAlpha = was * 0.72 * easeInOut(span(t, 0, 0.4)) * (1 - 0.25 * span(t, HOME, 5));
-        ctx.fillStyle = '#170608';
-        ctx.fillRect(-half, top, half * 2, low - top);
-        ctx.globalAlpha = was;
         let flash = 0;
         for (const q of STRIKES) flash = Math.max(flash, t >= q ? 1 - span(t, q, q + 0.42) : 0);
         // a hearth behind him from the moment the fire is free
@@ -370,7 +366,7 @@ const debut: BuddyModule['hatch'] = {
         s.light(0.3 * (1 - span(t, HOME, HOME + 0.2)) * (t >= HOME ? 1 : 0) + 0.16 * (1 - span(t, FREE, FREE + 0.2)) * (t >= FREE ? 1 : 0));
         // the last picture lives: the fire throws its light on him
         h.shine(4, -104, 46 + 5 * Math.sin(t * 8), 0.4 * span(t, HOME, HOME + 0.3), 1);
-      },
+      }),
     });
   },
 };
