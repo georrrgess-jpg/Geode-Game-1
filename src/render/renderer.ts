@@ -38,7 +38,7 @@ import { drawOutlines, heart, outlined } from './fxRarity';
 import { payHeight } from './fxPay';
 import { EDGE } from './meterArt';
 import { wordBox } from './fxShowcase';
-import { drawGeodeBack, drawGeodeCore, drawGeodeFront, setStrain, type Strain } from './geodeRenderer';
+import { drawGeodeBack, drawGeodeCore, drawGeodeFront, setGlassy, setStrain, type Strain } from './geodeRenderer';
 import { forgeStep } from '../game/forging';
 import { setForged } from './hammerDesigns';
 import { rehearse } from './rehearse';
@@ -943,6 +943,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       const options = geodeOptions(view);
       wasOpen = view.split !== null;
       // (what opens softly stands on its own light: see fxRadiant.ts and fxMelt.ts)
+      setGlassy(!!reveal?.radiant && !!view.split && shellLeft(reveal, view.split.t) < 0.99);
       if (!reveal || !view.split || view.split.t < reveal.hold || !soft(reveal)) drawGeodeBack(ctx, options);
       // the greater the find, the higher the stone lifts off the bench before it bursts
       if (beat && beat.lift && !reduced) {

@@ -9,6 +9,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { TUTORIAL_DONE } from '../../src/game/balance';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
+import { LOOKS_WON } from './looks';
 import type { GeodeDebug, SaveState } from '../../src/shared/types';
 
 /** A break has this long, in seconds, to show everything before the next rock is prepared. */
@@ -98,7 +99,7 @@ async function open(
   const save: Partial<SaveState> = {
     ...defaultSave(), tutorial: TUTORIAL_DONE, dailyLast: today(), coins: 4200, gems: 60, lifetimeCoins: 9000,
     hammerLevel: 6, luckLevel: 3, chiselLevel: 1, artisanLevel: 4, totalCracks: 45, rockCount: 45,
-    tierCracks: [45, 0, 0, 0, 0, 0, 0, 0], discovered,
+    tierCracks: [45, 0, 0, 0, 0, 0, 0, 0], discovered, wardrobe: LOOKS_WON,
     // every tip has been seen: a tip would pause the run
     tips: ['vault-intro', 'recut', 'fever', 'mega', 'golden', 'buddy', 'chest', 'goal', 'road', 'map', 'hammers', 'hire',
       'fortune', 'shelf', 'skills', 'mastery', 'stars', 'epic', 'luck', 'chisel', 'dig'],
