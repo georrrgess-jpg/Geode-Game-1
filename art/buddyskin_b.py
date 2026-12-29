@@ -360,8 +360,379 @@ def shot_(who, n, make, px=3.4, up=0, samples=24, line=1.3, quality=78, joint=No
         B.note(f'{who}_{n}', json.load(open(B.BOXES))[f'{who}_{n}']['box'], joint)
 
 
-CAST = {'dragonsmith': dragonsmith}
-EXTRAS = {'dragonsmith': dragonsmith_extra}
+# ---------------------------------------------------------------- the moonlight dancer: button, as the silver figure of a music box
+def night_mats():
+    return dict(
+        fur=worked('#A8A4C8', '#F4EEFA', '#FFFFFF', '#FFFFFF', rough=0.6, coat=0.25, relief='fine', strength=0.22, wear=0.2, dirt=0.5, soot='#2E2850'),
+        pale=worked('#C8C0DC', '#FFFAFF', '#FFFFFF', '#FFFFFF', rough=0.6, coat=0.2, wear=0.1, dirt=0.3, soot='#3A3460'),
+        rose=worked('#B0607C', '#FFB4C4', '#FFD6DE', '#FFF4F6', rough=0.4, coat=0.5, wear=0.2, dirt=0.5, soot='#3A1838'),
+        satin=worked('#A03A62', '#F47C9C', '#FFB0C2', '#FFEAF0', rough=0.22, coat=0.8, wear=0.3, dirt=0.5, soot='#2E0C28'),
+        silver=worked('#5C6C8C', '#CFDCEE', '#F6FBFF', '#FFFFFF', metal=1, rough=0.14, coat=0.5, wear=0.7, dirt=0.75, soot='#101430'),
+        velvet=worked('#0C1040', '#26307E', '#4654B4', '#98A8F0', rough=0.7, coat=0.1, relief='fine', strength=0.2, wear=0.6, dirt=0.6, soot='#04061C'),
+        enamel=worked('#0A0E3C', '#1C2874', '#3444A8', '#8CA0F0', metal=0.2, rough=0.12, coat=1.0, wear=0.4, dirt=0.6, soot='#04061C'),
+        gold=worked('#8A4A2A', '#F2B48C', '#FFD6B4', '#FFF2E4', metal=1, rough=0.16, coat=0.4, wear=0.8, dirt=0.6),
+        moon=[K.fresnel(d, e, emit=q, rough=0.06, metal_=0.12, blend=0.42, mid=m) for d, m, e, q in
+              (('#8FB4F4', '#C4D8FF', '#FFFFFF', 0.42), ('#A89CF0', '#D2C8FF', '#FFFFFF', 0.4), ('#6E9CEC', '#A8CCFF', '#F2FBFF', 0.4))],
+        pearl=moonstuff(),
+        sapphire=rig.gem('sapphire', '#4C7CFF', glow=0.8), opal=rig.gem('opal', '#A8D4FF', glow=0.9), lash=rig.material('lash', '#1C1440', rough=0.3, coat=0.6))
+
+
+def moonstuff():
+    """The moon itself: warm ivory light with the old seas on it."""
+    m = K.mat('#FFEFC4', rough=0.32, coat=0.7)
+    return K.noisy(m, [(0.3, '#E2B66C'), (0.44, '#FFE2A2'), (0.6, '#FFF6DC')], scale=1.3, detail=5, emit=0.34, bump=0.25)
+
+
+def star5(r, mat, at, rot=(0, 0, 0), thick=2.4):
+    return turned(lambda: leaf(B.star_points(r, r * 0.46), [(0, 0)], mat, thick), at=at, rot=rot)
+
+
+def frill(m, z, r0, r1, drop, waves, amp, mat, phase=0.0, n=150):
+    """A skirt of cloth: from the waist outward and down, in folds that grow to the hem."""
+    def fn(u, v):
+        a = math.tau * v
+        k = u
+        fold = math.sin(waves * a + phase) * amp * k ** 1.5
+        r = r0 + (r1 - r0) * k + fold * 0.35
+        return (r * math.cos(a), r * math.sin(a), z - drop * k ** 1.6 + fold), None
+    ob = K.surface(16, n, fn, mat, caps=False)
+    so = ob.modifiers.new('s', 'SOLIDIFY')
+    so.thickness = 0.7 * U
+    hem = [Vector_(fn(1, i / n)[0]) for i in range(0, n, 2)]
+    tube([tuple(p) for p in hem], 0.75, m['silver'], closed=True, res=3)
+    return hem
+
+
+def Vector_(p):
+    return p
+
+
+def dancer_head(m, fc, eyes=True):
+    fu, pale, si = m['fur'], m['pale'], m['silver']
+    ball(1, fu, at=(0, 0, 71), scale=(23, 19.5, 19))
+    for s in (-1, 1):
+        ball(1, pale, at=(s * 11, -9, 64), scale=(10.4, 9, 8.6))
+    ball(1, pale, at=(1, -16, 64.4), scale=(8.4, 8.4, 6.8))
+    ball(1, m['rose'], at=(1, -24.4, 67.8), scale=(3.3, 2.5, 2.4))
+    ball(0.8, fc.spark, at=(0, -26.7, 68.9), detail=3)
+    iris = rig.gem('iris', '#4C74FF', glow=0.85)
+    for x in (-9.8, 11.4):
+        def eye(x=x):
+            ball(1, m['lash'], at=(x, -14.6, 73.6), scale=(7.0, 4.4, 8.8))
+            ball(1, iris, at=(x, -17.0, 71), scale=(5.4, 2.6, 5.5))
+            ball(1, m['lash'], at=(x, -18.7, 73), scale=(3.0, 1.4, 4.0))
+            ball(2.4, fc.spark, at=(x - 2.0, -20.2, 77.4), detail=3)
+            ball(1.1, fc.spark, at=(x + 2.5, -20.2, 69.6), detail=3)
+        fc.open(eye) if eyes else eye()
+        sd = -1 if x < 0 else 1
+        for i in range(3):   # lashes
+            tube([(x + sd * (4.4 + i * 1.1), -16.6 + i * 0.4, 79.6 - i * 2.4), (x + sd * (7.8 + i * 1.3), -17.4 + i * 0.6, 82.6 - i * 2.4)], 0.95, m['lash'], radii=[1.1, 0.3])
+        tube([(x - 5, -16.6, 84.2), (x, -17.8, 86.2), (x + 5, -16.6, 84.6)], 0.95, m['lash'], radii=[0.4, 1.1, 0.4])
+    for s in (-1, 1):
+        ball(1, fc.blush, at=(s * 17 + 0.6, -15.6, 64.6), scale=(3.9, 2.0, 2.7), rot=(0, 0, s * 38))
+        for k in (0, 1):
+            tube([(s * 9 + 1, -22, 63.4 - k * 2.4), (s * 20, -23, 64.6 - k * 4.6), (s * 27, -20, 64 - k * 6)], 0.55, si, radii=[1, 0.9, 0.3])
+        # a silver star under each eye, as dancers paint them
+        star5(1.9, m['opal'], (s * 12.6 + 0.8, -21.0, 61.4), rot=(0, 0, s * 26), thick=0.8)
+    for q in (-1, 1):
+        tube([(1 + q * 0.2, -24.8, 62.0), (1 + q * 2.4, -24.6, 60.4), (1 + q * 4.6, -23.4, 62.4)], 0.72, fc.ink, radii=[0.9, 1, 0.5])
+
+
+def dancer_tiara(m):
+    si = m['silver']
+    tube([(23 * math.cos(math.radians(a)) + 0.4, -17.4 * math.sin(math.radians(a)) - 1, 82.4 + 5 * math.sin(math.radians(a))) for a in range(-6, 188, 14)], 1.5, si)
+    crescent(9.4, 0, 4.2, m['pearl'], si, at=(0.6, -18.4, 96), rot=(-8, 90, 0))
+    star5(5.2, [m['opal'], m['moon'][0]], (0.6, -20.4, 98.6), thick=2.4)
+    for s in (-1, 1):
+        for i, (x, z, r) in enumerate(((9.4, 90.6, 2.5), (15.4, 87.6, 1.9), (19.8, 84.4, 1.5))):
+            y = -17.0 + i * 3.6
+            tube([(s * x, y + 1, z - 4), (s * x, y, z)], 0.7, si)
+            ball(r, m['moon'][i % 2], at=(s * x + 0.6, y - 0.4, z + r * 0.7), detail=4)
+
+
+def crescent(r, r2, off, mats, rim, at=(0, 0, 0), rot=(0, 0, 0), thick=2.6, gem_=None):
+    """A crescent opening to the right: cut plates of moonstone in a silver edge."""
+    n = 60
+    a0 = math.radians(38)
+    outer = [(r * math.cos(a0 + (math.tau - 2 * a0) * i / (n - 1)), r * math.sin(a0 + (math.tau - 2 * a0) * i / (n - 1))) for i in range(n)]
+    x0, z0 = outer[0]
+    r_in = math.hypot(x0 - off, z0)
+    b0 = math.atan2(z0, x0 - off)
+    inner = [(off + r_in * math.cos(b0 + (math.tau - 2 * b0) * i / (n - 1)), r_in * math.sin(b0 + (math.tau - 2 * b0) * i / (n - 1))) for i in range(n)]
+
+    def make():
+        ks = [max(0.0, math.sin(math.pi * i / (n - 1))) ** 0.6 for i in range(n)]
+
+        def fn(u, v):
+            i = min(n - 1, round(u * (n - 1)))
+            c = 0.5 - 0.5 * math.cos(math.tau * v)          # from the outer edge to the inner one and back
+            y = -math.sin(math.tau * v)
+            return (outer[i][0] * (1 - c) + inner[i][0] * c, thick * ks[i] * y, outer[i][1] * (1 - c) + inner[i][1] * c), None
+        K.surface(n, 28, fn, mats if not isinstance(mats, (list, tuple)) else mats[0])
+        w = max(0.5, r * 0.035)
+        tube([(x, 0, z) for x, z in outer], w, rim, radii=[0.4 + 0.7 * k for k in ks], res=2)
+        tube([(x, 0, z) for x, z in inner], w, rim, radii=[0.4 + 0.5 * k for k in ks], res=2)
+    return turned(make, at=at, rot=rot)
+
+
+def moonballerina(turn=14, spin=False):
+    """spin = one picture of her turn: arms over her head, a foot at the knee."""
+    f = start(turn)
+    fc = Face()
+    fc.blush = rig.material('blush', '#FF8CA8', rough=0.6, emit='#FF7A9C', emit_strength=0.15)
+    m = night_mats()
+    fu, si, ve = m['fur'], m['silver'], m['velvet']
+
+    def shoe(at, rot):
+        def make():
+            K.loft([(0, 0.4, 10), (0, 0, 6), (0, -0.6, 1.8), (0, -0.6, 0)], [4.4, 4.9, 3.2, 2.5], [4.8, 5.4, 3.4, 2.5], m['satin'], n=22, sides=20)
+            for a, b in ((10.4, 15),):
+                tube([(-4.0, -1.4, a), (0, -4.4, (a + b) / 2), (4.0, -1.4, b)], 0.85, m['satin'])
+                tube([(4.0, -1.4, a), (0, -4.4, (a + b) / 2), (-4.0, -1.4, b)], 0.85, m['satin'])
+            for s in (-1, 1):
+                ball(1, m['satin'], at=(s * 2.8, -5.4, 9.6), scale=(2.7, 1.2, 1.7), rot=(0, s * -20, 0), detail=3)
+        return turned(make, at=at, rot=rot)
+
+    def legs(which):
+        if which == 'L':
+            if spin:
+                limb(m['pale'], [(-5, 0, 33), (-15, -8, 26), (-3, -7, 19)], 3.6)
+                shoe((1.5, -6.5, 8), (0, 24, 0))
+            else:
+                limb(m['pale'], [(-5, 2, 34), (-8, 3, 22), (-9, 4, 14)], 3.7)
+                shoe((-9.6, 4, 5.4), (0, 7, 0))
+        else:
+            limb(m['pale'], [(5, 0, 34), (4.6, -1, 22), (4, -1, 14)], 3.7)
+            shoe((3.6, -1.4, 5.4), (0, -2, 0))
+
+    def bodice():
+        smooth_lathe([(8.6, 33), (8.0, 37), (8.4, 41), (10.2, 46), (9, 51), (4.4, 54)], ve)
+        # silver boning, a moonstone at the heart
+        for x in (-46, -16, 16, 46):
+            a = math.radians(x)
+            tube([(8.6 * math.sin(a), -8.6 * math.cos(a), 34), (8.4 * math.sin(a), -8.4 * math.cos(a), 40), (10.4 * math.sin(a), -10.4 * math.cos(a), 46.6)], 0.62, si)
+        torus(9.4, 1.0, si, at=(0, 0, 49.4), rot=(0, 0, 0))
+        set_gem(3.0, 3.4, m['opal'], si, at=(0, -10.6, 46.4), claws=4)
+        torus(8.6, 1.4, m['satin'], at=(0, 0, 35.4))
+
+    def tutu():
+        frill(m, 33.4, 7, 27, 9.6, 13, 1.7, ve, 0.6)
+        frill(m, 35, 7, 28.0, 6.6, 13, 1.8, m['moon'][1], 1.9)
+        hem = frill(m, 36.6, 7, 27.0, 3.4, 13, 1.9, m['moon'][0], 0)
+        n = 13
+        for i in range(n):  # petals of cut moonstone on the top layer, a star between
+            a = math.tau * i / n - math.pi / 2
+            ca, sa = math.cos(a), math.sin(a)
+            turned(lambda i=i: leaf([(0, 6.6), (2.9, 2), (2.2, -3.4), (0, -5.4), (-2.2, -3.4), (-2.9, 2)], [(0, 2.6), (0, -2)], m['moon'], 1.3),
+                   at=(17.6 * ca, 17.6 * sa, 37.2), rot=(-97, 0, math.degrees(a) + 90))
+        for i in range(n):
+            p = hem[(int((i + 0.27) / n * len(hem))) % len(hem)]
+            ball(1.5, m['opal'], at=(p[0], p[1], p[2] - 1.0), detail=3)
+
+    def earr(s):
+        def ear():
+            smooth_lathe([(0.1, -3.4), (13, -3.2), (19, 0), (18, 2.2), (14, 0.6), (0.1, -0.6)], fu)
+            smooth_lathe([(15.4, 1.0), (13, 0.1), (0.1, -0.9)], m['rose'])
+            torus(18.6, 0.95, si, at=(0, 0, 0.6))
+            # silver filigree: a small crescent and dots inside the ear
+            for i in range(5):
+                a = math.radians(200 + i * 35)
+                ball(0.9, si, at=(11 * math.cos(a), 11 * math.sin(a), 0.7), detail=3)
+        turned(ear, at=(s * 27.5, 5, 88), rot=(90, 0, s * 12))
+        limb(fu, [(s * 12, 5, 80), (s * 19, 5, 84)], 5)
+
+    if spin:
+        with f.part('x', (0, 0, 0)):
+            legs('L'), legs('R'), bodice(), tutu(), dancer_head(m, fc, False), dancer_tiara(m)
+            for s in (-1, 1):
+                earr(s)
+                K.loft([(s * 10, -2, 50), (s * 25, -7, 60), (s * 31, -9, 78), (s * 22, -10, 98), (s * 6, -10, 108)], [3.4, 3.4, 3.2, 3.0, 3.2], [3.4, 3.4, 3.2, 3, 3.2], fu, n=36, sides=16)
+                ball(4, m['pale'], at=(s * 5, -10, 108.5), detail=4)
+            K.loft([(-4, 9, 32), (-14, 22, 26), (-26, 24, 34), (-32, 18, 46)], [2.8, 2.4, 2, 1.2], [2.8, 2.4, 2, 1.2], m['rose'], n=36, sides=12)
+        return f
+
+    with f.part('moon', (0, 0, 62), flat=True):
+        # the moon she dances under
+        crescent(54, 0, 17, m['pearl'], m['gold'], at=(-3, 30, 64), rot=(0, 24, 0), thick=6)
+        for a, r_, q in ((62, 50, 6.0), (84, 41, 4.2), (24, 52, 4.6)):
+            b = math.radians(a)
+            star5(q, [m['opal'], m['moon'][0]], (-3 + r_ * math.cos(b), 30, 66 + r_ * math.sin(b)), rot=(0, a * 0.4, 0), thick=2.2)
+    with f.part('base', (0, 0, 3)):
+        # the turntable of the box she came from
+        lathe([(0.1, 0), (24, 0), (25, 1), (25, 3.4), (22.6, 4.4), (21.6, 5.4), (0.1, 5.4)], m['enamel'])
+        torus(24.6, 1.2, si, at=(0, 0, 1.0))
+        torus(22.4, 0.9, si, at=(0, 0, 4.8))
+        for i in range(24):
+            a = math.tau * i / 24
+            ball(1.1, m['gold'] if i % 2 else si, at=(24.8 * math.cos(a), 24.8 * math.sin(a), 2.6), detail=3)
+    with f.part('tail', (-6, 9, 32)):
+        K.loft([(-4, 9, 32), (-18, 14, 24), (-34, 14, 22), (-46, 10, 32), (-44, 8, 45), (-35, 8, 46), (-34, 8, 39)],
+               [3.0, 2.8, 2.6, 2.3, 2.0, 1.6, 1.1], [3.0, 2.8, 2.6, 2.3, 2.0, 1.6, 1.1], m['rose'], n=56, sides=14)
+        for s in (-1, 1):
+            ball(1, m['satin'], at=(-46.6 + s * 5, 7, 34 + s * 1.4), scale=(5, 2.2, 3.4), rot=(0, s * -18, 0), detail=4)
+        star5(3.4, m['opal'], (-46.6, 4.4, 34), thick=1.6)
+    with f.part('key', (-13, 13, 46)):
+        # still wound up: the silver key between her shoulders
+        limb(si, [(-9, 9, 45), (-17, 15, 47)], 1.7)
+        for s in (-1, 1):
+            torus(5.0, 1.7, si, at=(-20.6, 17, 47.6 + s * 5.8), rot=(90, 0, 30))
+        ball(2.6, m['sapphire'], at=(-20, 15.4, 47.6), detail=4)
+    for n in ('L', 'R'):
+        with f.part('leg' + n, (-5 if n == 'L' else 5, 0, 33)):
+            legs(n)
+    with f.part('body', (0, 0, 34), under=('head',)):
+        bodice()
+    with f.part('tutu', (0, 0, 35)):
+        tutu()
+    for s, n in ((-1, 'headEarL'), (1, 'headEarR')):
+        with f.part(n, (s * 15, 5, 81)):
+            earr(s)
+    with f.part('head', (0, 0, 52)):
+        dancer_head(m, fc)
+        dancer_tiara(m)
+    with f.part('lids', (0, -20, 82)):
+        for x in (-9.8, 11.4):
+            fc.lid(x, -14.8, 73.6, 6.8, 8.6, fu, lash=m['lash'])
+            ball(1, rig.material('shade', '#B8A4F0', rough=0.4, coat=0.5), at=(x, -18.6, 78.4), scale=(4.6, 1.2, 2.0), detail=3)
+    with f.part('grin', (1, -23, 60)):
+        fc.grin(1, -24.4, 60.2, 4.4, 4.2)
+    with f.part('armL', (-9, -2, 48)):
+        # held out to the side as one holds a thought
+        K.loft([(-8, -2, 48), (-20, -8, 43), (-31, -14, 45), (-38, -17, 53)], [3.6, 3.4, 3.2, 2.6], [3.6, 3.4, 3.2, 2.6], fu, n=36, sides=18)
+        ball(1, m['moon'][1], at=(-10.6, -3, 48), scale=(5.6, 5.2, 4.8), detail=4)
+        torus(3.6, 1.1, si, at=(-33.6, -15.4, 47.6), rot=(0, 40, 0))
+        ball(1, m['pale'], at=(-39, -17.4, 54.4), scale=(3.6, 3.2, 3.8), detail=4)
+        for a in (-28, 0, 26):
+            tube([(-39.6, -18, 56), (-40.6 + a * 0.12, -19, 60.6 - abs(a) * 0.03)], 1.15, m['pale'], radii=[1.2, 0.8])
+    with f.part('armR', (9, -2, 48)):
+        K.loft([(8, -2, 48), (18, -9, 41), (27, -16, 38), (32, -20, 38)], [3.6, 3.4, 3.2, 3.0], [3.6, 3.4, 3.2, 3.0], fu, n=36, sides=18)
+        ball(1, m['moon'][1], at=(10.6, -3, 48), scale=(5.6, 5.2, 4.8), detail=4)
+        torus(3.6, 1.1, si, at=(27, -16, 38), rot=(0, 80, 0))
+    with f.part('needle', (33, -21, 38)):
+        def needle():
+            lathe([(0.1, 62), (0.8, 56), (1.6, 34), (1.9, 0), (2.0, -16), (0.1, -17)], si)
+            for z in (-3.4, -1.6, 7, 8.8):
+                torus(2.0, 0.8, m['gold'], at=(0, 0, z))
+            # its eye is a new moon with a star in it
+            crescent(8.6, 0, 3.4, m['pearl'], si, at=(0, 0, -22), rot=(0, 90, 0), thick=2.4)
+            star5(3.6, m['opal'], (0, -1, -21.4), thick=1.8)
+            # a ribbon wound round it
+            tube([(2.6 * math.cos(i * 0.9), 2.6 * math.sin(i * 0.9), 12 + i * 1.5) for i in range(22)], 0.85, m['satin'], res=4)
+        turned(needle, at=(33, -21, 38), rot=(0, 24, 0))
+    with f.part('hand', (33, -23, 38)):
+        ball(1, m['pale'], at=(33, -23.6, 37.8), scale=(4.6, 4.2, 4.4), detail=4)
+        for i in range(3):
+            ball(1.9, m['pale'], at=(34.6, -27, 40 - i * 2.4), scale=(1.3, 1, 0.9), detail=3)
+    a = math.radians(24)
+    f.point('tip', (33 + 62 * math.sin(a), -21, 38 + 62 * math.cos(a)))
+    return f
+
+
+def turning(who, build, angles, px=1.9, blur=(-7, -3.5, 0, 3.5, 7), samples=6, quality=54, only=None):
+    """Pictures of a figure as it turns, each smeared over a few degrees as an eye sees it, all in the same box."""
+    import numpy as np
+    out = []
+    for a in angles:
+        acc = None
+        for b in blur:
+            f = build(a + b)
+            B.show(f, 'x')
+            r = B.bpy.context.scene.render
+            img, left, top = B.shoot(f.parts['x']['objs'], px, samples)
+            size = int(round(B.VIEW * px))
+            full = Image.new('RGBA', (size, size))
+            full.paste(B.keyline(img, 1.2), (left, top))
+            q = np.asarray(full).astype('float32') / 255
+            q = np.dstack([q[..., :3] * q[..., 3:], q[..., 3:]])
+            acc = q if acc is None else acc + q
+        acc /= len(blur)
+        al = np.clip(acc[..., 3:], 1e-4, 1)
+        out.append(Image.fromarray((np.clip(np.dstack([acc[..., :3] / al, acc[..., 3:]]), 0, 1) * 255).astype('uint8'), 'RGBA'))
+    boxes = [o.getchannel('A').point(lambda v: 255 if v > 8 else 0).getbbox() for o in out]
+    b = (min(x[0] for x in boxes) - 2, min(x[1] for x in boxes) - 2, max(x[2] for x in boxes) + 2, max(x[3] for x in boxes) + 2)
+    fx, fy = B.feet(px)
+    for i, o in enumerate(out):
+        size = B.save(o.crop(b), f'buddy/{who}_spin{i}', quality)
+        B.note(f'{who}_spin{i}', [round((b[0] - fx) / px, 2), round((b[1] - fy) / px, 2), round((b[2] - b[0]) / px, 2), round((b[3] - b[1]) / px, 2)], (0, 0))
+        print('SPIN', i, o.crop(b).size, size, flush=True)
+
+
+def moonballerina_extra(only):
+    want = lambda n: not only or n in only  # noqa: E731
+
+    def boxy(which):
+        m = night_mats()
+        si, en = m['silver'], m['enamel']
+        if which == 'box':
+            box(86, 60, 30, en, at=(0, 0, 21), bevel=3)
+            box(92, 66, 6, si, at=(0, 0, 6), bevel=2.4)
+            box(90, 64, 4, si, at=(0, 0, 36.4), bevel=1.6)
+            box(80, 54, 2, m['velvet'], at=(0, 0, 38.6), bevel=0.6)
+            for x in (-42, 42):
+                smooth_lathe([(5, 6), (3.4, 12), (3, 22), (3.4, 32), (5, 36)], si, at=(x, -30, 0))
+                ball(5, si, at=(x, -30, 2.6), detail=4)
+            crescent(11, 0, 4.6, m['pearl'], m['gold'], at=(-1, -31.4, 21), rot=(0, 24, 0), thick=2.4)
+            star5(4.6, [m['opal'], m['moon'][0]], (4, -32, 21), thick=2)
+            for s in (-1, 1):   # silver scrolls and set stones to both sides
+                for a, b, t in ((18, 25, 1), (28, 17, -1)):
+                    tube([(s * a, -30.6, b), (s * (a + 5), -30.8, b + 4 * t), (s * (a + 9), -30.6, b), (s * (a + 6), -30.6, b - 3 * t), (s * (a + 3.4), -30.6, b)], 0.9, si, radii=[1, 1.2, 1, 0.8, 0.5])
+                set_gem(3, 3, m['sapphire'], si, at=(s * 24, -30.8, 14.6), claws=0)
+                star5(2.6, m['opal'], (s * 33, -31, 27), thick=1.2)
+        elif which == 'lid':
+            K.surface(12, 60, lambda u, v: ((45 * math.copysign(abs(math.cos(math.tau * v)) ** 0.35, math.cos(math.tau * v)) * math.cos(u * 1.35) ** 0.5,
+                                             32 * math.copysign(abs(math.sin(math.tau * v)) ** 0.35, math.sin(math.tau * v)) * math.cos(u * 1.35) ** 0.5, 40 + 14 * math.sin(u * 1.35)), None), en)
+            box(92, 66, 3.4, si, at=(0, 0, 40), bevel=1.4)
+            for x in (-26, 0, 26):
+                star5(3.6 if x else 5, [m['opal'], m['moon'][0]], (x, -31, 47.6), rot=(-24, 0, 0), thick=1.6)
+            ball(3.4, si, at=(0, -33.6, 40.6), detail=4)
+        else:   # the lid standing open: a mirror with the night in it
+            box(90, 4, 50, si, at=(0, 28, 65), bevel=2)
+            sky = K.noisy(K.mat('#1C2874', rough=0.08, coat=1.0), [(0.3, '#0C1040'), (0.5, '#28389A'), (0.72, '#8C7CE8')], scale=1.1, detail=6, emit=0.5)
+            box(82, 2, 42, sky, at=(0, 25.4, 65), bevel=0.8)
+            rnd = random.Random(3)
+            sp = glow('#F4F8FF', 1.6)
+            for i in range(34):
+                ball(rnd.uniform(0.35, 0.95), sp, at=(rnd.uniform(-38, 38), 24, rnd.uniform(47, 84)), detail=2)
+            for x in (-41, 41):
+                ball(4, si, at=(x, 26, 89), detail=4)
+            star5(6, [m['opal'], m['moon'][0]], (0, 24.5, 91), thick=2.4)
+
+    def note_():
+        m = night_mats()
+        ball(1, m['moon'][0], at=(-3, 0, 40), scale=(4.8, 3, 3.6), rot=(0, -20, 0), detail=4)
+        tube([(1.2, 0, 41), (1.2, 0, 57)], 1.0, m['silver'])
+        tube([(1.2, 0, 57), (6, 0, 53), (7, 0, 47)], 1.5, m['silver'], radii=[1.2, 1, 0.3])
+        star5(3.0, m['opal'], (-3, -3, 40), thick=1.4)
+
+    def swirl():
+        # a ribbon of moonlight round her, twice, open in the middle: a step of it behind, a step before
+        ml = K.vcol(rough=0.25, coat=0.6, emit=0.9)
+        pts = [((40 - i * 0.12) * math.cos(a), 40 * math.sin(a), 22 + 44 * i / 80 + 5 * math.sin(a)) for i, a in ((i, i / 80 * math.tau * 1.6 - 0.4) for i in range(81))]
+        K.loft(pts, [0.2, 2.4, 3.4, 4.4, 3.4, 2.4, 0.2], [0.2, 0.5, 0.6, 0.6, 0.6, 0.5, 0.2], ml, n=160, sides=10, normal=(0, -1, 0), colors=['#8CB8FF', '#D8E8FF', '#FFFFFF', '#E8D0FF', '#FFC0D8'])
+
+    def twinkle():
+        w = glow('#FFFFFF', 1.6)
+        extrude(B.star_points(7, 1.1, 4), 1.4, w, at=(0, 0, 60), bevel=0.3)
+        ball(1.9, glow('#CFE4FF', 1.4), at=(0, 0, 60), detail=3)
+    for n in ('twinkA', 'twinkB'):
+        if want(n):
+            shot_('moonballerina', n, twinkle, px=4, line=0, joint=(0, -60))
+    for n in ('box', 'lid', 'mirror'):
+        if want(n):
+            shot_('moonballerina', n, lambda n=n: boxy(n), px=2.9)
+    if want('note'):
+        shot_('moonballerina', 'note', note_, px=4)
+    if want('swirl'):
+        shot_('moonballerina', 'swirl', swirl, px=3, line=0, joint=(0, -46))
+    if want('spin'):
+        turning('moonballerina', lambda a: moonballerina(14 + a, True), [i * 45 for i in range(8)])
+
+
+CAST = {'dragonsmith': dragonsmith, 'moonballerina': moonballerina}
+EXTRAS = {'dragonsmith': dragonsmith_extra, 'moonballerina': moonballerina_extra}
+
+
+SOFT = {'moonballerina_head': 76, 'moonballerina_moon': 60, 'moonballerina_mirror': 60}
 
 
 def shut(who, fig, samples):
@@ -409,6 +780,9 @@ if __name__ == '__main__':
     B.FACE.update({k: 'head' for k in CAST})
     B.PX = 4.0
     B.shut = shut
+    _save = B.save
+    # large and soft: these need fewer bytes than their size asks for
+    B.save = lambda img, name, quality=82: _save(img, name, min(quality, SOFT.get(name.split('/')[-1], 100)))
     _reset = rig.reset
 
     def reset(*a, **k):
