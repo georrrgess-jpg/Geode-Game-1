@@ -269,7 +269,7 @@ export function createSpotlight(root: HTMLElement, onNext: () => void, onSkip: (
   const paintBuddy = (id: BuddyId): void => {
     const own = buddyModule(id);
     const ready = own !== undefined && buddyStands(own);
-    const key = ready ? `buddy ${id}` : `buddy ${id} drawn`;
+    const key = ready ? `buddy ${own.id}` : `buddy ${id} drawn`;
     if (key === faceKey) return;
     faceKey = key;
     face.clearRect(0, 0, FACE, FACE);

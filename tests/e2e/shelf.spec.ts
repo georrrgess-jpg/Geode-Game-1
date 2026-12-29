@@ -63,7 +63,7 @@ for (const [w, h] of SIZES) {
     await tap(page, 'shelf-btn', 700);
     const rows = await page.locator('.cb-row').evaluateAll((all) => all.map((n) => n.getBoundingClientRect().height));
     expect(rows.length).toBe(5);
-    expect(new Set(rows)).toEqual(new Set([104]));
+    expect(new Set(rows)).toEqual(new Set([306]));
     expect(await faults(page, '.sheet-shelf')).toEqual([]);
     const seats = page.getByTestId('shelf-row-1').getByTestId('pedestal');
     await seats.nth(4).evaluate((n: HTMLElement) => n.click());

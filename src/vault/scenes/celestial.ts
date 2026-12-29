@@ -40,9 +40,11 @@ const scene: VaultScene = {
         const k = clamp01((t - SKY) / (HUSH - SKY));
         // everything stands still before the skin is there
         const time = t < HUSH ? t : Math.max(HUSH, t - (ARRIVE - HUSH));
-        s.dim(0.7 * clamp01(t / 0.5));
+        // the sky draws back behind the pillars of the observatory once the skin is there
+        const back = clamp01((t - ARRIVE - 0.25) / 0.9);
+        s.dim(0.7 * clamp01(t / 0.5) - 0.62 * back);
         const sky = { w: s.w, h: s.h, x: home.x, y: home.y, base: Math.min(s.w * 0.36, 150 * u), time };
-        if (k > 0) cosmos.paint(ctx, { ...sky, k, after: t >= ARRIVE ? 1 : 0 }, dt, spark);
+        if (k > 0) cosmos.paint(ctx, { ...sky, k, after: t >= ARRIVE ? 1 : 0, sky: 1 - back }, dt, spark);
         if (t < 1.5) {
           // no blast: the pieces let go of each other and rise
           const whole = clamp01(1 - t / 0.16);

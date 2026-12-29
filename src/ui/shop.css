@@ -6,7 +6,7 @@
   /* the dark rail under each row carries the prices */
   --rail: 18px;
   display: grid;
-  grid-template: minmax(0, 1fr) auto auto auto auto / minmax(0, 1fr);
+  grid-template: minmax(0, 1fr) auto auto auto / minmax(0, 1fr);
   overflow: hidden;
   padding: 0 0 env(safe-area-inset-bottom, 0px);
   color: var(--cream);
@@ -16,42 +16,40 @@
 /* ====================================================================== the stage */
 .hs-stage { position: relative; min-height: 0; overflow: hidden; overflow: clip; background: linear-gradient(180deg, #4a2813, #381c0d 76%, #6b3d1e 78%, #3a1d0d); cursor: grab; touch-action: none; }
 .hs-stage:active { cursor: grabbing; }
-.hs-stage > * { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.hs-stage > :is(canvas, .hs-tint) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 /* room, stand and hammer come up together (sheetShop.ts, wake); the rack is there with the page */
 .hs :is(.hs-room, .hs-tint, .hs-art) { opacity: 0; }
 .hs.is-whole :is(.hs-room, .hs-art) { opacity: 1; transition: opacity 160ms ease-out; }
-.hs.is-whole .hs-tint { opacity: 0.6; transition: opacity 160ms ease-out; }
-/* the lamp takes a little of the hammer's own colour */
-.hs-tint { background: radial-gradient(46% 52% at 50% 42%, color-mix(in srgb, var(--accent) 34%, transparent), transparent), linear-gradient(180deg, rgba(20, 7, 1, 0.42), transparent 16%, transparent 84%, rgba(20, 7, 1, 0.5)); pointer-events: none; }
+.hs.is-whole .hs-tint { opacity: 1; transition: opacity 160ms ease-out; }
 .hs-stage::after { content: ''; position: absolute; inset: auto 0 0; width: auto; height: 2px; background: linear-gradient(90deg, var(--brass-lo), var(--brass-mid) 30%, var(--brass-hi) 50%, var(--brass-mid) 70%, var(--brass-lo)); }
 
 /* ====================================================================== name and facts */
-.hs-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 48px; padding: 4px 12px 0 16px; }
-#hud .hs-name h3 { min-width: 0; text-wrap: nowrap; font-family: var(--display); font-weight: 400; font-size: var(--t26); line-height: 1.1; white-space: nowrap; }
 #hud .hs-notches { display: flex; flex: none; align-items: center; justify-content: center; gap: 5px; min-width: 44px; height: 44px; padding: 0 4px; }
 #hud :is(.hs-notches, .hs-free)[hidden] { display: none; }
 /* what the Level Road gives for nothing: a way there */
 #hud .hs-free { display: flex; flex: none; flex-direction: column; align-items: flex-end; justify-content: center; min-height: 44px; padding: 0 4px; text-align: right; line-height: 1.2; }
-.hs-free b { color: #9df0bd; font-size: var(--t13); font-weight: 800; text-decoration: underline; text-decoration-color: rgba(157, 240, 189, 0.5); text-underline-offset: 3px; }
-.hs-free small { color: var(--cream); font-size: 12px; font-weight: 700; }
+.hs-free b { color: #0a5230; font-size: var(--t13); font-weight: 800; text-decoration: underline; text-decoration-color: rgba(10, 82, 48, 0.5); text-underline-offset: 3px; }
+.hs-free small { color: #3a1a06; font-size: 12px; font-weight: 700; }
 .hs-notches i { display: grid; place-items: center; min-width: 25px; height: 25px; border-radius: 7px; background: #24100a; box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.65), 0 0 0 1.5px #a87a3c; color: #e2bd86; font-family: var(--display); font-size: var(--t13); font-style: normal; line-height: 1; }
 .hs-notches i.is-on { background: linear-gradient(180deg, var(--brass-hi), var(--brass-mid) 45%, #e08e18); box-shadow: inset 0 -2px 0 rgba(120, 60, 0, 0.35), 0 0 0 1.5px var(--line); color: var(--parchment-ink); }
-.hs-facts { display: flex; flex-direction: column; gap: 5px; padding: 0 16px 14px; }
+.hs-facts { display: flex; flex-direction: column; gap: 5px; height: 72px; padding: 8px 16px 11px; }
 .hs-line { display: flex; align-items: center; gap: 18px; height: 24px; }
 .hs-fact { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
 .hs-fact .ico { flex: none; width: 24px; height: 24px; }
 .hs-fact b { font-size: var(--t16); font-weight: 800; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; }
-/* the own hammer: what it earns stands beside its name, its five forms in the place of the two lines */
-.hs.is-own .hs-facts { position: relative; min-height: 67px; }
-.hs.is-own .hs-line:first-child { position: absolute; right: 16px; bottom: 100%; height: 44px; }
+/* the own hammer: what it earns on the left, its five forms beside it */
+.hs.is-own .hs-facts { flex-direction: row; align-items: stretch; gap: 10px; }
+.hs.is-own .hs-line:first-child { flex: 0 1 25%; height: auto; }
+.hs.is-own .hs-line .hs-fact { flex-direction: column; gap: 2px; text-align: center; }
+.hs.is-own .hs-line .hs-fact b { font-size: var(--t13); }
 .hs.is-own .hs-line + .hs-line { display: none; }
-#hud .hs.is-own .hs-notches { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; width: 100%; height: 53px; padding: 0; }
-.hs-form { position: relative; height: 100%; overflow: hidden; overflow: clip; border-radius: var(--r-chip); background: radial-gradient(circle at 50% 45%, #7fc9a4, #2f7a58 70%, #1d5a40); box-shadow: inset 0 0 0 1.5px rgba(20, 8, 2, 0.6); }
+#hud .hs.is-own .hs-notches { display: flex; flex: 1; align-items: stretch; gap: 5px; width: auto; height: 53px; padding: 0; }
+.hs-form { position: relative; flex: 1 1 0; min-width: 0; height: 100%; overflow: hidden; overflow: clip; border-radius: var(--r-chip); background: radial-gradient(circle at 50% 45%, #7fc9a4, #2f7a58 70%, #1d5a40); box-shadow: inset 0 0 0 1.5px rgba(20, 8, 2, 0.6); }
 .hs-form .hs-peg { position: absolute; left: 14%; right: 14%; top: 4px; bottom: 0; }
 .hs-form:not(.is-on, .is-next) { background: #3a2013; }
 .hs-form:not(.is-on, .is-next) .hs-peg { opacity: 0.5; }
 .hs-form.is-now { box-shadow: inset 0 0 0 2.5px #35dc7c; }
-.hs-form.is-next { background: radial-gradient(circle at 50% 40%, #fff0c4, #f3b549 72%, #c9821c); box-shadow: inset 0 0 0 2.5px var(--brass-hi); }
+.hs-form.is-next { flex: 0 0 54px; background: radial-gradient(circle at 50% 40%, #fff0c4, #f3b549 72%, #c9821c); box-shadow: inset 0 0 0 2.5px var(--brass-hi); }
 .hs-form small { position: absolute; inset: auto 0 0; height: 17px; background: rgba(24, 9, 2, 0.82); color: var(--cream); font-size: 11px; font-weight: 900; line-height: 17px; white-space: nowrap; }
 
 /* ====================================================================== the rack: rendered wood, a hammer in every niche */
@@ -128,8 +126,6 @@ span.hs-head { clip-path: none; }
 .hs-looks small { display: grid; place-items: center; height: 26px; font-size: var(--t11); font-weight: 900; white-space: nowrap; }
 
 /* ====================================================================== other sizes */
-/* (the longest name still stands on one line) */
-@container shell (max-width: 384px) { #hud .hs-name h3 { font-size: var(--t20); } }
 @container shell (max-width: 344px) {
   #hud .hs-act:has(> .kb-quiet) .kb { padding-inline: 6px; font-size: var(--t16); white-space: nowrap; }
   #hud .hs-notches { gap: 4px; padding: 0; }
@@ -140,20 +136,16 @@ span.hs-head { clip-path: none; }
   .hs-fact .ico { width: 20px; height: 20px; }
 }
 @container shell (max-height: 640px) {
-  .hs-name { height: 40px; padding-top: 0; }
-  .hs-facts { gap: 2px; padding-bottom: 8px; }
-  .hs.is-own .hs-facts { min-height: 58px; }
-  .hs.is-own .hs-line:first-child { height: 40px; }
+  .sheet-body.hs { --row: min(21cqw, 11cqh); }
+  .hs-facts { gap: 1px; height: 59px; padding: 5px 16px 4px; }
   #hud .hs.is-own .hs-notches { height: 50px; }
-  .hs-act { height: 64px; padding: 5px 16px 9px; }
+  .hs-act { height: 60px; padding: 5px 16px 7px; }
   #hud .hs-act .kb { min-height: 48px; }
 }
 /* a phone on its side: the stage takes the left half */
 @container shell (max-height: 540px) and (min-width: 500px) {
-  .sheet-body.hs { --rail: 16px; --row: min(23.33cqw, (100cqh - 250px) / 2); grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr); }
-  .hs-stage { grid-row: 1 / -1; }
+  .sheet-body.hs { --rail: 16px; --row: min(23.33cqw, (100cqh - 272px) / 2); grid-template: 44px minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); }
   .hs-stage::after { inset: 0 0 0 auto; width: 2px; height: auto; background: linear-gradient(180deg, var(--brass-lo), var(--brass-mid) 30%, var(--brass-hi) 50%, var(--brass-mid) 70%, var(--brass-lo)); }
-  .hs-rack { align-self: center; }
   /* (the niches are lower here) */
   .hs-cell .hs-peg { left: 17%; right: 17%; top: 4px; }
   .hs-veil { left: 50%; }

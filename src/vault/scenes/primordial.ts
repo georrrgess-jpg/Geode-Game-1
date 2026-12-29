@@ -12,6 +12,7 @@ import { additive, clamp, hash, lerp, mote, ready, soft, TAU, twinkle, type Ctx 
 import { SKIN_RARITY } from '../types';
 import { corner, CORNERS, crackPath, makeShards, shardPath, type Shard } from './_shards';
 import { REST } from './_shell';
+import { hallArt } from './roll';
 import { PLATES } from './primordial.meta';
 import type { SceneStage, ScenePlayer, VaultScene } from './types';
 
@@ -137,7 +138,7 @@ function build(s: SceneStage): ScenePlayer {
   function hall(g: Ctx): void {
     g.fillStyle = '#1a0e09';
     g.fillRect(0, 0, w, h);
-    const wall = get('vault/roll_hall');
+    const wall = get(hallArt('PRIMORDIAL'));
     if (wall) {
       const wide = 900 * u;
       const [l, top] = [cx - wide / 2, cy - 440 * u];
@@ -154,9 +155,6 @@ function build(s: SceneStage): ScenePlayer {
       }
       return;
     }
-    const old = get('vault/room');
-    const z = old ? Math.max(w / old.width, h / old.height) : 0;
-    if (old) g.drawImage(old, (w - old.width * z) / 2, (h - old.height * z) / 2, old.width * z, old.height * z);
   }
   /** Nothing yet, the room as it broke, or the room as it is afterwards. */
   let holds: '' | 'before' | 'after' = '';
@@ -448,8 +446,8 @@ function build(s: SceneStage): ScenePlayer {
     probe.className = 'vo-text r-primordial';
     probe.style.visibility = 'hidden';
     const mark = '<i style="display:inline-block"></i>';
-    probe.innerHTML = `<p class="vo-rarity">${SKIN_RARITY.PRIMORDIAL.label}</p><h2></h2><p class="vo-line"><span class="vo-tag is-new">New</span></p><p class="vo-next"></p>`;
-    const [title, odds] = [probe.children[1]!, probe.children[3]!];
+    probe.innerHTML = `<span class="vo-card"></span><p class="vo-rarity">${SKIN_RARITY.PRIMORDIAL.label}</p><h2></h2><p class="vo-line"><span class="vo-tag is-new">New</span></p><p class="vo-next"></p>`;
+    const [title, odds] = [probe.children[2]!, probe.children[4]!];
     title.textContent = name;
     odds.textContent = line;
     for (const el of [title, odds]) el.insertAdjacentHTML('beforeend', mark);
@@ -1377,7 +1375,7 @@ export default {
   skinAt: FORGE,
   assets: [
     'scene/primordial_cave', 'scene/primordial_pillars', 'scene/primordial_gem', 'scene/primordial_gem1',
-    'scene/primordial_facets', 'scene/primordial_vein', 'scene/primordial_frame', 'vault/room', 'vault/plinth',
+    'scene/primordial_facets', 'scene/primordial_vein', 'scene/primordial_frame', 'scene/primordial_hall',
   ],
   build,
 } satisfies VaultScene;

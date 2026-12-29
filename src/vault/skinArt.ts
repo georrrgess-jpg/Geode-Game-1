@@ -285,6 +285,28 @@ export function drawSkinPortrait(
   ctx.restore();
 }
 
+/**
+ * The skin upright in the hand of nobody, alive, with its grip at (x, y) and 100 of its units `unit` px long: what the
+ * hammer room puts on its stand. SKIN_BOUNDS[id][2] is its outline in the same units. False while its parts are not here.
+ */
+export function drawSkinStanding(ctx: Ctx, id: string, x: number, y: number, unit: number, time: number, stars = 0, flash = 0): boolean {
+  const look = skinModule(id);
+  if (!look || !(unit > 0) || !ready(id, look.meta)) return false;
+  const still = calm();
+  const big = STAGE_SIZE[look.def.rarity];
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(unit / UNIT, unit / UNIT);
+  ctx.translate(0, GROW_FROM * (1 - big));
+  ctx.scale(big, big);
+  ctx.imageSmoothingQuality = 'high';
+  starHalo(ctx, 0, HY, 34, still ? 0 : time, stars);
+  look.draw({ ctx, id, meta: look.meta, t: still ? 0 : time, squash: 1, flash, ghost: false, still, spread: 1, down: 0, menu: true });
+  if (!still) starShimmer(ctx, 0, HY, 34, time, stars);
+  ctx.restore();
+  return true;
+}
+
 /** Every skin's still travels in one small pack; menus wait for this before they show cards. */
 const STILLS = 'skins-stills';
 export const whenStills = (): Promise<void> => loadPack(STILLS);

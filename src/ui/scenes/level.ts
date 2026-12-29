@@ -2,6 +2,7 @@
  * Level 10, 20, 30 ...: the badge drops onto the anvil, the smith's hammer strikes once, and the new number stands on it
  * in hot metal that cools to brass. At level 60 the doors of the hall open first, and every buddy has come to watch.
  */
+import { lookOf } from '../../buddy/skins';
 import { getBuddy, OLD_FORMS, type BuddyId } from '../../buddy/roster';
 import { hammerVisual } from '../../game/balance';
 import { levelRewards } from '../../data/rewards';
@@ -87,7 +88,7 @@ function company(ctx: Ctx, row: 'back' | 'front', ids: readonly BuddyId[], s: Sp
     underneath(ctx, x, y, size * 0.45);
     const id = ids[i]!;
     const old = oldForm(id);
-    if (drawSprite(ctx, `buddy/${id}_still`, x, y - size * 0.47 - hop, size) || old < 0) continue;
+    if (drawSprite(ctx, `buddy/${lookOf(id)}_still`, x, y - size * 0.47 - hop, size) || old < 0) continue;
     if (!drawSprite(ctx, `buddy/${old}-idle`, x, y - size * 0.47 - hop, size)) drawBuddyPreview(ctx, old, x, y - size * 0.47 - hop, size * 0.8, time);
   }
 }
@@ -287,7 +288,7 @@ export function levelScene(ui: UiContext, level: number, calm: boolean): BigScen
     paint,
     over: calm ? undefined : over,
     art: ['hammer/shop_', ...(last ? ['chest/stage_room'] : [])],
-    warm: [before, after, ...here.map((id) => `buddy/${id}_still`)],
+    warm: [before, after, ...here.map((id) => `buddy/${lookOf(id)}_still`)],
     sounds: [[from + LANDS, 'press'], [from + STRIKE - 0.03, 'introImpact'], ...(last ? [[0.1, 'vaultDoor'] as const] : [])],
   };
 }

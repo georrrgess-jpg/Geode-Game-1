@@ -213,6 +213,32 @@ export function shaftSprite(color: string): HTMLCanvasElement {
   return c;
 }
 
+const wells = new Map<string, HTMLCanvasElement>();
+
+/** Light that wells up out of an opened stone: soft on both sides, white at its root, gone at the top. */
+export function wellSprite(color: string): HTMLCanvasElement {
+  let c = wells.get(color);
+  if (!c) {
+    c = makeCanvas(64, 96);
+    const ctx = c.getContext('2d')!;
+    for (let y = 0; y < 96; y++) {
+      const up = 1 - y / 95;
+      const a = (1 - up) ** 1.1 * Math.min(1, (95 - y) / 10);
+      const half = 0.2 + 0.28 * up;
+      const g = ctx.createLinearGradient(32 - half * 64, 0, 32 + half * 64, 0);
+      g.addColorStop(0, withAlpha(color, 0));
+      g.addColorStop(0.3, withAlpha(color, 0.5 * a));
+      g.addColorStop(0.5, withAlpha(shade(color, 0.75), a));
+      g.addColorStop(0.7, withAlpha(color, 0.5 * a));
+      g.addColorStop(1, withAlpha(color, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, y, 64, 1);
+    }
+    remember(wells, color, c, 32);
+  }
+  return c;
+}
+
 const splinters = new Map<string, HTMLCanvasElement>();
 export const SPLINTER_W = 28;
 export const SPLINTER_H = 56;

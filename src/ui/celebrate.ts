@@ -13,6 +13,7 @@
  *
  * One after another, never more than three in a row; the rest is said in one line.
  */
+import { openCapsule, type CapsuleShow } from '../vault/capsuleShow';
 import { openHatch, type HatchOrder, type HatchShow } from '../buddy/hatch';
 import { BUDDIES, type BuddyId } from '../buddy/roster';
 import { FORGE_BONUS, forgeStep } from '../game/forging';
@@ -56,7 +57,7 @@ export type Reveal =
   | { kind: 'hammer-mastery'; id: EquippedHammer; level: number }
   | { kind: 'crystal-star'; id: string; stars: number }
   | { kind: 'mastery-star'; stars: number }
-  | { kind: 'hatch'; id: BuddyId; repeat: boolean; mastery: number }
+  | { kind: 'hatch'; id: BuddyId; repeat: boolean; mastery: number; skin?: string }
   | { kind: 'forge'; id: HammerId; step: number }
   | { kind: 'chapter'; place: number; at: 3 | 5 }
   | { kind: 'place-star'; place: number; stars: number };
@@ -388,6 +389,14 @@ let again: ((id: BuddyId) => void) | null = null;
 /** Plays a buddy's hatching once more, over the page that asks for it. */
 export const seeHatchAgain = (id: BuddyId): void => again?.(id);
 
+/** The unlock scene of a look: with its card, or only the scene once more. Over whatever asks for it. */
+export const seeDebut = (buddy: BuddyId, skin: string, scene = false): void => debut?.(buddy, skin, scene);
+/** The full buddy capsule opens, over whatever asks for it. `after` once it is over, its unlock scene included. */
+export const seeCapsule = (after?: () => void): void => capsule?.(after);
+let capsule: ((after?: () => void) => void) | null = null;
+
+let debut: ((buddy: BuddyId, skin: string, scene: boolean) => void) | null = null;
+
 let forced: ((reveal: Reveal) => void) | null = null;
 
 /** Put a reveal on screen now, over whatever is there. `level` picks the level or place. For tests and the debug hook only. */
@@ -410,7 +419,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
   let oldEra: number | null = null;
 
   /** The stage of a hatching: it closes itself, and clear() ends it at once. */
-  const hatching = (order: HatchOrder): void => {
+  const hatching = (order: HatchOrder, after?: () => void): void => {
     const run: { show?: HatchShow } = {};
     const mine = {
       get node() {
@@ -423,6 +432,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
     run.show = openHatch(host, ui, order, () => {
       if (current === mine) current = null;
       ui.lock('reveal', false);
+      after?.();
     });
     current = mine;
     ui.lock('reveal', true);
@@ -844,6 +854,30 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
   again = (id) => {
     if (!current) hatching({ id, repeat: false, mastery: 0, again: true });
   };
+  debut = (id, skin, scene) => {
+    if (!current) hatching({ id, repeat: false, mastery: 0, skin, again: scene });
+  };
+  capsule = (after) => {
+    if (current) return;
+    const run: { show?: CapsuleShow | null } = {};
+    const mine = {
+      get node() {
+        return run.show!.node;
+      },
+      close: () => (mine.readyAt === 0 ? run.show?.end() : run.show?.dismiss()),
+      readyAt: 1,
+      kind: 'hatch' as const,
+    };
+    run.show = openCapsule(host, ui, (kept) => {
+      if (current === mine) current = null;
+      if (kept) return hatching({ id: kept.buddy, repeat: false, mastery: 0, skin: kept.id }, after);
+      ui.lock('reveal', false);
+      after?.();
+    });
+    if (!run.show) return;
+    current = mine;
+    ui.lock('reveal', true);
+  };
   forced = (reveal) => {
     api.clear();
     show(reveal);
@@ -858,6 +892,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       if (seenStars === 0 || Math.floor(e.stars / 5) > Math.floor(seenStars / 5)) api.push({ kind: 'mastery-star', stars: e.stars });
       seenStars = e.stars;
     } else if (e.type === 'buddy-hatched') api.push({ kind: 'hatch', id: e.id, repeat: e.repeat, mastery: e.mastery }, true); // asked for with a tap
+    else if (e.type === 'look-won') api.push({ kind: 'hatch', id: e.buddy, repeat: false, mastery: 0, skin: e.id });
     else if (e.type === 'hammer-forged') {
       if (!roadIsPaying()) api.push({ kind: 'forge', id: e.id, step: e.step }, true); // the Journey tells its own
     } else if (e.type === 'star-up' && e.stars >= 4) api.push({ kind: 'place-star', place: e.tier, stars: e.stars });

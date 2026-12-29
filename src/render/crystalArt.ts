@@ -1,6 +1,6 @@
 /**
- * The 48 crystal specimens: jewels on a small base that shows their rarity. They are pre-rendered
- * 3D sprites (art/crystals.py); the painted version below stands in while a sprite is missing or
+ * The 54 crystal specimens: jewels on a small base that shows their rarity. They are pre-rendered
+ * 3D sprites (art/crystals9.py, art/crystals.py); the painted version below stands in while a sprite is missing or
  * still decoding.
  */
 import type { CrystalDef } from '../shared/types';
@@ -11,6 +11,7 @@ import {
 } from './geodeUtil';
 import { getTier } from '../data/catalog';
 import { MATERIALS, shadeOf } from './geodeShell';
+import { drawCrystalLight, warmCrystalLight } from './crystalLight';
 import { CRYSTAL_TIPS } from './crystalMeta';
 import { sharpSprite, sprite } from './sprites';
 
@@ -757,39 +758,6 @@ function flourishBack(ctx: Ctx, c: CrystalDef, x: number, y: number, h: number, 
 
 const GLINTS: Array<[number, number]> = [[-0.55, -0.45], [0.55, -0.25], [0.2, -0.7], [-0.6, 0.1], [0.5, 0.3]];
 const GLINT_COUNT: Record<CrystalDef['rarity'], number> = { COMMON: 1, RARE: 2, EPIC: 3, MYTHIC: 5 };
-/** Seconds between sweeps of light across a stone: the rarer it is, the more often it shines. */
-const SHINE_EVERY: Record<CrystalDef['rarity'], number> = { COMMON: 5.2, RARE: 3.8, EPIC: 2.8, MYTHIC: 2.1 };
-const SHINE_FOR = 0.7;
-
-let shine: HTMLCanvasElement | null = null;
-
-/** A band of light sliding across the stone itself. Only drawn while it is actually crossing. */
-function sweep(ctx: Ctx, c: CrystalDef, img: HTMLCanvasElement, x: number, y: number, size: number, time: number): void {
-  const every = SHINE_EVERY[c.rarity];
-  const t = (time + c.tier * 0.53 + c.slot * 0.91) % every;
-  if (t > SHINE_FOR) return;
-  const px = Math.min(img.width, 384);
-  shine ??= document.createElement('canvas');
-  if (shine.width !== px || shine.height !== px) shine.width = shine.height = px;
-  const s = shine.getContext('2d');
-  if (!s) return;
-  const at = (t / SHINE_FOR) * 2.4 - 0.7;
-  const band = s.createLinearGradient((at - 0.22) * px, (at - 0.22) * px * 0.45, (at + 0.22) * px, (at + 0.22) * px * 0.45);
-  band.addColorStop(0, 'rgba(255,255,255,0)');
-  band.addColorStop(0.5, c.rarity === 'MYTHIC' ? 'rgba(255,240,170,0.95)' : 'rgba(255,255,255,0.85)');
-  band.addColorStop(1, 'rgba(255,255,255,0)');
-  s.globalCompositeOperation = 'source-over';
-  s.clearRect(0, 0, px, px);
-  s.drawImage(img, 0, 0, px, px);
-  s.globalCompositeOperation = 'source-in';
-  s.fillStyle = band;
-  s.fillRect(0, 0, px, px);
-  const was = ctx.globalCompositeOperation;
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.drawImage(shine, x - size / 2, y - size / 2, size, size);
-  ctx.globalCompositeOperation = was;
-}
-
 /** Twinkles that come and go on the stone's own points, and motes circling the great ones. */
 function flourishFront(ctx: Ctx, c: CrystalDef, x: number, y: number, h: number, time: number): void {
   const tips = CRYSTAL_TIPS[c.id];
@@ -855,7 +823,10 @@ export function drawCrystal(
     flourishBack(ctx, crystal, x, y, h, time, opts?.glow ?? false);
     const img = specimen(crystal, px, size, true, 'full');
     ctx.drawImage(img, x - h, y - h, size, size);
-    if (size >= 56 && !reducedMotion()) sweep(ctx, crystal, img, x, y, size, time);
+    if (size >= 56) {
+      warmCrystalLight(crystal);
+      drawCrystalLight(ctx, crystal, x, y, size, time);
+    }
     flourishFront(ctx, crystal, x, y, h, reducedMotion() ? 0.2 : time);
   }
   ctx.restore();
