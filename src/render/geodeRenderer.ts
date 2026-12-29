@@ -93,7 +93,7 @@ function paintShell(ctx: Ctx, l: Look, r: number, on: GeodeDrawOptions | null = 
     const still = (): HTMLImageElement | HTMLCanvasElement => stillOf(img, l, side);
     // on the stage the stone takes the light of the lamp and of its place
     const lit = on?.look
-      ? litShell(litKey(img, l, side), still, l.tier, on.look.mirror, on.splitAge === null && on.spawnAge > SPAWN_TIME + 0.3 && (on.hitAge ?? 9) > 0.5, on.time)
+      ? litShell(litKey(img, l, side), still, l.tier, flipped(on), on.splitAge === null && on.spawnAge > SPAWN_TIME + 0.3 && (on.hitAge ?? 9) > 0.5, on.time)
       : null;
     if (!lit || lit.mix < 1) drawTrimmed(ctx, still(), -BOX_X * r, -BOX_TOP * r, BOX_W * r, BOX_W * r, img);
     if (lit) {
@@ -341,6 +341,9 @@ function pose(o: GeodeDrawOptions): Pose {
   return p;
 }
 
+/** Some rocks lie the other way round. A twin never does: each of its colours keeps its own side, whole and open. */
+export const flipped = (o: GeodeDrawOptions): boolean => !!o.look?.mirror && o.trait !== 'twin';
+
 /** Move to the geode centre with squash anchored on the resting line. */
 function applyPose(ctx: Ctx, o: GeodeDrawOptions, p: Pose): void {
   ctx.translate(o.x + p.dx, o.y + FLOOR * o.r + p.dy);
@@ -350,7 +353,7 @@ function applyPose(ctx: Ctx, o: GeodeDrawOptions, p: Pose): void {
   if (turn) ctx.rotate(turn);
   if (o.look) {
     const k = sizeOf(o);
-    ctx.scale(o.look.mirror ? -k : k, k);
+    ctx.scale(flipped(o) ? -k : k, k);
   }
   ctx.globalAlpha *= p.alpha;
 }
@@ -363,7 +366,7 @@ function applyLook(ctx: Ctx, o: GeodeDrawOptions): void {
   if (!o.look) return;
   const k = sizeOf(o);
   ctx.translate(o.x, o.y + FLOOR * o.r);
-  ctx.scale(o.look.mirror && o.trait !== 'twin' ? -k : k, k);
+  ctx.scale(flipped(o) ? -k : k, k);
   ctx.translate(-o.x, -o.y - FLOOR * o.r);
 }
 
@@ -425,6 +428,9 @@ let auraCanvas: HTMLCanvasElement | null = null;
 let auraKey = '';
 let auraShape = '';
 let auraTiles: number[] = [];
+/** The shell is turning to glass: what stands behind it is seen through it. The stage says so. */
+let glassy = false;
+export const setGlassy = (on: boolean): void => void (glassy = on);
 
 /**
  * The aura of a golden, a Mega or a rare stone is wide, turning layers of light. At rest they
@@ -450,7 +456,7 @@ function cachedAura(ctx: Ctx, o: GeodeDrawOptions, l: Look, a: number): void {
     aura(c, o, l, 1);
   }
   // it lands: until it stands nothing is hidden behind it
-  const stands = o.spawnAge > SPAWN_TIME * 1.5;
+  const stands = o.spawnAge > SPAWN_TIME * 1.5 && !glassy;
   const shell = stands ? shellName(o.tier, l.rarity, l.golden) : '';
   const size = Math.min(1, sizeOf(o)) * (o.hitAge !== null && o.hitAge < 0.4 ? STRUCK : 1);
   const shape = `${half}|${l.rarity}|${shell}|${size}`;
@@ -583,7 +589,7 @@ const fractures = new Map<string, Fracture>();
 
 /** How this rock will come apart: the cracks that run over it and the pieces they cut. */
 function fractureOf(o: GeodeDrawOptions, style: BreakStyle): Fracture {
-  const flip = o.look?.mirror ? -1 : 1;
+  const flip = flipped(o) ? -1 : 1;
   const tilt = o.look?.tilt ?? 0;
   const key = `${style}|${o.seed}|${o.tier}|${flip}|${tilt}`;
   let f = fractures.get(key);
@@ -1376,8 +1382,10 @@ function rubble(ctx: Ctx, o: GeodeDrawOptions, s: SplitState): void {
     const size = o.r * (0.09 + r() * 0.13) * 1.15;
     const k = clamp(s.t / (0.3 + r() * 0.18));
     const x = o.x + tx * o.r * easeOutCubic(k);
-    const y = lerp(o.y, floor + (r() - 0.5) * o.r * 0.1, k * k) - Math.sin(k * Math.PI) * o.r * 0.34;
+    const end = floor + (r() - 0.5) * o.r * 0.1;
     const spin = (r() - 0.5) * 0.9 + (1 - k) * 5 * side;
+    // each from its own height and on its own arc, or they would hang in a row
+    const y = lerp(o.y + (r() - 0.6) * o.r * 0.9, end, k * k) - Math.sin(k * Math.PI) * o.r * (0.1 + r() * 0.55);
     const img = chunkSprite(o.tier, golden, i);
     if (!img) continue;
     ctx.save();
@@ -1434,7 +1442,7 @@ function splitFront(ctx: Ctx, o: GeodeDrawOptions, pz: Pose): void {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(o.look?.tilt ?? 0);
-    ctx.scale(sizeOf(o) * (o.look?.mirror ? -1 : 1), sizeOf(o));
+    ctx.scale(sizeOf(o) * (flipped(o) ? -1 : 1), sizeOf(o));
     ctx.globalAlpha *= last;
     withShellClip(ctx, geo, r, () => crackLine(ctx, fractureOf(o, 'halves').routes[0]!, 1, '#FFFFFF', 0.07, strain!.glow));
     ctx.restore();
