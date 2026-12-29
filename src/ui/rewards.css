@@ -125,7 +125,7 @@
 .rs-keylight { display: block; width: 100%; height: 100%; }
 .rs-keylight > i { display: block; width: 100%; height: 100%; border-radius: 50%; background: radial-gradient(closest-side, #fff 0 14%, rgba(255, 226, 120, 0.95) 24%, rgba(255, 180, 40, 0.4) 52%, transparent); }
 @keyframes rs-keyhole { from { opacity: 0.78; transform: scale(0.94); } }
-.rs-chest.is-open .rs-keyhole { display: none; }
+.rs-chest.is-open :is(.rs-keyhole, .rs-seam) { display: none; }
 /* a small still of it, for a dish: its layers fill six tenths of their picture */
 .rs-still { position: relative; display: block; width: 100%; height: 100%; }
 .rs-still > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
