@@ -7,6 +7,7 @@
  * listener may safely call back into the engine.
  */
 import { castIds } from '../buddy/cast';
+import { buddySkin, BUDDY_SKINS, wearLooks } from '../buddy/skins';
 import {
   eggRarity, eggShare, featProgress, FEATS, hatchEgg, layEgg, layFeatEgg, layFirstEgg, nestEgg, REPEAT_MASTERY, settleEggs, warmEggs,
   type EggContext, type EggOrder, type HatchResult,
@@ -22,6 +23,7 @@ import type { DigController } from '../dig/types';
 import { PASS_OPEN_LEVEL, passRewards } from '../pass/data';
 import { createPass } from '../pass/model';
 import type { PassController } from '../pass/types';
+import { CAPSULE_GEMS, capsuleOffer, capsuleView, fillCapsule, takeSkin, winSkins, type WardrobeController } from '../vault/capsule';
 import { createVault } from '../vault/model';
 import { skinById, SKINS } from '../vault/catalog';
 import { setStarFloor } from '../vault/stars';
@@ -844,6 +846,7 @@ export function createEngine(deps: EngineDeps): Engine {
     open: (count) => op(() => {
       const results = vault.open(count);
       if (!results) return refuse();
+      fillCapsule(state.wardrobe, results.length, rng);
       save();
       emit({ type: 'vault-opened', results });
       return results;
@@ -875,6 +878,62 @@ export function createEngine(deps: EngineDeps): Engine {
       if (vault.markSeen(id)) save();
     },
   };
+
+  // ---------------------------------------------------------------- the buddies' looks
+
+  const friend = (id: BuddyId): boolean => state.buddies.owned[id] !== undefined;
+  const wardrobe: WardrobeController = {
+    get owned() {
+      return state.wardrobe.owned;
+    },
+    get worn() {
+      return state.wardrobe.worn;
+    },
+    get fresh() {
+      return state.wardrobe.fresh;
+    },
+    capsule: () => capsuleView(state.wardrobe),
+    offer: () => capsuleOffer(state.wardrobe, friend),
+    // kept and saved before any show, like every prize of the vault
+    take: (id) => op(() => {
+      if (!wardrobe.offer().some((s) => s.id === id)) return deny();
+      state.wardrobe.taken++;
+      takeSkin(state.wardrobe, id);
+      save();
+      return true;
+    }),
+    takeGems: () => op(() => {
+      const c = capsuleView(state.wardrobe);
+      if (!c.ready || !c.gems) return 0;
+      state.wardrobe.taken++;
+      state.gems += CAPSULE_GEMS;
+      payout(0, CAPSULE_GEMS, 'chest');
+      save();
+      return CAPSULE_GEMS;
+    }),
+    wear: (buddy, id) => op(() => {
+      const w = state.wardrobe;
+      if (!friend(buddy) || (id !== null && (buddySkin(id)?.buddy !== buddy || !w.owned.includes(id)))) return deny();
+      if (id === null) delete w.worn[buddy];
+      else w.worn[buddy] = id;
+      wearLooks(w.worn);
+      save();
+      return true;
+    }),
+    look: (id) => {
+      const at = state.wardrobe.fresh.indexOf(id);
+      if (at < 0) return;
+      state.wardrobe.fresh.splice(at, 1);
+      save();
+    },
+  };
+
+  /** A deed that wins a Primordial look hands it over at once. */
+  function winLooks(): void {
+    const places = Math.max(state.unlockedTier, ...state.tierCracks.map((n, i) => (n > 0 ? i + 1 : 0)));
+    const crystals = Object.values(state.discovered).filter((n) => n > 0).length;
+    for (const { id, buddy } of winSkins(state.wardrobe, { medals: state.titan.medals, places, crystals })) emit({ type: 'look-won', id, buddy });
+  }
 
   // ---------------------------------------------------------------- the Titans
 
@@ -1550,6 +1609,7 @@ export function createEngine(deps: EngineDeps): Engine {
     emit({ type: 'split', result });
     rules.opened();
     if (radiant) emit({ type: 'radiant', crystalId: crystal.id, isNew: isNewRadiant, coins: value });
+    if (isNew || isNewTwin) winLooks();
     if (isNewRadiant) {
       payRadiantRows();
       layFeats();
@@ -1733,6 +1793,7 @@ export function createEngine(deps: EngineDeps): Engine {
 
   /** The egg of a named feat lies in the nest the moment the feat is done. */
   function layFeats(): void {
+    winLooks();
     for (const feat of Object.keys(FEATS) as FeatId[]) {
       if (state.buddies.feats.includes(feat) || !featProgress(state, feat).done) continue;
       const egg = layFeatEgg(state.buddies, feat, eggs);
@@ -1794,6 +1855,7 @@ export function createEngine(deps: EngineDeps): Engine {
     state.selectedTier = Math.max(1, Math.min(state.selectedTier, state.unlockedTier));
     extras = null;
     settleEggs(state.buddies, eggs);
+    wearLooks(state.wardrobe.worn);
     refreshPerk();
     dig.sync();
     titans.reset();
@@ -2343,6 +2405,22 @@ export function createEngine(deps: EngineDeps): Engine {
       payPlace(t.tier);
       save();
     }),
+    grantLook: (id, wear = true) => op(() => {
+      const s = buddySkin(id);
+      if (!s) return;
+      state.buddies.owned[s.buddy] ??= { rocks: 0, seen: true };
+      state.buddies.lead ??= s.buddy;
+      takeSkin(state.wardrobe, id);
+      if (wear) state.wardrobe.worn[s.buddy] = id;
+      wearLooks(state.wardrobe.worn);
+      refreshPerk();
+      save();
+    }),
+    grantCapsule: (opens = 5) => op(() => {
+      fillCapsule(state.wardrobe, Math.max(0, Math.floor(opens)), rng);
+      save();
+    }),
+    listLooks: () => BUDDY_SKINS.map((s) => ({ id: s.id, buddy: s.buddy, rarity: s.rarity, owned: state.wardrobe.owned.includes(s.id), worn: state.wardrobe.worn[s.buddy] === s.id })),
     listBuddies: () => BUDDIES.map((b) => ({
       id: b.id, owned: state.buddies.owned[b.id] !== undefined, rocks: state.buddies.owned[b.id]?.rocks ?? 0, module: castIds().has(b.id),
     })),
@@ -2360,6 +2438,7 @@ export function createEngine(deps: EngineDeps): Engine {
   dig.sync(); // before anyone listens: nothing to celebrate on load
   spawnNext();
   settleEggs(state.buddies, eggs);
+  wearLooks(state.wardrobe.worn);
   refreshPerk();
   queue.length = 0; // nobody is listening yet: the opening events go out with the first unpaused update
   sync();
@@ -2406,6 +2485,7 @@ export function createEngine(deps: EngineDeps): Engine {
       state.unlockedTier = tier;
       state.selectedTier = tier;
       emit({ type: 'unlock-tier', tier });
+      winLooks();
       emit({ type: 'select-tier', tier });
       if (hadOffer && mode === 'split') spawnNext();
       else moveToSelectedTier();
@@ -2720,6 +2800,7 @@ export function createEngine(deps: EngineDeps): Engine {
     chapter: (place) => chapterOf(state, Math.max(1, Math.min(MAX_TIER, Math.floor(place) || 1))),
     dig: digControls,
     vault: vaultControls,
+    wardrobe,
     titan: titans,
     pass: passControls,
   };

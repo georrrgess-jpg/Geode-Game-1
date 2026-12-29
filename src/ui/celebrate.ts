@@ -56,7 +56,7 @@ export type Reveal =
   | { kind: 'hammer-mastery'; id: EquippedHammer; level: number }
   | { kind: 'crystal-star'; id: string; stars: number }
   | { kind: 'mastery-star'; stars: number }
-  | { kind: 'hatch'; id: BuddyId; repeat: boolean; mastery: number }
+  | { kind: 'hatch'; id: BuddyId; repeat: boolean; mastery: number; skin?: string }
   | { kind: 'forge'; id: HammerId; step: number }
   | { kind: 'chapter'; place: number; at: 3 | 5 }
   | { kind: 'place-star'; place: number; stars: number };
@@ -387,6 +387,10 @@ const longestTier = (): number => CRYSTALS.map((c) => c.tier).reduce((m, t) => (
 let again: ((id: BuddyId) => void) | null = null;
 /** Plays a buddy's hatching once more, over the page that asks for it. */
 export const seeHatchAgain = (id: BuddyId): void => again?.(id);
+
+/** The unlock scene of a look: with its card, or only the scene once more. Over whatever asks for it. */
+export const seeDebut = (buddy: BuddyId, skin: string, scene = false): void => debut?.(buddy, skin, scene);
+let debut: ((buddy: BuddyId, skin: string, scene: boolean) => void) | null = null;
 
 let forced: ((reveal: Reveal) => void) | null = null;
 
@@ -844,6 +848,9 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
   again = (id) => {
     if (!current) hatching({ id, repeat: false, mastery: 0, again: true });
   };
+  debut = (id, skin, scene) => {
+    if (!current) hatching({ id, repeat: false, mastery: 0, skin, again: scene });
+  };
   forced = (reveal) => {
     api.clear();
     show(reveal);
@@ -858,6 +865,7 @@ export function createCelebrations(host: HTMLElement, ui: UiContext, actions: Ac
       if (seenStars === 0 || Math.floor(e.stars / 5) > Math.floor(seenStars / 5)) api.push({ kind: 'mastery-star', stars: e.stars });
       seenStars = e.stars;
     } else if (e.type === 'buddy-hatched') api.push({ kind: 'hatch', id: e.id, repeat: e.repeat, mastery: e.mastery }, true); // asked for with a tap
+    else if (e.type === 'look-won') api.push({ kind: 'hatch', id: e.buddy, repeat: false, mastery: 0, skin: e.id });
     else if (e.type === 'hammer-forged') {
       if (!roadIsPaying()) api.push({ kind: 'forge', id: e.id, step: e.step }, true); // the Journey tells its own
     } else if (e.type === 'star-up' && e.stars >= 4) api.push({ kind: 'place-star', place: e.tier, stars: e.stars });

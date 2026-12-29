@@ -3,6 +3,7 @@
  * poses, brought to life here with bob, hop, lunge and small glows. The main buddy and the
  * helper on the left face right; slot 1 stands right of the geode and is mirrored.
  */
+import { wearerOf } from '../buddy/skins';
 import { extentOf, footOf, freeHand } from '../buddy/draw';
 import type { Actor } from '../buddy/stage';
 import type { BuddyDrawOptions } from '../shared/types';
@@ -282,7 +283,7 @@ export function drawBuddy(ctx: CanvasRenderingContext2D, o: BuddyDrawOptions, mo
       mood!.palm.y = o.y + (palm.y * squash - air) * s;
     }
     if (contact > 0) impact(ctx, contact, form.spark, actor.module!.tip[0], actor.module!.tip[1]);
-  } else if (mood?.actor?.module && !OWN.has(mood.actor.id!) && mood.actor.life < PATIENCE) {
+  } else if (mood?.actor?.module && !OWN.has(wearerOf(mood.actor.id!)) && mood.actor.life < PATIENCE) {
     // his own pictures are on their way, and nobody else should stand here meanwhile
   } else {
     if (hand > 0.01) {
