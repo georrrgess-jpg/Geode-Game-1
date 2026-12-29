@@ -21,7 +21,7 @@ import { createFx } from '../fx';
 import { createShell, EMBER, GOLD } from './_shell';
 import { safeLight } from './index';
 import { primordialLine } from './primordial';
-import { createRoll, CUE, GLOW, hallArt, hangDoor, ROLL_SECONDS, SEAM } from './roll';
+import { createRoll, CUE, D, DOOR_Y, GLOW, hallArt, hangDoor, ROLL_SECONDS, SEAM } from './roll';
 import type { ScenePlayer, SceneStage, Shell, VaultScene } from './types';
 
 export type Find = OpenResult & { skin: SkinDef; copies: number };
@@ -221,6 +221,12 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
     canvas.height = Math.round(h * dpr);
   }
   measure();
+  // the door on the page is the door that opens: the show begins where it stands
+  const page = host.classList.contains('is-opening') ? null : host.querySelector('.vd')?.getBoundingClientRect();
+  if (page?.width) {
+    const here = node.getBoundingClientRect();
+    door.from(page.left + page.width / 2 - here.left - at.x, page.top + page.height / 2 - here.top - at.y - DOOR_Y * at.u, page.width / (D * at.u));
+  }
   const onResize = (): void => {
     measure();
     if (player && playing) player.dispose();
