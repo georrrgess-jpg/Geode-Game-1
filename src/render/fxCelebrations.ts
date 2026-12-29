@@ -322,7 +322,7 @@ export function onImpact(s: Scene, e: Extract<GameEvent, { type: 'impact' }>): v
   vfx.headline.clear(); // this blow is the news now
   // the line under the rock makes way for the sum, which comes to the same row
   const pays = final ? (s.inFever ? 0.24 : BEATS[s.rarity].coins / 1000 - 0.06) : 0.9;
-  vfx.verdict.say(e.grade, sub, s.needleX, Math.min(0.5, pays));
+  vfx.verdict.say(e.grade, sub, s.needleX, Math.min(0.5, pays), big && STREAK_STEPS.includes(e.streak));
 
   // streak escalation: a burst of fire that climbs to the streak badge
   if (big && STREAK_STEPS.includes(e.streak)) {
