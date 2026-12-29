@@ -43,13 +43,14 @@ import { forgeStep } from '../game/forging';
 import { setForged } from './hammerDesigns';
 import { rehearse } from './rehearse';
 import { drawAside, readyAside, stepAside } from './hammerAside';
-import { drawSkinImpact, drawStageHammer, setSkinMood, setSkinTint, skinOwnsTrail, wornSkin } from '../vault/skinArt';
+import { drawSkinImpact, drawStageHammer, setSkinMood, setSkinTint, wornSkin } from '../vault/skinArt';
 import { BENCH_SECONDS, commonShare, drawLadderBench, type Bench } from '../vault/skinLadder';
 import { hammerDesign } from './hammerRenderer';
 import {
-  ANTICIPATION, COMET_TIME, drawSmear, headPoint, poseLength, RECOIL_TIME, recoilPose, SMEAR_TIME, swingKeys, swingPose, twirl,
+  ANTICIPATION, headPoint, poseLength, RECOIL_TIME, recoilPose, swingKeys, swingPose, twirl,
   type Grip, type Posed, type SwingKeys,
 } from './hammerSwing';
+import { drawGlint, drawSweep, tellBlow } from './hammerStrike';
 import { makeCanvas, pinDensity, rationed, setSpriteRoom } from './geodeUtil';
 import { tally } from './sprites';
 import { holdStones } from './fxImpact';
@@ -147,6 +148,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   let impactAge = 99;
   let deniedAge = 99;
   /** When the last blow fell, on the wall's clock: its ring runs on while the hammer still stands. */
+  let struckAt = -99;
   let blowAt = -99;
   let blowTint = '#FFFFFF';
   let electric = 0;
@@ -495,15 +497,15 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     if (swinging) {
       pose = swingPose(k, swingFrom ?? k.rest, view.swing!.t);
     } else if (impactAge < RECOIL_TIME) {
-      pose = recoilPose(k, impactAge);
+      pose = recoilPose(k, impactAge, lastHitGrade === 'MISS' ? 'glance' : lastHitGrade === 'GOOD' ? 'good' : 'fine');
     } else {
       const bob = reduced ? 0 : 1;
       pose = {
         x: k.rest.x,
         y: k.rest.y + Math.sin(clock * 2.1) * k.length * 0.018 * bob,
         angle: k.rest.angle + Math.sin(clock * 1.55) * 0.03 * bob,
-        squash: 1,
-        stretch: 1,
+        squash: 1 + Math.sin(clock * 2.1 + 0.9) * 0.012 * bob, // it breathes
+        stretch: 1 + Math.sin(clock * 2.1 + 0.9) * 0.016 * bob,
         flash: 0,
       };
     }
@@ -917,8 +919,12 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         ctx.translate(-stage.geode.x, -stage.benchY);
       } else if (!reduced && impactAge < 0.3) {
         // squashed under the hammer for as long as it stands there, then a jelly bounce back
-        const q = (lastHitGrade === 'MISS' ? 0.05 : 0.12) * Math.exp(-impactAge * 13) * Math.cos(impactAge * 32);
-        ctx.translate(stage.geode.x, stage.benchY);
+        const weight = lastHitGrade === 'MISS' ? 0.03 : lastHitGrade === 'GOOD' ? 0.1 : 0.15;
+        const q = weight * Math.exp(-impactAge * 13) * Math.cos(impactAge * 32);
+        // it rocks away from the blow, and the cradle hops once under it
+        const hop = impactAge > 0.05 && impactAge < 0.2 ? Math.sin(((impactAge - 0.05) / 0.15) * Math.PI) * weight * 26 : 0;
+        ctx.translate(stage.geode.x, stage.benchY - hop);
+        ctx.rotate(-weight * 0.22 * Math.exp(-impactAge * 11) * Math.sin(impactAge * 30 + 0.6));
         ctx.scale(1 + q, 1 - q);
         ctx.translate(-stage.geode.x, -stage.benchY);
       }
@@ -994,42 +1000,13 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       const pose = hammerPose(view, k);
       lastGrip = pose;
       const visual = keysVisual!;
-      const style = visual === 'cosmic' ? 'comet' : view.streak >= 5 ? 'gold' : 'white';
-      const smearTime = style === 'comet' ? COMET_TIME : SMEAR_TIME;
-      // a skin with a trail of its own replaces the smear and the after-images
       setSkinMood(view.streak, lastHitGrade, impactAge); // some skins answer to how you play
-      const ownTrail = skinOwnsTrail();
-      if (!ownTrail && view.swing && !view.swing.isAuto) {
-        const t = view.swing.t;
-        const sk = clamp((t - ANTICIPATION) / (1 - ANTICIPATION), 0, 1) ** 3;
-        ctx.save();
-        drawSmear(ctx, k, Math.max(0, sk - 0.72), sk, clamp(sk * 3, 0, 1), style, clock);
-        ctx.restore();
-      } else if (!ownTrail && impactAge < smearTime) {
-        const p = impactAge / smearTime;
-        ctx.save();
-        drawSmear(ctx, k, (style === 'comet' ? 0 : 0.12) + p * 0.8, 1, 1 - p * p, style, clock);
-        ctx.restore();
-      }
-      // after-images of the metal along the arc, while it is moving fast
-      if (!ownTrail && !reduced && !view.recut) {
-        let lead = -1;
-        let fade = 0;
-        if (view.swing && !view.swing.isAuto && view.swing.t > ANTICIPATION + 0.12) {
-          lead = view.swing.t;
-          fade = 1;
-        } else if (!view.swing && impactAge < 0.08) {
-          lead = 1;
-          fade = 1 - impactAge / 0.08;
-        }
-        for (let j = 3; j >= 1 && lead > 0; j--) {
-          const t = lead - j * 0.075;
-          if (t <= ANTICIPATION) continue;
-          const ghost = swingPose(k, swingFrom ?? k.rest, t);
-          drawStageHammer(ctx, visual, {
-            ...ghost, length: poseLength(k, ghost), electric: 0, ghost: true, alpha: (0.46 - j * 0.11) * fade,
-          }, clock);
-        }
+      tellBlow(clock - struckAt);
+      if (!reduced && !view.recut) {
+        if (view.swing && !view.swing.isAuto) {
+          const fall = clamp((view.swing.t - ANTICIPATION) / (1 - ANTICIPATION), 0, 1) ** 2.7;
+          drawSweep(ctx, k, pose, poseLength(k, pose), fall, -1, view.swing.grade);
+        } else if (impactAge < RECOIL_TIME) drawSweep(ctx, k, pose, k.length, 1, clock - struckAt, lastHitGrade); // on the wall's clock: the hold must not freeze it
       }
       setForged(forgeStep(view, view.equippedHammer));
       skinBench(k, !view.split);
@@ -1041,6 +1018,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       if (near > 0) {
         if (aside) drawAside(ctx, visual, inHand, clock, stage, layout);
         else drawStageHammer(ctx, visual, inHand, clock);
+        if (!aside && !reduced && !view.swing && !view.split && impactAge > RECOIL_TIME) drawGlint(ctx, inHand, clock);
       }
       if (near > 0) benchHeat(ctx, pose, long);
       // the worn skin's own burst where the head landed
@@ -1236,11 +1214,12 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           if (!e.isAuto) lastHitGrade = e.grade;
           if (!e.isAuto) {
             impactAge = 0;
+            struckAt = clock;
             blowAt = e.grade === 'MISS' ? -99 : clock;
             blowTint = e.grade === 'GOOD' ? '#FFFFFF' : GRADE_COLOR[e.grade];
             cometTrail(view);
           }
-          starShare = e.isAuto ? 1 : commonShare(wornSkin());
+          starShare = e.isAuto ? 1 : 0; // the player's own blow has a flash of its own (hammerStrike.ts)
           onImpact(scene, e);
           starShare = 1;
           return;
@@ -1314,6 +1293,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           pendingSpawn = null;
           scene.note = '';
           impactAge = deniedAge = 99;
+          struckAt = -99;
           blowAt = -99;
           struck.fill(-99);
           chips.reset();

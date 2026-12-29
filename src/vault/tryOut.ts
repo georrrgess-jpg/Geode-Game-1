@@ -1,37 +1,36 @@
 /**
- * The stage of "My skins": the chosen skin alive on its stand, and the try-out, three blows on a pebble with the
- * skin's own trail and burst, for skins the player has as for those still missing. One canvas, made with the page.
+ * The try-out on the stage of the hammer room: three blows on a small rock with the skin's own trail and burst, or
+ * with the bare hammer, for what the player has as for what is still missing. It paints on the stage's own canvas.
  */
-import { hammerVisual } from '../game/balance';
 import { clamp, easeOutBack, easeOutCubic, lerp } from '../render/fxMath';
 import { drawGeodePreview } from '../render/geodeRenderer';
-import { drawHammerPreview, hammerDesign, type HammerPose } from '../render/hammerRenderer';
+import { hammerDesign, type HammerPose } from '../render/hammerRenderer';
 import type { HammerVisual } from '../shared/types';
 import { reducedMotion, type UiContext } from '../ui/dom';
-import { drawSkinImpact, drawStageHammer, setWornSkin, skinImageUrl, wornSkin } from './skinArt';
-import { SKIN_BOUNDS } from './skinBounds';
+import { drawSkinImpact, drawStageHammer, setWornSkin, wornSkin } from './skinArt';
 import { additive, bolt, rays, ring, setSkinStars, soft } from './skinFx';
 import { skinModule } from './skins';
 import { ready, tellMood } from './skins/_kit';
 import { starsOf } from './stars';
 import { BLOWS, EDGE, fitSwing, gripX, gripY, LONG, QUICK, SHORT, STONE, STONE_X, STONE_Y, swingAt, type Fit, type Moment } from './tryFit';
-import { load, paintSkin, skinPic } from './uiArt';
 
 const FADE = 0.14;
 
-const PLAIN: readonly [number, number, number, number] = [-0.02, 0, 0.6, 0.9];
-
 export interface TryOut {
-  /** Put a skin on the stand; null is the plain hammer. */
-  show(id: string | null): void;
+  /** What is tried: a skin over this hammer, or the hammer itself. */
+  show(id: string | null, visual: HammerVisual): void;
+  /** One frame of it, while `playing`. */
+  paint(c: CanvasRenderingContext2D, time: number, w: number, h: number): void;
   /** `quick`: one blow instead of three. Resolves when it is over, or was cut short. */
   play(quick: boolean): Promise<void>;
   readonly playing: boolean;
   stop(): void;
-  dispose(): void;
 }
 
-export function createTryOut(canvas: HTMLCanvasElement, ui: UiContext, half: () => number): TryOut {
+type Stand = (c: CanvasRenderingContext2D, time: number, w: number, h: number) => void;
+
+/** `stand` draws what it fades out of, and back into. */
+export function createTryOut(ui: UiContext, stand: Stand): TryOut {
   const { engine, sound } = ui;
   const mood = tellMood();
   let id: string | null = null;
@@ -55,31 +54,6 @@ export function createTryOut(canvas: HTMLCanvasElement, ui: UiContext, half: () 
     const done = over;
     over = null;
     done?.();
-  }
-
-  /** On its stand: every skin is drawn as large as its own outline allows, so none looks small. */
-  function stand(c: CanvasRenderingContext2D, time: number, w: number, h: number): void {
-    const cx = half() / 2;
-    const [boxW, boxH] = [Math.min(w, half()) * 0.88, h * 0.8];
-    const cy = h * 0.05 + boxH / 2;
-    if (id === null) {
-      drawHammerPreview(c, visual, cx, cy, boxH * 1.08, reducedMotion() ? 0 : time);
-      return;
-    }
-    const look = skinModule(id);
-    const b = SKIN_BOUNDS[id];
-    if (look && skinImageUrl(id) && ready(id, look.meta)) {
-      const [bx, by, bw, bh] = b?.[1] ?? PLAIN;
-      const size = Math.min(boxW / bw, boxH / bh);
-      paintSkin(c, id, cx - bx * size, cy - by * size, size, time, stars);
-      return;
-    }
-    // its parts are still on their way: the still holds the place
-    const pic = load(skinPic(id));
-    if (!pic.complete || !pic.naturalWidth) return;
-    const s = b?.[0] ?? [pic.naturalWidth, pic.naturalHeight, 0, 0, pic.naturalWidth, pic.naturalHeight, 1];
-    const k = Math.min(boxW / s[4], boxH / s[5]);
-    c.drawImage(pic, cx - (s[2] + s[4] / 2) * k, cy - (s[3] + s[5] / 2) * k, s[0] * k, s[1] * k);
   }
 
   function cracks(c: CanvasRenderingContext2D, x: number, y: number, r: number, n: number): void {
@@ -201,13 +175,9 @@ export function createTryOut(canvas: HTMLCanvasElement, ui: UiContext, half: () 
     }
   }
 
-  const drop = ui.art.add(canvas, (c, time, w, h) => {
+  function paint(c: CanvasRenderingContext2D, time: number, w: number, h: number): void {
     const dt = Math.min(0.05, Math.max(0, time - last));
     last = time;
-    if (at < 0) {
-      stand(c, time, w, h);
-      return;
-    }
     at += dt;
     if (at < FADE) {
       c.globalAlpha = 1 - at / FADE;
@@ -215,14 +185,15 @@ export function createTryOut(canvas: HTMLCanvasElement, ui: UiContext, half: () 
     }
     swing(c, time, w, h);
     if (at >= (quick ? SHORT : LONG)) finish();
-  }, 2);
+  }
 
   return {
-    show(next) {
+    paint,
+    show(next, look0) {
       const s = engine.state();
-      if (next !== id && at >= 0) finish();
+      if ((next !== id || look0 !== visual) && at >= 0) finish();
       id = next;
-      visual = hammerVisual(s.hammerLevel, s.equippedHammer);
+      visual = look0;
       stars = next ? starsOf(next, s.vault.owned[next] ?? 0) : 0;
       // asking also starts the loading of its parts
       const look = next ? skinModule(next) : undefined;
@@ -235,6 +206,7 @@ export function createTryOut(canvas: HTMLCanvasElement, ui: UiContext, half: () 
       room = null;
       landed = 0;
       at = 0;
+      last = Infinity;
       return new Promise((resolve) => (over = resolve));
     },
     get playing() {
@@ -242,10 +214,6 @@ export function createTryOut(canvas: HTMLCanvasElement, ui: UiContext, half: () 
     },
     stop: () => {
       if (at >= 0) finish();
-    },
-    dispose() {
-      finish();
-      drop();
     },
   };
 }

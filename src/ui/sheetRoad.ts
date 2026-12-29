@@ -3,6 +3,7 @@
  * anything is built and never changes; only the stops near the window exist, each moved to its place. The shape of a
  * stop says what kind of prize stands on it. Collecting happens on the road. Styles: road.css; the pictures: journeyArt.ts.
  */
+import { lookOf, wornLook } from '../buddy/skins';
 import { buddyModule } from '../buddy/cast';
 import { drawBuddyModule } from '../buddy/draw';
 import { ERAS, getHammer, getTier } from '../data/catalog';
@@ -913,13 +914,13 @@ export function createLevels(ctx: SheetContext): JourneyView {
     setClass(me, 'is-turned', info.level >= TOP_LEVEL || (info.level % 2 === 0 && landOf(info.level) !== landOf(info.level + 1)));
     railMe.style.transform = `translateY(${((p.y / ROAD_HEIGHT) * railHigh()).toFixed(1)}px)`;
     const lead = engine.state().buddies.lead ?? '';
-    if (lead === palKey) return;
-    palKey = lead;
+    if (lookOf(lead) === palKey) return;
+    palKey = lookOf(lead);
     const form = PALS.indexOf(lead);
     const pal = me.querySelector('.jl-me-pal')!;
     pal.textContent = '';
     const built = buddyModule(lead);
-    if (form >= 0) pal.append(spriteImg(`buddy/${form}-idle`, 'jl-pal'));
+    if (form >= 0 && !wornLook(lead)) pal.append(spriteImg(`buddy/${form}-idle`, 'jl-pal'));
     else if (built) {
       pal.append(ctx.canvas('jl-pal', (c, time, w, h) => {
         c.translate(w / 2, h * 0.9);
