@@ -12,12 +12,13 @@ import { passRewards } from '../pass/data';
 import { keysOwedFromV7, sanitizePass } from '../pass/save';
 import type { Reward, SaveState } from '../shared/types';
 import { mergeTitan, sanitizeTitan } from '../titan/save';
+import { mergeWardrobe, sanitiseWardrobe } from '../vault/capsule';
 import { mergeVault, sanitizeVault } from '../vault/model';
 import { KEY_REWARD, type VaultSave } from '../vault/types';
 
 type Raw = Record<string, unknown>;
 /** What another copy of the save adds to the one being played: never coins or levels, only things that are had once. */
-type Sections = Pick<SaveState, 'vault' | 'titan' | 'buddies' | 'forge' | 'chapters' | 'roadExtra'>;
+type Sections = Pick<SaveState, 'vault' | 'titan' | 'buddies' | 'forge' | 'chapters' | 'roadExtra' | 'wardrobe'>;
 interface Paid {
   keys: number;
   chests: number;
@@ -63,6 +64,7 @@ function claimsOf(raw: Raw, given: readonly string[]): Claims {
 const sectionsOf = (raw: Raw): Sections => ({
   vault: sanitizeVault(raw.vault), titan: sanitizeTitan(raw.titan, raw.tierCracks), buddies: buddiesOf(raw), forge: sanitiseForge(raw.forge),
   chapters: sanitiseChapters(raw.chapters), roadExtra: sanitiseRoadExtra(raw.roadExtra),
+  wardrobe: sanitiseWardrobe(raw.wardrobe),
 });
 
 /** Merges the other copy into the one being played, section by section: nothing is lost and nothing counts twice. */
@@ -70,6 +72,7 @@ const mergeSections = (mine: Sections, other: Sections): Sections => ({
   vault: mergeVault(mine.vault, other.vault), titan: mergeTitan(mine.titan, other.titan),
   buddies: mergeBuddies(mine.buddies, other.buddies), forge: mergeForge(mine.forge, other.forge),
   chapters: mergeChapters(mine.chapters, other.chapters), roadExtra: mergeRoadExtra(mine.roadExtra, other.roadExtra),
+  wardrobe: mergeWardrobe(mine.wardrobe, other.wardrobe),
 });
 
 /**
