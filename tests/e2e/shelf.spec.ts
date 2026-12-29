@@ -4,6 +4,7 @@ import { TUTORIAL_DONE } from '../../src/game/balance';
 import { defaultSave, SAVE_KEY } from '../../src/save/storage';
 import { saveToText } from '../../src/save/transfer';
 import type { SaveState } from '../../src/shared/types';
+import { LOOKS_WON } from './looks';
 
 /** The crystal cabinet and Settings: fixed rows, cards that fit, sound, and the save as text. */
 const SIZES = [[320, 568], [375, 667], [390, 745], [390, 844], [430, 932], [844, 390], [1280, 800]] as const;
@@ -14,7 +15,7 @@ function saveWith(found: number): SaveState {
   const ids = CRYSTALS.slice(0, found).map((c) => c.id);
   const places = Math.max(1, Math.min(9, Math.ceil((found + 1) / 6)));
   return {
-    ...defaultSave(), tutorial: TUTORIAL_DONE, dailyLast: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`,
+    ...defaultSave(), tutorial: TUTORIAL_DONE, wardrobe: LOOKS_WON, dailyLast: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`,
     tips: ['vault-intro', 'recut', 'fever', 'chest', 'goal', 'road', 'map', 'hammers', 'hire', 'fortune', 'shelf', 'skills', 'mastery', 'stars', 'dig'],
     totalCracks: 40 + found * 60, rockCount: 40 + found * 60, unlockedTier: places, selectedTier: places, artisanLevel: 5 + Math.floor(found / 2),
     discovered: Object.fromEntries(ids.map((id, i) => [id, [1, 7, 30][i % 3]!])),

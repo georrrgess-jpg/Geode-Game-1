@@ -276,7 +276,7 @@ test('with a Primordial in hand and three buddies at work a break measures no pa
     }
   });
   await open(page, undefined, {
-    hammerLevel: 95, luckLevel: 45, chiselLevel: 22, unlockedTier: 9, selectedTier: 5, artisanLevel: 46, totalCracks: 9500, rockCount: 9500,
+    hammerLevel: 95, luckLevel: 45, chiselLevel: 22, unlockedTier: 9, selectedTier: 5, wardrobe: LOOKS_WON, artisanLevel: 46, totalCracks: 9500, rockCount: 9500,
     tierCracks: [900, 900, 1100, 1200, 1300, 1300, 1400, 1100, 300],
     vault: { ...defaultSave().vault, owned: { dawnbreaker: 1 }, worn: 'dawnbreaker' },
     buddies: undefined, // an old save: its Buddy level brings all three
