@@ -231,7 +231,10 @@
 .tt-way i { position: relative; display: block; overflow: hidden; height: 20px; margin: 2px 2px 7px; border-radius: 10px; background: #8b6a4c; box-shadow: 0 0 0 2px var(--line); }
 .tt-way u { position: absolute; inset: 0; background: linear-gradient(180deg, #fff0b4, #ffc53f 55%, #d98a1a); }
 .tt-way small { font: 800 13px/1 var(--body); opacity: 0.6; }
-.tt-way .is-hit small { opacity: 1; }
+.tt-way .is-hit small, .tt-way .is-here small { opacity: 1; }
+.tt-way .is-here i { box-shadow: 0 0 0 2px var(--line), 0 0 0 5px #ff9a2e; }
+.tt-way .is-here small { color: #a8430a; font-size: 14px; }
+.tt-way .is-done i::after { content: ''; position: absolute; top: 50%; left: 50%; width: 5px; height: 10px; border: solid var(--line); border-width: 0 3px 3px 0; transform: translate(-50%, -60%) rotate(45deg); }
 .tt-panel .tt-buttons { display: flex; gap: 10px; margin-top: auto; }
 .tt-panel .tt-buttons .kb { flex: 1; min-width: 0; }
 .tt-panel .tt-buttons.is-stack { flex-direction: column; }

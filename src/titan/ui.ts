@@ -199,6 +199,8 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
   }
   const find = (tier: number): TitanEntry | null => engine.titan.view().titans.find((t) => t.tier === tier) ?? null;
   const later = (left: number, run: () => void): void => { after.push({ left, run }); };
+  /** By the clock on the wall, for a card that must come however slowly the picture runs. */
+  const surely = (seconds: number, run: () => void): void => { timers.push(window.setTimeout(run, seconds * 1000)); };
   function dropTimers(): void {
     for (const t of timers) window.clearTimeout(t);
     timers = [];
@@ -678,7 +680,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     const dues = duel!.paid();
     if (!r.won) {
       cue('duelLaugh');
-      later(calm() ? 0.2 : 1.3, () => showLost(r));
+      surely(calm() ? 0.2 : 1.3, () => { if (open && stop === 'ending') showLost(r); });
       return;
     }
     setClass(screen, 'is-breaking', true);
@@ -714,7 +716,7 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     // who has seen it often may go on with a tap
     later(1, () => { if (!shown) skip = card; });
     // should the picture stand still for any reason, the prize must not wait for it
-    later(6, card);
+    surely(6, card);
   }
 
   function panel(cls: string): HTMLElement {
@@ -818,10 +820,10 @@ export function createTitanScreen(layer: HTMLElement, ui: UiContext): TitanScree
     // how much of each plate you broke
     const way = el('div', 'tt-way', '', 'titan-way');
     way.append(...duel!.view().armour.map((left, i) => {
-      const node = el('span', left < 100 ? 'is-hit' : '', `<i><u></u></i><small>Part ${i + 1}</small>`);
+      const node = el('span', `${left < 100 ? 'is-hit' : ''}${left <= 0 ? ' is-done' : ''}${i === r.reached ? ' is-here' : ''}`, `<i><u></u></i><small>Part ${i + 1}</small>`);
       const fill = node.querySelector('u')!;
       fill.style.transform = `translateX(${-left}%)`;
-      animate(fill, [{ transform: 'translateX(-100%)' }, { transform: `translateX(${-left}%)` }], { duration: 380, delay: 200 + i * 260, easing: 'ease-out', fill: 'backwards' });
+      animate(fill, [{ transform: 'translateX(-100%)' }, { transform: `translateX(${-left}%)` }], { duration: 260, delay: i * 120, easing: 'ease-out', fill: 'backwards' });
       return node;
     }));
     card.append(title, way);
