@@ -208,7 +208,7 @@ const module: BuddyModule = {
 
       return play(s, {
         seconds: 6.4,
-        moments: [2.45, 3.85, 6.1],
+        moments: [2.45, 4.5, 6.1],
         glow: '#3CF0B4',
         colours: ['#EFFFF4', '#3CF0B4', '#58C8FF', '#FF8CD8'],
         cues: [
