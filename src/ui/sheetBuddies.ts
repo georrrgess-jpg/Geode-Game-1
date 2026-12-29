@@ -595,6 +595,7 @@ export const buddiesSheet: SheetFactory = (ctx) => {
       if (newest && part === 'all') {
         chosen = newest.buddy;
         part = 'looks';
+        trying = newest.id;
       }
       if (save().owned[chosen]) engine.meet(chosen);
       sync();

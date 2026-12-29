@@ -10,6 +10,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { TUTORIAL_DONE } from '../../src/game/balance';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
 import type { GeodeDebug, SaveState } from '../../src/shared/types';
+import { DEEDS_TOLD } from './looks';
 
 /** A break has this long, in seconds, to show everything before the next rock is prepared. */
 const BREAK = 1.6;
@@ -275,7 +276,7 @@ test('with a Primordial in hand and three buddies at work a break measures no pa
     }
   });
   await open(page, undefined, {
-    hammerLevel: 95, luckLevel: 45, chiselLevel: 22, unlockedTier: 9, selectedTier: 5, artisanLevel: 46, totalCracks: 9500, rockCount: 9500,
+    hammerLevel: 95, luckLevel: 45, chiselLevel: 22, unlockedTier: 9, selectedTier: 5, wardrobe: DEEDS_TOLD(), artisanLevel: 46, totalCracks: 9500, rockCount: 9500,
     tierCracks: [900, 900, 1100, 1200, 1300, 1300, 1400, 1100, 300],
     vault: { ...defaultSave().vault, owned: { dawnbreaker: 1 }, worn: 'dawnbreaker' },
     buddies: undefined, // an old save: its Buddy level brings all three

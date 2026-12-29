@@ -9,6 +9,7 @@ import { MAX_TIER, TIERS } from '../../src/data/catalog';
 import { TUTORIAL_DONE } from '../../src/game/balance';
 import { SAVE_KEY, defaultSave } from '../../src/save/storage';
 import type { GeodeDebug, SaveState } from '../../src/shared/types';
+import { DEEDS_TOLD } from './looks';
 
 /** Today's gift is taken: nothing opens over the bench. */
 function today(): string {
@@ -22,7 +23,7 @@ async function boot(page: Page, over: Partial<SaveState>): Promise<string[]> {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   const save: SaveState = {
-    ...defaultSave(Date.now()), tutorial: TUTORIAL_DONE, artisanLevel: 40, tips: ['vault-intro'], dailyLast: today(),
+    ...defaultSave(Date.now()), tutorial: TUTORIAL_DONE, artisanLevel: 40, tips: ['vault-intro'], dailyLast: today(), wardrobe: DEEDS_TOLD(),
     tierCracks: TIERS.map((t) => (t.tier === 3 ? 90 : 10)), totalCracks: 4_000, ...over,
   };
   await page.addInitScript(([key, value]) => {
