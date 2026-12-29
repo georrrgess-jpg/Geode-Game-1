@@ -401,7 +401,7 @@ const stormwing: BuddySkin = {
   id: 'stormwing',
   buddy: 'gearwing',
   name: 'Stormwing',
-  blurb: 'Keeps a thunderstorm in his chest and lets it out to work',
+  blurb: 'Keeps a thunderstorm in his chest and lets it out to work.',
   rarity: 'LEGENDARY',
   module,
   strike(ctx, x, y, age, r) {

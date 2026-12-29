@@ -436,7 +436,7 @@ const lanternmoth: BuddySkin = {
   id: 'lanternmoth',
   buddy: 'lamplighter',
   name: 'Lantern Moth',
-  blurb: 'In love with a lantern, and bumps into it every evening',
+  blurb: 'In love with a lantern, and bumps into it every evening.',
   rarity: 'EPIC',
   module,
   strike(ctx, x, y, age, r) {
