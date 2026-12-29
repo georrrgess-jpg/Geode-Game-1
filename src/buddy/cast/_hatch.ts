@@ -31,6 +31,8 @@ export interface Plan {
   moments: readonly [number, number, number];
   /** The light behind it all, and how strong at `t`. */
   glow: string;
+  /** The scene paints a whole sky: the light behind would only cost paint under it. */
+  sky?: boolean;
   colours: readonly string[];
   cues: readonly Cue[];
   /** Two layers: the scene behind the grains and, if wanted, what stands before them. */
@@ -290,7 +292,7 @@ export function play(s: HatchStage, plan: Plan): ScenePlayer {
       ctx.scale(h.k, h.k);
       const r = 96;
       ctx.globalAlpha = 0.5;
-      ctx.drawImage(h.glowSprite, -r, -58 - r, r * 2, r * 2);
+      if (!plan.sky) ctx.drawImage(h.glowSprite, -r, -58 - r, r * 2, r * 2);
       ctx.globalAlpha = alpha;
       plan.draw(h, show);
       ctx.globalAlpha = 1;

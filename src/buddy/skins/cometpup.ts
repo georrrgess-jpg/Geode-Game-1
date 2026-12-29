@@ -4,6 +4,7 @@ import { sprite } from '../../render/sprites';
 import { acting, clamp, CUSHION, easeInOut, easeOutBack, easeOutCubic, jolt, play, SEAT, span, TAU, type Hatch } from '../cast/_hatch';
 import { breath, FOLDED, habit, hold, smooth, type BuddyModule, type SetPart } from '../cast/_kit';
 import { partsOf } from '../cast/_kitNew';
+import { turning } from './_sky';
 import type { BuddySkin } from './types';
 
 type Row = [dx: number, dy: number, turn: number, sx: number, sy: number];
@@ -149,8 +150,7 @@ const cometpup: BuddyModule = {
       const stars = Array.from({ length: 30 }, (_, i) => ({
         x: (((i * 0.7549) % 1) * 2 - 1) * half, y: top + ((i * 0.5698 + 0.2) % 1) * -top * 0.8, r: 0.1 + 0.24 * ((i * 0.71) % 1) ** 2, p: i * 1.3,
       }));
-      const night = down(top, 0, [[0, '#050926'], [0.5, '#122064'], [0.85, '#3A3CA8'], [1, '#6C5CD0']]);
-      const bright = down(top, 0, [[0, '#1C1668'], [0.38, '#4C34C0'], [0.66, '#9C5CE8'], [0.86, '#F49CDC'], [1, '#FFDCE8']]);
+      const sky = turning(ctx, top, 0, [[0, '#050926'], [0.5, '#122064'], [0.85, '#3A3CA8'], [1, '#6C5CD0']], [[0, '#1C1668'], [0.38, '#4C34C0'], [0.66, '#9C5CE8'], [0.86, '#F49CDC'], [1, '#FFDCE8']]);
       const hills = [
         { y: [-60, -84, -58, -40, -62, -92, -64], dark: down(-92, 0, [[0, '#2C3488'], [1, '#4048A4']]), lit: down(-92, 0, [[0, '#A884F0'], [1, '#F0C4F4']]) },
         { y: [-18, -28, -20, -13, -17, -27, -20], dark: down(-28, low, [[0, '#7C94E4'], [0.2, '#4C5CB4'], [1, '#1A2260']]), lit: down(-28, low, [[0, '#FFFFFF'], [0.2, '#C4E2FF'], [1, '#5C84E0']]) },
@@ -198,6 +198,7 @@ const cometpup: BuddyModule = {
         seconds: 5.6,
         moments: [0.8, 2.7, 5.5],
         glow: '#5CB8FF',
+        sky: true,
         colours: ['#FFFFFF', '#7CE4FF', '#3C8CFF', '#FFE27A', '#A88CFF'],
         cues: [
           [0.05, (h) => h.stage.sound('introDusk')],
@@ -246,7 +247,10 @@ const cometpup: BuddyModule = {
             }
             ctx.globalAlpha = was;
           };
-          layer(night, bright, () => ctx.fillRect(-half, top, half * 2, low - top));
+          ctx.globalAlpha = was * come;
+          ctx.fillStyle = sky(day);
+          ctx.fillRect(-half, top, half * 2, -8 - top); // (the snow covers the rest)
+          ctx.globalAlpha = was;
           if (day > 0) {
             // northern lights, three veils that sway
             ctx.globalCompositeOperation = 'lighter';
@@ -276,8 +280,8 @@ const cometpup: BuddyModule = {
           if (far > 0 && far < 1) one(-half - 20 + (half * 2 + 60) * far, -168 + 78 * far * far, 0.2 + 0.5 * far, 0.55, hold(far, 0.1));
           for (const q of hills) layer(q.dark, q.lit, () => ridge(q.y));
           if (day > 0) {
-            h.shine(0, -70, 120, 0.42 * day, 0);
-            h.pic('buddy/cometpup_halo', 0, -8, t * 0.12, 1.35, undefined, 0.8 * day * (1 - 0.35 * span(t, OPEN + 0.7, OPEN + 1.4)), 0, -62);
+            const burst = 1 - span(t, OPEN + 0.4, OPEN + 0.8);
+            if (burst > 0) h.pic('buddy/cometpup_halo', 0, -8, t * 0.12, 0.9, undefined, burst, 0, -62);
           }
           h.cushion(jolt(t, BANG, 0.45, 3));
 
@@ -304,7 +308,7 @@ const cometpup: BuddyModule = {
             // the stone: hot blue from inside, three knocks, and it is in pieces
             const knock = KNOCK.reduce((a, on) => a + jolt(t, on, 0.28, 3), 0);
             const hot = clamp(KNOCK.reduce((a, on) => a + 0.33 * easeOutCubic(span(t, on, on + 0.15)), 0), 0, 1);
-            h.shine(0, Y, 62 + 40 * hot, 0.35 + 0.6 * hot, 1);
+            h.shine(0, Y, 56 + 24 * hot, (0.35 + 0.6 * hot) * (1 - gone), 1);
             const flat = jolt(t, BANG, 0.35, 2);
             for (const side of gone > 0 ? [-1, 1] : [0]) {
               ctx.save();

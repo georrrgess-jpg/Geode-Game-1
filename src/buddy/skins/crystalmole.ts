@@ -196,8 +196,8 @@ const crystalmole: BuddyModule = {
         set('starsglint', 3, -48, t * 2);
         size(gem, 0);
       }, {
-        idle: { ...own, spikes: FOLDED, crown: tuft, lids: eyes, grin: FOLDED },
-        cheer: { ...crystalmole.poses.cheer, aura: [0, 0, 0], lids: FOLDED },
+        idle: { ...own, halo: FOLDED, spikes: FOLDED, crown: tuft, lids: eyes, grin: FOLDED },
+        cheer: { ...crystalmole.poses.cheer, halo: FOLDED, aura: [0, 0, 0], lids: FOLDED },
       });
       const jewel = (i: number, x: number, y: number, r: number, turn: number, alpha = 1): void => {
         const img = s.sprite('buddy/crystalmole_gems') as HTMLImageElement | null;
@@ -215,6 +215,7 @@ const crystalmole: BuddyModule = {
         seconds: 5.8,
         moments: [1.5, 2.9, 5.7],
         glow: '#B060FF',
+        sky: true,
         colours: HUES,
         cues: [
           [0.02, (h) => h.stage.sound('vaultHush')],
@@ -259,9 +260,9 @@ const crystalmole: BuddyModule = {
           const dark = easeInOut(span(t, 0, 0.45));
           ctx.globalAlpha = was * dark * 0.95;
           ctx.fillStyle = cave;
-          ctx.fillRect(-half, top, half * 2, low - top);
+          if (lit < 1) ctx.fillRect(-half, top, half * 2, low - top);
           if (lit > 0) {
-            ctx.globalAlpha = was * lit * 0.92;
+            ctx.globalAlpha = was * lit;
             ctx.fillStyle = hall;
             ctx.fillRect(-half, top, half * 2, low - top);
             ctx.globalCompositeOperation = 'lighter';

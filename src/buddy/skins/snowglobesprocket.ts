@@ -174,14 +174,15 @@ const snowglobesprocket: BuddyModule = {
         size(glint, 1.8 * hold(span(at, SHAKE + 0.5, SHAKE + 0.95), 0.3));
         set('starsglint', 0, -15, t * 2);
       }, {
-        idle: { ...own, starsflake: FOLDED, starsflakeB: FOLDED, lids: eyes, grin: FOLDED },
-        cheer: { ...snowglobesprocket.poses.cheer, starsflake: FOLDED, starsflakeB: FOLDED, aura: [0, 0, 0], lids: FOLDED },
+        idle: { ...own, halo: FOLDED, starsflake: FOLDED, starsflakeB: FOLDED, lids: eyes, grin: FOLDED },
+        cheer: { ...snowglobesprocket.poses.cheer, halo: FOLDED, starsflake: FOLDED, starsflakeB: FOLDED, aura: [0, 0, 0], lids: FOLDED },
       });
 
       return play(s, {
         seconds: 5,
         moments: [1.2, 2.9, 4.9],
         glow: '#9CD0FF',
+        sky: true,
         colours: ['#FFFFFF', '#BCE4FF', '#FF5A6A', '#FFD27A'],
         cues: [
           [0.02, (h) => h.stage.sound('radiantHush')],
@@ -212,13 +213,13 @@ const snowglobesprocket: BuddyModule = {
           const come = easeInOut(span(t, 0, 0.4));
           ctx.globalAlpha = was * come * 0.96;
           ctx.fillStyle = dusk;
-          ctx.fillRect(-half, top, half * 2, low - top);
+          ctx.fillRect(-half, top, half * 2, -1 - top); // (the snow covers the rest)
           // the town comes up out of the snow, once the storm is over
           const born = span(t, BANG, BANG + 0.3);
           if (born > 0) {
             ctx.globalAlpha = was;
             const up = easeOutBack(span(t, BANG + 0.05, BANG + 0.6), 1.3);
-            h.pic('buddy/snowglobesprocket_halo', 0, MID - 6 + 64, 0.12 * t, 1.5 * up, undefined, 0.8, 0, -64);
+            h.pic('buddy/snowglobesprocket_halo', 0, MID - 6 + 64, 0.12 * t, 1.15 * up, undefined, 0.9, 0, -64);
             const lamps = 0.55 + 0.45 * span(t, SHAKE + 0.45, SHAKE + 0.7);
             for (const x of [-1, 1]) {
               h.pic('buddyhatch/snowglobesprocket_town', x * 62, -34 + 80 * (1 - up), 0, x * 1.2, 1.2, 1, 0, 0);
