@@ -413,10 +413,12 @@ export function createLevels(ctx: SheetContext): JourneyView {
     svg.setAttribute('height', String(h));
     svg.setAttribute('class', 'jl-leg');
     svg.style.setProperty('--stone', LANDS[landOf(level) - 1]!.path);
+    svg.style.setProperty('--gem', LANDS[landOf(level) - 1]!.gem);
     svg.style.transform = `translate(${left}px, ${yOf(level) - h}px)`;
     const d = trace(list);
     svg.innerHTML = `<path class="p-ink" d="${d}"/><path class="p-kerb" d="${d}"/><path class="p-bed" d="${d}"/><path class="p-joint" d="${d}"/>` +
-      `<path class="p-lit" pathLength="100" d="${d}"/><path class="p-shine" pathLength="100" d="${d}"/>`;
+      `<path class="p-lit" pathLength="100" d="${d}"/><path class="p-shine" pathLength="100" d="${d}"/>` +
+      `<path class="p-set" d="${d}"/><path class="p-gem" d="${d}"/><path class="p-star" d="${d}"/>`;
     paths.append(svg);
     const leg: Leg = { node: svg, lit: svg.querySelector('.p-lit')!, shine: svg.querySelector('.p-shine')!, key: -1 };
     return leg;
@@ -425,6 +427,7 @@ export function createLevels(ctx: SheetContext): JourneyView {
     const p = walked(level);
     if (p === leg.key) return;
     leg.key = p;
+    leg.node.classList.toggle('is-walked', p >= 1);
     for (const line of [leg.lit, leg.shine]) {
       line.style.strokeDasharray = `${(p * 100).toFixed(1)} 200`;
       line.style.display = p > 0 ? '' : 'none';
@@ -439,7 +442,7 @@ export function createLevels(ctx: SheetContext): JourneyView {
     row.textContent = '';
     row.style.setProperty('--x', `${xOf(level)}px`);
     row.style.setProperty('--base', `${base}px`);
-    row.style.setProperty('--room', `${right ? xOf(level) - base / 2 - 18 : wide - RAIL - xOf(level) - base / 2 - 18}px`);
+    row.style.setProperty('--room', `${right ? xOf(level) - base / 2 - 24 : wide - RAIL - xOf(level) - base / 2 - 24}px`);
     const stop = button('jl-stop', '', `road-stop-${level}`, () => {
       const now = stateOf(level);
       if (now === 'ready') take(level);
@@ -457,7 +460,7 @@ export function createLevels(ctx: SheetContext): JourneyView {
     }
     if (state !== 'start') {
       const prize = prizePicture(s.art, 'jl-prize', s.own);
-      const box = el('span', 'jl-prize-box');
+      const box = el('span', state === 'collected' ? 'jl-prize-box' : 'jl-prize-box is-cased');
       box.append(prize);
       if (s.base === 'crown' && s.art !== 'title') box.append(spriteImg(`rank/${RANKS.findIndex((r) => r.level === level) + 1}`, 'jl-mark'));
       look.append(box);

@@ -146,6 +146,13 @@ export function createPlaces(ctx: SheetContext): JourneyView {
     hill.append(...flanks(b, b.n));
   }
   fetchClouds();
+  // the card stands in the same frame of brass, walnut and felt as the desk of the Vault
+  void loadPack('vault-desk9').then(() => {
+    for (const part of ['panel', 'tray']) {
+      const url = spriteUrl(`vault/desk9_${part}`);
+      if (url) node.style.setProperty(`--${part}`, `url("${url}")`);
+    }
+  });
   void loadPack('land-cloud').then(() => {
     for (const part of ['cliff', 'rim', 'strip1', 'strip2']) {
       const url = spriteUrl(`land/cloud_${part}`);
@@ -169,7 +176,11 @@ export function createPlaces(ctx: SheetContext): JourneyView {
     far.style.cssText = `top:${y}px;left:${x}%;transform:scale(${size})`;
     world.append(far);
   }
-  world.append(hill, way, isles);
+  /** Two lights that run along the last stretch of the way you have come. */
+  const lights = [0, 1].map(() => el('i', 'jp-light'));
+  const lane = el('div', 'jp-lane');
+  lane.append(...lights);
+  world.append(hill, way, lane, isles);
   scroller.append(world);
   const card = el('section', 'jp-card', '', 'place-card');
   const panel = el('section', 'jp-panel');
@@ -232,6 +243,10 @@ export function createPlaces(ctx: SheetContext): JourneyView {
     const label = el('span', 'jp-label', '<b></b>');
     label.querySelector('b')!.textContent = t.place;
     if (open) label.insertAdjacentHTML('beforeend', `<span class="jp-stars">${Array.from({ length: 5 }, (_, i) => starIcon('', i >= stars)).join('')}</span>`);
+    if (!open) {
+      const cost = next ? price() : t.unlockCost;
+      if (cost) label.insertAdjacentHTML('beforeend', `<span class="jp-price">${lockIcon()}${formatNum(cost)}</span>`);
+    }
     b.append(label);
     return b;
   };
@@ -241,6 +256,9 @@ export function createPlaces(ctx: SheetContext): JourneyView {
     return [tier <= s.unlockedTier, tier === s.unlockedTier + 1, tier === s.selectedTier, masteryProgress(s.tierCracks[tier - 1] ?? 0).stars, t?.rank, awake(t)].join('|');
   };
 
+  /** How far the way is gold, and the lights that run on it. */
+  let lit = -1;
+  let runs: Array<Animation | undefined> = [];
   /** The path from island to island, gold as far as you have come and saved. */
   const drawWay = (): void => {
     const pt = (tier: number): [number, number] => [xOf(tier), yOf(tier) + 30];
@@ -253,20 +271,36 @@ export function createPlaces(ctx: SheetContext): JourneyView {
     const [lx, ly] = pt(COUNT);
     d += `C${lx} ${ly - 80} ${wide / 2} ${PEAK + 40} ${wide / 2} ${PEAK - 30}`;
     const legs = COUNT;
-    way.innerHTML = `<svg width="${wide}" height="${PLACES_HEIGHT}" viewBox="0 0 ${wide} ${PLACES_HEIGHT}" aria-hidden="true"><path class="w-ink" d="${d}"/><path class="w-kerb" d="${d}"/><path class="w-bed" d="${d}"/><path class="w-lit" d="${d}"/><path class="w-dots" d="${d}"/></svg>`;
+    way.innerHTML = `<svg width="${wide}" height="${PLACES_HEIGHT}" viewBox="0 0 ${wide} ${PLACES_HEIGHT}" aria-hidden="true"><path class="w-glow" d="${d}"/><path class="w-ink" d="${d}"/><path class="w-kerb" d="${d}"/><path class="w-bed" d="${d}"/><path class="w-lit" d="${d}"/><path class="w-dots" d="${d}"/><path class="w-shine" d="${d}"/></svg>`;
     const line = way.querySelector<SVGPathElement>('.w-lit')!;
     const total = line.getTotalLength();
     // where each island stands along the line: the legs are alike but for the last
     const leg = (total - 150) / (legs - 1);
     line.dataset.leg = String(leg);
     way.style.transform = `translateX(${left}px)`;
+    lane.style.transform = `translateX(${left}px)`;
+    lit = -1;
     paintWay();
   };
   const paintWay = (): void => {
     const line = way.querySelector<SVGPathElement>('.w-lit');
     if (!line) return;
     const done = (engine.state().unlockedTier - 1 + savings()) * Number(line.dataset.leg);
-    line.style.strokeDasharray = `${done.toFixed(0)} 9999`;
+    if (Math.abs(done - lit) < 1) return;
+    way.querySelectorAll<SVGPathElement>('.w-lit, .w-glow, .w-shine').forEach((l) => { l.style.strokeDasharray = `${done.toFixed(0)} 9999`; });
+    // (the way hardly changes while the page is open: the lights set out anew only when it has grown by a step)
+    if (lit >= 0 && done - lit < 8) return;
+    lit = done;
+    runs.forEach((r) => r?.cancel());
+    const leg = Number(line.dataset.leg);
+    if (reducedMotion() || done < 40) return;
+    const from = Math.max(0, done - leg * 2.4);
+    const steps = Array.from({ length: 41 }, (_, i) => {
+      const p = line.getPointAtLength(from + ((done - from) * i) / 40);
+      return { transform: `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`, opacity: i < 4 ? i / 4 : i > 36 ? (40 - i) / 4 : 1 };
+    });
+    const time = Math.max(1600, (done - from) * 13);
+    runs = lights.map((l, i) => l.animate?.(steps, { duration: time, delay: (-i * time) / 2, iterations: Infinity }));
   };
 
   // ---------------------------------------------------------------- the card
