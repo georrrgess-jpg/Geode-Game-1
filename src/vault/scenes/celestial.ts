@@ -66,8 +66,10 @@ const scene: VaultScene = {
         } else {
           const q = t - ARRIVE;
           s.light(q < 0.2 ? 0.35 : 0);
-          fx.rays({ x: home.x, y: home.y, r: Math.max(s.w, s.h) * 0.6, color: 'prism', alpha: 0.55, speed: 0.16, n: 18 }, Math.max(0.5, 1 - q));
-          fx.glow(home.x, home.y, 165 * u, '#7fe6ff', 0.4);
+          // the sky, the wide rays and the glow would be too much paint at once: these two grow as the sky is gone
+          const clear = easeOut(clamp01((q - 1.15) / 0.5));
+          fx.rays({ x: home.x, y: home.y, r: Math.max(s.w, s.h) * (0.44 + 0.16 * clear), color: 'prism', alpha: 0.55, speed: 0.16, n: 18 }, Math.max(0.5, 1 - q));
+          if (clear > 0) fx.glow(home.x, home.y, 165 * u, '#7fe6ff', 0.4 * clear);
           s.plinth(clamp01(q / 0.3));
           const grow = clamp01(q / 0.36);
           s.skin.draw(home.x, home.y, home.size * (0.7 + 0.3 * easeOut(grow) + 0.06 * Math.sin(grow * Math.PI)), t);

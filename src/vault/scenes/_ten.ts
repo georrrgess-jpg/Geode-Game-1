@@ -379,6 +379,7 @@ export function createTen({ stage, ui, finds, best, sceneOf, pause, look }: TenO
         const { card } = geo;
         const full = card * 1.12;
         if (!landed) {
+          stage.door.stay();
           stage.door.at(t);
           if (!clock.skipped) cues(t);
           base.dim(0.55 * easeInOut(clamp01((t - FIRST - 0.5) / 0.8)));

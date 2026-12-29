@@ -24,7 +24,6 @@ import {
   drawHero, paintFind, shellLeft, soft, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, revealColor, splitHold,
   stepAt, drawFindShade, type Reveal,
 } from './fxReveal';
-import { drawOutlines, outlined } from './fxRarity';
 import { warmGrades } from './fxGrade';
 import { warmPay } from './fxPay';
 import { warmWords } from './fxShowcase';
@@ -244,10 +243,6 @@ export class Rehearsal {
         drawGeodeFront(ctx, o);
       }
       if (u < 0) paintFind('skin', ctx, stage, rv, t, layout.width, calm);
-      if (outlined(rv, t, calm)) {
-        drawOutlines(ctx, stage, layout.width, o, 0, { x, y, angle: 0 }, stage.hammer.length, `${visual}|${wornSkin()}`, t - rv.hold, (c, px, py) =>
-          drawStageHammer(c, visual, { x: px, y: py, angle: 0, length: stage.hammer.length, squash: 1, stretch: 1, flash: 0, electric: 0 }, 0));
-      }
       drawRevealFront(ctx, stage, rv, t, live.time, calm);
       drawBreakFront(ctx, stage, rv, t, g.tier, false, calm, layout.width);
       drawFindShade(ctx, stage, rv, t);
@@ -344,6 +339,12 @@ export class Rehearsal {
           if (k === 19) this.known = skin;
         });
       }
+      // and its swing: what flies off the head comes only while it whips over
+      steps.push(() => {
+        for (let k = 0; k < 9; k++) {
+          drawStageHammer(ctx, visual, { x, y, angle: 1.5 - k * 0.32, length: stage.hammer.length, squash: 1, stretch: 1, flash: 0, electric: 0 }, live.time + 20 + k / 60);
+        }
+      });
     }
     // what other modules have left with rehearse()
     const own = { ctx, view, stage, layout, r, calm };

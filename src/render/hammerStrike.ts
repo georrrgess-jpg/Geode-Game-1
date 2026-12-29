@@ -464,7 +464,7 @@ function flame(ctx: Ctx, w: number, h: number, lean: number, color: string): voi
 
 const FAN = ['#FF4E63', '#FFA62E', '#FFE75A', '#5CF08A', '#4CC4FF', '#B982FF'];
 /** Gone before the find stands up. */
-const SIGN = 0.34;
+const SIGN = 0.27;
 
 /** About the point of contact (0, 0); `t` seconds since, `R` its radius. */
 function sign(ctx: Ctx, id: HammerId, t: number, R: number): void {

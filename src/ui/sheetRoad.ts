@@ -4,6 +4,7 @@
  * stop says what kind of prize stands on it. Collecting happens on the road. Styles: road.css; the pictures: journeyArt.ts.
  */
 import { lookOf, wornLook } from '../buddy/skins';
+import { reachOf } from '../buddy/portrait';
 import { buddyModule } from '../buddy/cast';
 import { drawBuddyModule } from '../buddy/draw';
 import { ERAS, getHammer, getTier } from '../data/catalog';
@@ -922,9 +923,11 @@ export function createLevels(ctx: SheetContext): JourneyView {
     const built = buddyModule(lead);
     if (form >= 0 && !wornLook(lead)) pal.append(spriteImg(`buddy/${form}-idle`, 'jl-pal'));
     else if (built) {
+      const reach = reachOf(built); // (some looks are larger than the window)
       pal.append(ctx.canvas('jl-pal', (c, time, w, h) => {
         c.translate(w / 2, h * 0.9);
-        c.scale(h / 140, h / 140);
+        const k = Math.min(h / 140, (w * 0.45) / Math.max(reach.left, reach.right), (h * 0.84) / reach.tall);
+        c.scale(k, k);
         drawBuddyModule(c, built, 'idle', 'idle', 1, time);
       }));
     }
