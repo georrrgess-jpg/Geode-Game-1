@@ -5,6 +5,7 @@
  *
  * Every node that flies is made once and only moved, so ten quick buys cost no more than one.
  */
+import { lookOf } from '../buddy/skins';
 import { buddyFullBonus, FORTUNE_STAR_STEP, MILESTONE_EVERY, MILESTONE_GEMS, rarePercent } from '../game/balance';
 import { hasSprite } from '../render/sprites';
 import { ANSWER_GAP, ANSWER_WAIT, ownerSpot } from '../render/upgradeAnswer';
@@ -57,8 +58,9 @@ export const leadForm = (engine: Engine): number => engine.view().buddyForm;
 
 /** The picture of the buddy who stands on the bench. Levels never change it: only another lead does. */
 export function leadPicture(engine: Engine): string {
-  const still = `buddy/${engine.view().lead ?? 'pip'}_still`;
-  return hasSprite(still) ? still : `buddy/${leadForm(engine)}-idle`;
+  const lead = engine.view().lead ?? 'pip';
+  for (const who of [lookOf(lead), lead]) if (hasSprite(`buddy/${who}_still`)) return `buddy/${who}_still`;
+  return `buddy/${leadForm(engine)}-idle`;
 }
 
 /** Where this stands, or the first of the others that is on the screen: small shells hide parts of a card. */

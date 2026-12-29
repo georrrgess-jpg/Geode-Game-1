@@ -8,26 +8,28 @@ import { spriteArrived, drawSprite, hasSprite, preloadSprites, spriteUrl } from 
 import { boostIcon, chestIcon, coinIcon, crystalsIcon, gemIcon, geodeIcon, hammerIcon, lanternIcon, shardIcon, starIcon, streakIcon, xpIcon } from '../ui/icons';
 import { drawBuddyPreview } from '../render/buddyArt';
 import { standIn } from '../render/standin';
-import { buddyModule } from './cast';
+import { moduleOf } from './cast';
 import { buddyReady, drawBuddyModule, extentOf, gild, type BuddyShow, FORESHORTEN, LIGHT, SWUNG } from './draw';
 import { masteryStep } from './mastery';
 import { masteryLook, TRICK_FROM, TRICK_TIME } from './stage';
+import { lookOf, type LookRarity } from './skins';
 import type { BuddyModule } from './types';
 import { getBuddy, OLD_FORMS, type BuddyDef, type BuddyId, type BuddyRarity, type PerkKind } from './roster';
 
 /** Dark, main, light: the style guide's six rarities, with atlas in the colours of Celestial. */
-export const HUE: Readonly<Record<BuddyRarity, readonly [string, string, string]>> = {
+export const HUE: Readonly<Record<LookRarity, readonly [string, string, string]>> = {
   COMMON: ['#4B4038', '#B9AFA3', '#F1EADF'],
   RARE: ['#0C2F72', '#3F9DFF', '#BDE3FF'],
   EPIC: ['#3B1066', '#B05CF5', '#EBCBFF'],
   LEGENDARY: ['#8A3A06', '#FFB62E', '#FFF0B4'],
   CELESTIAL: ['#0B2A5C', '#7FE6FF', '#FFFFFF'],
+  PRIMORDIAL: ['#5A0A1E', '#FF7A3D', '#FFE9C2'],
 };
-export const RARITY_WORD: Readonly<Record<BuddyRarity, string>> = {
-  COMMON: 'Common', RARE: 'Rare', EPIC: 'Epic', LEGENDARY: 'Legendary', CELESTIAL: 'Celestial',
+export const RARITY_WORD: Readonly<Record<LookRarity, string>> = {
+  COMMON: 'Common', RARE: 'Rare', EPIC: 'Epic', LEGENDARY: 'Legendary', CELESTIAL: 'Celestial', PRIMORDIAL: 'Primordial',
 };
 /** Puts --hue, --hue-dark and --hue-light on whatever is about this rarity. */
-export function wearHue(node: HTMLElement, rarity: BuddyRarity): void {
+export function wearHue(node: HTMLElement, rarity: LookRarity): void {
   const [dark, main, light] = HUE[rarity];
   node.dataset.rarity = rarity;
   node.style.setProperty('--hue', main);
@@ -43,10 +45,13 @@ const PERK: Readonly<Record<PerkKind, () => string>> = {
 export const perkIcon = (id: BuddyId): string => PERK[getBuddy(id).perk.kind]();
 
 const formOf = (id: BuddyId): number => OLD_FORMS.findIndex((f) => f.id === id);
+/** Undefined for the look he wears, null for his own, or the id of a look to show him in. */
+export type Look = string | null | undefined;
+const pictureId = (id: BuddyId, look: Look): string => (look === undefined ? lookOf(id) : look ?? id);
 
 /** The picture that stands for him while he stands still, or null when there is none. */
-function stillName(id: BuddyId): string | null {
-  if (hasSprite(`buddy/${id}_still`)) return `buddy/${id}_still`;
+function stillName(id: BuddyId, look?: Look): string | null {
+  for (const who of [pictureId(id, look), id]) if (hasSprite(`buddy/${who}_still`)) return `buddy/${who}_still`;
   const form = formOf(id);
   return form >= 0 && hasSprite(`buddy/${form}-idle`) ? `buddy/${form}-idle` : null;
 }
@@ -79,11 +84,11 @@ function put(box: HTMLElement, name: string): void {
 }
 
 /** A square with the buddy in it, `px` wide. `shade` shows only his shape, for somebody still to be met. */
-export function buddyPortrait(id: BuddyId, px: number, o: { shade?: boolean } = {}): HTMLElement {
+export function buddyPortrait(id: BuddyId, px: number, o: { shade?: boolean; look?: Look } = {}): HTMLElement {
   const box = document.createElement('span');
   box.className = `bd-pic${o.shade ? ' is-shade' : ''}`;
   box.style.width = box.style.height = `${px}px`;
-  const name = stillName(id);
+  const name = stillName(id, o.look);
   // nobody has seen him yet, not even his shape: his egg keeps the place
   if (!name) box.classList.add('is-egg');
   put(box, name ?? eggName(getBuddy(id).rarity));
@@ -109,13 +114,14 @@ export function eggPicture(rarity: BuddyRarity, bowl = true): HTMLElement {
 }
 
 /** Everything he is drawn with, decoded. */
-export const partsReady = (id: BuddyId): Promise<void> =>
-  buddyModule(id) ? preloadSprites(`buddy/${id}_`) : preloadSprites(stillName(id) ?? eggName(getBuddy(id).rarity));
+export const partsReady = (id: BuddyId, look?: Look): Promise<void> =>
+  moduleOf(id, look) ? preloadSprites(`buddy/${pictureId(id, look)}_`) : preloadSprites(stillName(id, look) ?? eggName(getBuddy(id).rarity));
 
 /** His still, his old form or his egg, feet at (0, 0), `size` high. */
-export function drawStill(ctx: CanvasRenderingContext2D, id: BuddyId, size: number): void {
+export function drawStill(ctx: CanvasRenderingContext2D, id: BuddyId, size: number, look?: Look): void {
   const form = formOf(id);
-  if (hasSprite(`buddy/${id}_still`) && drawSprite(ctx, `buddy/${id}_still`, 0, -size * 0.55, size * 1.2)) return;
+  const still = stillName(id, look);
+  if (still && drawSprite(ctx, still, 0, -size * 0.55, size * 1.2)) return;
   if (form >= 0 && drawSprite(ctx, `buddy/${form}-idle`, 0, -size * 0.55, size * 1.2)) return;
   if (drawSprite(ctx, eggName(getBuddy(id).rarity), 0, -size * 0.42, size)) return;
   drawBuddyPreview(ctx, Math.max(0, form), 0, -size * 0.6, size * 1.2, 0);
@@ -195,8 +201,8 @@ export function reachOf(m: BuddyModule, outfit = true): Reach {
 const NOBODY: Reach = { left: 60, right: 60, up: 112, tall: 100, wide: 100, sweep: 60 };
 
 /** The size (px for 100 drawn units) at which he fits a room of w by h with his arms up and a hop, whichever way he looks; with `tricks`, his trick too. */
-export function fitFigure(id: BuddyId, w: number, h: number, most: number, tricks = false): number {
-  const m = buddyModule(id);
+export function fitFigure(id: BuddyId, w: number, h: number, most: number, tricks = false, look?: Look): number {
+  const m = moduleOf(id, look);
   const r = m ? reachOf(m) : NOBODY;
   if (m && tricks) {
     // with room for the gold light about him and for leaning
@@ -208,14 +214,13 @@ export function fitFigure(id: BuddyId, w: number, h: number, most: number, trick
 }
 
 /** How much of the card's picture somebody may fill: the rarer, the more. */
-const SHARE: Readonly<Record<BuddyRarity, number>> = { COMMON: 0.72, RARE: 0.77, EPIC: 0.82, LEGENDARY: 0.88, CELESTIAL: 1 };
+const SHARE: Readonly<Record<LookRarity, number>> = { COMMON: 0.72, RARE: 0.77, EPIC: 0.82, LEGENDARY: 0.88, CELESTIAL: 1, PRIMORDIAL: 1 };
 /** While his arms are out to the sides he may make himself this small (Figure.room). */
 const DUCK = 0.78;
 
 /** His size on the prize card, in a picture of w by h. Only the rarest may lift his arms into the `over` px above it, behind his name. */
-export function fitCard(id: BuddyId, w: number, h: number, over: number, outfit = false): number {
-  const m = buddyModule(id);
-  const { rarity } = getBuddy(id);
+export function fitCard(id: BuddyId, w: number, h: number, over: number, outfit = false, look?: Look, rarity: LookRarity = getBuddy(id).rarity): number {
+  const m = moduleOf(id, look);
   const r = m ? reachOf(m, outfit) : NOBODY;
   const side = Math.min(w * 0.75, h * 0.92);
   return Math.min(
@@ -223,7 +228,7 @@ export function fitCard(id: BuddyId, w: number, h: number, over: number, outfit 
     ((w / 2 - 4) / (r.sweep * 1.08 * DUCK + r.up * 0.05)) * 100,
     ((w * 0.92) / (2 * Math.max(r.left, r.right))) * 100,
     (h / (r.tall + 11)) * 100,
-    ((h + (rarity === 'CELESTIAL' ? over : 0)) / (r.up + 11)) * 100,
+    ((h + (rarity === 'CELESTIAL' || rarity === 'PRIMORDIAL' ? over : 0)) / (r.up + 11)) * 100,
   );
 }
 
@@ -248,8 +253,8 @@ export interface Figure {
 const GLAD = 0.95;
 
 /** Somebody alive on a page: he breathes, blinks, has his habit, and turns to the finger. */
-export function createFigure(id: BuddyId, rocks: number, calm: boolean): Figure {
-  const module = buddyModule(id);
+export function createFigure(id: BuddyId, rocks: number, calm: boolean, look?: Look): Figure {
+  const module = moduleOf(id, look);
   const step = masteryStep(rocks);
   const show: BuddyShow = { still: calm };
   let t = 0;
@@ -308,7 +313,7 @@ export function createFigure(id: BuddyId, rocks: number, calm: boolean): Figure 
         else drawn = drawBuddyModule(ctx, module, 'idle', 'idle', 1, t, show);
         ctx.restore();
       }
-      if (!drawn) drawStill(ctx, id, size);
+      if (!drawn) drawStill(ctx, id, size, look);
       ctx.restore();
     },
   };
