@@ -284,6 +284,12 @@ interface Sample {
   len: number;
 }
 
+/** On the bench the sweep of hammerStrike.ts is the ribbon, in the skin's colours: only the flecks are left to the trail. */
+let bare = false;
+export const bareTrail = (on: boolean): void => {
+  bare = on;
+};
+
 const histories = new WeakMap<Ctx, Sample[]>();
 
 /** One speck of a given kind, `k` being the life left (1 fresh, 0 gone). */
@@ -404,9 +410,9 @@ export function drawTrail(ctx: Ctx, style: TrailStyle, x: number, y: number, ang
   for (let i = 1; i < h.length; i++) {
     const a = h[i - 1]!;
     const b = h[i]!;
-    // only a turning hammer trails: one that is merely carried back to rest would draw a stick
+    // only a hammer that whips over trails: one that is lifted, or carried back to rest, would draw a stick
     const turn = Math.abs(b.angle - a.angle) / Math.max(0.008, b.t - a.t);
-    const power = clamp((turn - 2.6) / 4.5, 0, 1);
+    const power = clamp((turn - 8) / 8, 0, 1);
     fast = Math.max(fast, power);
     const steps = 4;
     for (let s = i === 1 ? 0 : 1; s <= steps; s++) {
@@ -441,7 +447,28 @@ export function drawTrail(ctx: Ctx, style: TrailStyle, x: number, y: number, ang
     for (let i = pts.length - 1; i >= 0; i--) edge(pts[i]!, at, -half);
     ctx.closePath();
   };
-  for (let b = 0; b < n; b++) {
+  const threads = (): void => {
+    const thread = ctx.createLinearGradient(tail.ox, tail.oy, head.ox, head.oy);
+    thread.addColorStop(0, 'rgba(255,255,255,0)');
+    thread.addColorStop(1, 'rgba(255,255,255,0.9)');
+    ctx.fillStyle = thread;
+    for (const [at, half] of [[1.0, 0.022], [0.72, 0.014], [0.42, 0.009]] as const) {
+      ribbon(at, half);
+      ctx.fill();
+    }
+    if (stars >= 1) {
+      // the first star: a hot golden edge along the outside of the arc
+      const op = ctx.globalCompositeOperation;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = base * 0.75;
+      ribbon(0.98, 0.1);
+      ctx.fill();
+      soft(ctx, head.ox, head.oy, h[h.length - 1]!.len * 0.3 * head.fresh, GOLD, 0.8);
+      ctx.globalAlpha = base;
+      ctx.globalCompositeOperation = op;
+    }
+  };
+  for (let b = 0; b < n && !bare; b++) {
     // each band is a slimmer ribbon nested inside the last
     const from = b / (n + 0.6);
     const to = 1 - b / (n * 2 + 1);
@@ -458,25 +485,7 @@ export function drawTrail(ctx: Ctx, style: TrailStyle, x: number, y: number, ang
     }
   }
   // thin bright threads of speed along the arc
-  const thread = ctx.createLinearGradient(tail.ox, tail.oy, head.ox, head.oy);
-  thread.addColorStop(0, 'rgba(255,255,255,0)');
-  thread.addColorStop(1, 'rgba(255,255,255,0.9)');
-  ctx.fillStyle = thread;
-  for (const [at, half] of [[1.0, 0.022], [0.72, 0.014], [0.42, 0.009]] as const) {
-    ribbon(at, half);
-    ctx.fill();
-  }
-  if (stars >= 1) {
-    // the first star: a hot golden edge along the outside of the arc
-    const op = ctx.globalCompositeOperation;
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = base * 0.75;
-    ribbon(0.98, 0.1);
-    ctx.fill();
-    soft(ctx, head.ox, head.oy, h[h.length - 1]!.len * 0.3 * head.fresh, GOLD, 0.8);
-    ctx.globalAlpha = base;
-    ctx.globalCompositeOperation = op;
-  }
+  if (!bare) threads();
   const L = h[h.length - 1]!.len;
   for (let i = 0; i < style.flecks + (stars >= 1 ? 8 : 0); i++) {
     const p = pts[Math.floor(hash(i * 3.7) * (pts.length - 1))]!;

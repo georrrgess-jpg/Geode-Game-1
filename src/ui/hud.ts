@@ -22,7 +22,7 @@ import { spriteUrl } from '../render/sprites';
 import { type Box, computeStage, notch, stageRects, type Stage } from '../shared/layout';
 import { formatNum } from '../shared/theme';
 import type { Engine, GameEvent, HammerId, Hud, Point, RenderView, Reward, SoundSystem } from '../shared/types';
-import { createCelebrations, forceReveal } from './celebrate';
+import { createCelebrations, forceReveal, seeCapsule } from './celebrate';
 import { createDock, type NavKey } from './dock';
 import { warmRoom } from './hammerStand';
 import { createRecutPanel } from './recutPanel';
@@ -374,7 +374,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   travel.resume();
 
   // tests open every pop-up by name; the hook itself was put up by the engine
-  if (window.__GEODE_DEBUG__) Object.assign(window.__GEODE_DEBUG__, { forceReveal, forceGranted: rewards.granted, forceDaily: rewards.daily });
+  if (window.__GEODE_DEBUG__) Object.assign(window.__GEODE_DEBUG__, { forceReveal, openCapsule: seeCapsule, forceGranted: rewards.granted, forceDaily: rewards.daily });
 
   let dailyPending = false;
   let calmFor = 0;

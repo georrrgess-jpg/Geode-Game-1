@@ -12,8 +12,8 @@ export interface HammerSheet {
   picture: string;
   cols: 4;
   rows: 4;
-  w: 384;
-  h: 512;
+  w: 432;
+  h: 576;
   rest: 8;
   /** What forging adds; null for the looks of the trusty hammer, which cannot be forged. */
   forge: ForgeSheet | null;
@@ -29,7 +29,7 @@ export interface ForgeSheet {
   sheet: string;
   cells: 3;
   /** Edge of one cell in the picture. */
-  size: 448;
+  size: 448 | 512;
 }
 
 /** Hammers with a turntable. */
@@ -37,7 +37,7 @@ const TRUSTY: readonly string[] = ['wood', 'iron', 'brass', 'gold', 'plasma'];
 const SPECIAL: readonly string[] = ['magnet', 'guard', 'fever', 'prism', 'lucky', 'cosmic', 'drill', 'ember', 'starfall'];
 
 const SHEETS = new Map<string, HammerSheet>([...TRUSTY, ...SPECIAL].map((id) => [id, {
-  pack: `hammer-${id}`, picture: `hammer/${id}_turn`, cols: 4, rows: 4, w: 384, h: 512, rest: 8,
+  pack: `hammer-${id}`, picture: `hammer/${id}_turn`, cols: 4, rows: 4, w: 432, h: 576, rest: 8,
   forge: SPECIAL.includes(id) ? { sheet: `hammer/${id}_forge`, cells: 3, size: 448 } : null,
 }]));
 

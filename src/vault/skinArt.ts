@@ -7,7 +7,6 @@
 import { clamp, hash, TAU, type Ctx } from '../render/fxMath';
 import { drawElementBack, drawElementFront, drawForceBands } from '../render/hammerElement';
 import { drawHammer, drawHammerFire, hammerDesign, type HammerPose } from '../render/hammerRenderer';
-import { setTrailVisual } from '../render/hammerSwing';
 import { hasSprite, loadPack, spriteUrl } from '../render/sprites';
 import type { HammerVisual, HitGrade } from '../shared/types';
 import { additive, bolt, drawTrail, rays, ring, soft, starBurst, starHalo, starReach, starShimmer, starTrail, twinkle, dropFields, underBlast, withFields } from './skinFx';
@@ -42,16 +41,6 @@ export const wornSkin = (): string | null => worn;
 /** Is this one of the pictures the bench draws all the time: the worn skin whole (skins/<id>) or a part of it (skins/<id>_<part>)? */
 export const ofWornSkin = (name: string): boolean =>
   worn !== null && (name === `skins/${worn}` || name.startsWith(`skins/${worn}_`));
-
-/**
- * True when the worn skin draws its own swing trail (Rare and better), so the stage can leave
- * out the hammer's smear and after-images underneath it.
- */
-export const skinOwnsTrail = (): boolean => {
-  const look = worn ? skinModule(worn) : undefined;
-  // until the art has loaded the plain hammer keeps its smear
-  return !!look && !!(look.trail ?? starTrail()) && ready(worn!, look.meta);
-};
 
 /** How the player is doing, for the skins that show it. The stage sets it every frame. */
 export function setSkinMood(streak: number, grade: HitGrade | null, sinceHit: number): void {
@@ -133,7 +122,6 @@ export function drawStageHammer(
     drawHammer(ctx, visual, pose, time);
     return;
   }
-  setTrailVisual(visual);
   const s = pose.length / UNIT;
   if (!(s > 0)) return;
   const still = calm();

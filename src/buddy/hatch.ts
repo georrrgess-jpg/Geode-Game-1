@@ -18,10 +18,11 @@ import { preloadSprites, sprite, spriteArrived } from '../render/sprites';
 import { safeLight } from '../vault/scenes';
 import type { ScenePlayer } from '../vault/scenes/types';
 import { CUSHION, easeInOut, easeOutBack, play, SEAT, span, type Hatch } from './cast/_hatch';
-import { buddyModule } from './cast';
+import { moduleOf } from './cast';
 import { buddyReady } from './draw';
 import { MASTERY_AT, masteryProgress, masteryStep } from './mastery';
-import { createFigure, drawStill, eggPicture, fitCard, fitFigure, HUE, partsReady, perkIcon, RARITY_WORD, wearHue, type Figure } from './portrait';
+import { buddySkin } from './skins';
+import { createFigure, drawStill, eggPicture, fitCard, fitFigure, HUE, partsReady, perkIcon, RARITY_WORD, wearHue, type Figure, type Look } from './portrait';
 import { getBuddy, type BuddyId, type FeatId } from './roster';
 import { borrow, masteryLook } from './stage';
 import type { BuddyModule, HatchStage } from './types';
@@ -34,6 +35,8 @@ export interface HatchOrder {
   mastery: number;
   /** Only the scene once more, from his page: no card. */
   again?: boolean;
+  /** The unlock scene of this look of his, instead of a hatching. */
+  skin?: string;
 }
 
 export interface HatchShow {
@@ -56,15 +59,10 @@ const REPEAT_SECONDS = 1.6;
 /** A legendary buddy's scene is played at home. */
 const HOME: Partial<Record<FeatId, number>> = { furnace: 6, deep15: 2, prism3: 4 };
 
-const shellOf = (id: BuddyId): readonly [string, string] => {
-  const [dark, main] = HUE[getBuddy(id).rarity];
-  return [main, dark];
-};
-
 /** Asks for everything his hatching draws, so that a tap on the nest finds it decoded. */
-export function warmHatch(id: BuddyId): Promise<void> {
-  const module = buddyModule(id);
-  return Promise.all([partsReady(id), preloadSprites(CUSHION, `nest/egg_${getBuddy(id).rarity.toLowerCase()}`, ...(module?.hatch.assets ?? []))])
+export function warmHatch(id: BuddyId, look: Look = null): Promise<void> {
+  const module = moduleOf(id, look);
+  return Promise.all([partsReady(id, look), preloadSprites(CUSHION, `nest/egg_${getBuddy(id).rarity.toLowerCase()}`, ...(module?.hatch.assets ?? []))])
     .then(() => undefined);
 }
 
@@ -75,17 +73,17 @@ const nobody = (id: BuddyId): BuddyModule => ({
 });
 
 /** For everybody: the egg knocks, cracks and opens in light, and he hops down from the cushion. Short for a copy. */
-function generalScene(s: HatchStage, id: BuddyId, short: boolean): ScenePlayer {
-  const { rarity } = getBuddy(id);
-  const [main, dark] = shellOf(id);
+function generalScene(s: HatchStage, id: BuddyId, short: boolean, look: Look): ScenePlayer {
+  const rarity = (look && buddySkin(look)?.rarity) || getBuddy(id).rarity;
+  const [dark, main] = HUE[rarity];
   const light = HUE[rarity][2];
   const T = short ? REPEAT_SECONDS : 3.2;
   const open = short ? 0.62 : 1.7;
   const land = open + 0.5;
-  const own = buddyModule(id);
+  const own = moduleOf(id, look);
   const ready = !!own && buddyReady(own);
   // whoever has long arms stands a little smaller, so that they do not leave the screen on their way up
-  const fit = Math.min(1, fitFigure(id, 184, 400, 100) / 100);
+  const fit = Math.min(1, fitFigure(id, 184, 400, 100, false, look) / 100);
   const knock = (t: number, at: number): number => (t < at || t > at + 0.34 ? 0 : Math.sin(((t - at) / 0.34) * Math.PI * 4) * (1 - (t - at) / 0.34));
   const knocks = short ? [0.1] : [0.3, 0.85, 1.25];
   const egg = `nest/egg_${rarity.toLowerCase()}`;
@@ -140,7 +138,7 @@ function generalScene(s: HatchStage, id: BuddyId, short: boolean): ScenePlayer {
         ctx.save();
         ctx.translate(0, y - Math.sin(cheer * Math.PI) * 8);
         ctx.scale(size, size);
-        drawStill(ctx, id, 100);
+        drawStill(ctx, id, 100, look);
         ctx.restore();
       }
     },
@@ -150,6 +148,15 @@ function generalScene(s: HatchStage, id: BuddyId, short: boolean): ScenePlayer {
 /** Everything on the reward frame that is about him. */
 function words(o: HatchOrder, ui: UiContext): { kicker: string; title: string; lines: Node[]; fill: (() => void) | null } {
   const def = getBuddy(o.id);
+  const skin = buddySkin(o.skin ?? '');
+  if (skin) {
+    const plate = el('span', 'bd-plate', RARITY_WORD[skin.rarity]);
+    const line = el('p', 'ht-perk ht-line', '<span></span>');
+    line.firstElementChild!.textContent = skin.blurb;
+    const whose = el('span', 'ht-chip');
+    whose.textContent = `A new look for ${def.name.replace(/,? (the|of) .*|,.*/, '')}`;
+    return { kicker: skin.feat ? 'You earned it' : 'A new look', title: skin.name, lines: [plate, line, whose], fill: null };
+  }
   const mine = ui.engine.state().buddies.owned[o.id];
   if (o.repeat) {
     const have = mine?.rocks ?? o.mastery;
@@ -179,8 +186,11 @@ function words(o: HatchOrder, ui: UiContext): { kicker: string; title: string; l
 
 export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, closed: () => void): HatchShow {
   const def = getBuddy(o.id);
-  const { rarity } = def;
-  const module = buddyModule(o.id);
+  const skin = buddySkin(o.skin ?? '');
+  const rarity = skin?.rarity ?? def.rarity;
+  /** An old friend comes in what he wears; whoever hatches comes as he is. */
+  const look: Look = skin ? skin.id : o.repeat ? undefined : null;
+  const module = moduleOf(o.id, look);
   const calm = reducedMotion();
   const said = words(o, ui);
   const frame = rewardFrame({ kicker: said.kicker, title: said.title, lines: said.lines, cls: 'reveal k-hatch is-scene', testid: 'reveal' });
@@ -198,10 +208,12 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
   const stand = el('canvas', 'ht-canvas is-figure');
   const travel = el('div', 'ht-travel');
   const puff = el('i', 'ht-puff');
-  travel.append(eggPicture(rarity, false), puff);
+  // a look has no egg: its scene begins in the light
+  if (!skin) travel.append(eggPicture(def.rarity, false));
+  travel.append(puff);
   node.prepend(room, rays, pool, table, scene, props, travel, stand, flash);
   // the place you are working in, far back in the dark; somebody legendary is met at home
-  const home = (def.feat && HOME[def.feat]) || ui.engine.state().selectedTier;
+  const home = (!skin && def.feat && HOME[def.feat]) || ui.engine.state().selectedTier;
   void spriteArrived(`place/${home}-back`).then((url) => {
     if (url) room.insertAdjacentHTML('afterbegin', `<img alt="" src="${url}">`);
   });
@@ -218,7 +230,12 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
     then?.();
     leave();
   };
-  if (o.repeat || leads()) {
+  if (skin) {
+    const his = ui.engine.state().buddies.owned[o.id];
+    if (his) buttons.push(button({ kind: 'go', label: 'Wear it now', testid: 'debut-wear', onClick: answer(() => ui.engine.wardrobe.wear(o.id, skin.id)) }));
+    else frame.foot.insertBefore(stateLine(`Waits for ${def.name.replace(/,? (the|of) .*|,.*/, '')}`), frame.actions);
+    buttons.push(button({ kind: his ? 'quiet' : 'go', label: his ? 'Later' : 'Continue', testid: 'reveal-continue', onClick: answer() }));
+  } else if (o.repeat || leads()) {
     if (!o.repeat) frame.foot.insertBefore(stateLine('At your bench'), frame.actions);
     buttons.push(button({ kind: 'go', label: 'Continue', testid: 'reveal-continue', onClick: answer() }));
   } else {
@@ -249,8 +266,8 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
   const light = safeLight();
   let shone = 0;
 
-  const giveBack = [`buddy/${o.id}_`, 'buddyhatch/'].map((group) => borrow(group, 30));
-  void warmHatch(o.id).then(() => (ready = true));
+  const giveBack = [`buddy/${module?.id ?? o.id}_`, 'buddyhatch/'].map((group) => borrow(group, 30));
+  void warmHatch(o.id, look).then(() => (ready = true));
 
   const measure = (w: number, h: number): void => {
     // 184 units across and 178 up, as the scenes have it (cast/_hatch.ts)
@@ -267,7 +284,7 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
     const w = node.clientWidth;
     const h = node.clientHeight;
     measure(w, h);
-    const from = o.again ? null : nestSpot();
+    const from = o.again || skin ? null : nestSpot();
     const size = 106 * feet.k;
     travel.style.width = travel.style.height = `${size}px`;
     travel.style.left = `${feet.x - size / 2}px`;
@@ -284,7 +301,7 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
     { duration: GATHER * 1000, easing: 'cubic-bezier(.3,.1,.3,1)' });
     animate(room, [{ opacity: 0 }, { opacity: 1 }], { duration: GATHER * 1000 });
     for (const n of [table, pool]) animate(n, [{ opacity: 0 }, { opacity: 1 }], { duration: GATHER * 900, fill: 'backwards', delay: 60 });
-    if (rarity === 'CELESTIAL' && !calm) {
+    if ((rarity === 'CELESTIAL' || rarity === 'PRIMORDIAL') && !calm) {
       const bench = document.getElementById('stage-canvas');
       if (bench) animate(bench, [0, 5, -6, 5, -4, 3, -2, 0].map((x) => ({ transform: `translate(${x}px, ${Math.abs(x) / 2}px)` })), { duration: 400 });
     }
@@ -305,7 +322,7 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
     };
     seconds = own ? module.hatch.seconds : o.repeat ? REPEAT_SECONDS : 3.2;
     try {
-      player = own ? module.hatch.build(stage) : generalScene(stage, o.id, o.repeat);
+      player = own ? module.hatch.build(stage) : generalScene(stage, o.id, o.repeat, look);
     } catch (err) {
       console.warn('hatching scene failed', err);
       player = null;
@@ -327,7 +344,7 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
     const { outfit: worn } = masteryLook(masteryStep(ui.engine.state().buddies.owned[o.id]?.rocks ?? 0), {});
     const w = box.offsetWidth;
     const h = box.offsetHeight;
-    spot.size = fitCard(o.id, w, h - 24, box.offsetTop * 0.8, worn);
+    spot.size = fitCard(o.id, w, h - 24, box.offsetTop * 0.8, worn, look, rarity);
     if (figure) figure.room = node.clientWidth / 2 - 4 - spot.size * 0.05;
     spot.x = box.offsetLeft + w / 2;
     // a tall room leaves the air above him, not under him
@@ -348,8 +365,8 @@ export function openHatch(host: HTMLElement, ui: UiContext, o: HatchOrder, close
     node.classList.remove('is-scene');
     node.classList.add('is-card');
     frame.fit();
-    const reach = fitFigure(o.id, node.clientWidth, node.clientHeight, 400);
-    figure = createFigure(o.id, ui.engine.state().buddies.owned[o.id]?.rocks ?? 0, calm);
+    const reach = fitFigure(o.id, node.clientWidth, node.clientHeight, 400, false, look);
+    figure = createFigure(o.id, ui.engine.state().buddies.owned[o.id]?.rocks ?? 0, calm, look);
     seat();
     figure.greet();
     stops.push(ui.art.add(stand, (ctx, _t, _w, _h, a) => {

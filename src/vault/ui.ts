@@ -1,12 +1,12 @@
 /**
- * The Treasure Vault: one page that spends keys (openPage.ts). The skins won here live in the hammer room (ui/sheetShop.ts), where
+ * The Treasure Vault: the chamber with its door, where keys are spent (openPage.ts). The skins won here live in the hammer room (ui/sheetShop.ts), where
  * the button "Your skins" leads. This file holds the page itself, the cards that tell, and the openings put on over it.
  */
 import { animate, button, el, shake, type UiContext } from '../ui/dom';
 import { crossIcon } from '../ui/icons';
 import { skinById } from './catalog';
 import { createOpenPage } from './openPage';
-import { art, dustImg, keyImg } from './uiArt';
+import { dustImg, keyImg } from './uiArt';
 import { foundCard } from './uiEntry';
 import { openingsIn, playOpening, type After, type Opening } from './uiOpening';
 import type { OpenResult } from './types';
@@ -77,7 +77,6 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     node.setAttribute('aria-modal', 'true');
     node.setAttribute('aria-label', 'Vault');
     node.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-    node.style.setProperty('--room', `url(${art('room')})`);
     // caught on the way down: a focused button keeps its own key presses from reaching the window
     node.addEventListener('keydown', (ev) => {
       if (ev.key !== 'Escape') return;
@@ -96,7 +95,7 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     head.append(el('h1', '', 'Vault'), dust, keys, close);
 
     const door = createOpenPage(ui, {
-      open: (count, from) => void start(count, from), ask: facts,
+      open: (count, from) => void start(count, from), ask: facts, say: (text) => say(text),
       place: (tier) => {
         api.hide();
         ui.root.dispatchEvent(new CustomEvent('go-place', { detail: tier }));
