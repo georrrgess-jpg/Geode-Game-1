@@ -352,7 +352,7 @@ export function createRack(ctx: SheetContext, page: () => HTMLElement, hooks: { 
       li.append(pic.node, el('b', '', n), el('small', '', i < step ? checkIcon() : i === step ? `${gemIcon()}${formatNum(FORGE_COST[i as 0 | 1 | 2])}` : ''));
       row.append(li);
     });
-    return { title: usedFor(id), nodes: [notchTrack(id), el('p', 'hs-forge-line', `Forging: each step adds a part and <b>+1% coins</b>`), row] };
+    return { title: usedFor(id) || 'Waiting for its first rock', nodes: [notchTrack(id), el('p', 'hs-forge-line', `Forging: each step adds a part and <b>+1% coins</b>`), row] };
   };
   const looksCard = (): Card => {
     const now = lookAt();

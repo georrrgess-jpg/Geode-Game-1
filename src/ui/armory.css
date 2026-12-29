@@ -85,6 +85,8 @@
 /* a word about the last tap, over whatever part is up */
 .ar-say { position: absolute; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 4; width: max-content; max-width: calc(100% - 32px); translate: -50% 0; padding: 8px 14px 9px; border-radius: 14px; background: var(--parchment); box-shadow: 0 0 0 2px var(--line), 0 6px 14px rgba(20, 8, 2, 0.5); color: var(--parchment-ink); font-size: 13px; font-weight: 800; line-height: 1.25; text-align: center; pointer-events: none; }
 .ar-say:empty { display: none; }
+/* a question lies over the plate, the tabs and the round buttons */
+.ar > :is(.vi, .hs-veil) { z-index: 5; }
 .vault-screen.ar-show { background: none; }
 
 /* ====================================================================== the cards */

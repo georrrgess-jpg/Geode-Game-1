@@ -157,6 +157,15 @@ test('crafting asks before it spends dust, then forges the skin', async ({ page 
   await press(page.getByTestId('vault-card-phoenix'));
   await press(page.getByTestId('vault-craft'));
   await expect(page.getByTestId('vault-craft-ask')).toBeVisible();
+  // the whole question lies on top: the plate, the tabs and the round buttons are under it
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => {
+    const ask = document.querySelector('[data-testid="vault-craft-ask"]')!;
+    return [...document.querySelectorAll('.ar-nameplate, .ar-tabs, .ar-tools')].filter((n) => {
+      const r = n.getBoundingClientRect();
+      return !ask.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }).length;
+  })).toBe(0);
   await press(page.getByTestId('vault-craft-cancel'));
   expect((await readSave(page)).vault.dust).toBe(2500);
   await press(page.getByTestId('vault-craft'));
