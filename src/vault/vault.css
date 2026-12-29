@@ -110,7 +110,7 @@
 .vault-screen h1, .vault-screen h2, .vault-screen h3 { margin: 0; font-family: var(--display); font-weight: 400; }
 .vault-screen p, .vault-screen ul { margin: 0; padding: 0; }
 .vault-screen ul { list-style: none; }
-.vault-screen.is-opening > :is(.vs-head, .vs-back, .vs-body, .vs-say) { visibility: hidden; }
+.vault-screen.is-opening > :is(.vs-head, .vs-body, .vs-say) { visibility: hidden; }
 .vault-screen.leaving { pointer-events: none; }
 
 /* the same head as every other page (kit.css): title, counters, a quiet cross on the right, one line of brass */
@@ -150,9 +150,6 @@
 
 .vs-head h1 { font-size: 26px; }
 .vault-screen:not([data-tab='skins']) .is-dust { display: none; }
-#hud .vs-back { display: flex; flex: none; align-items: center; gap: 6px; width: 100%; height: 44px; padding: 0 14px; background: linear-gradient(180deg, #4a2410, #3a1b0b); color: var(--cream); font: 400 16px/1 var(--display); }
-.vs-back svg { width: 20px; height: 20px; fill: none; stroke: var(--brass-hi); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-#hud .vault-screen:not([data-tab='skins']) .vs-back { display: none; }
 .vs-body { position: relative; z-index: 0; flex: 1; min-height: 0; } /* a layer of its own: the cards that ask lie over all of it */
 .vp { position: absolute; inset: 0; display: none; }
 .vault-screen[data-tab='open'] .vp-open, .vault-screen[data-tab='skins'] .vp-skins { display: flex; flex-direction: column; }

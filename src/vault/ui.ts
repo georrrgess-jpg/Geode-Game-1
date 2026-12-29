@@ -1,16 +1,15 @@
 /**
- * The Treasure Vault: the chamber with its door, where keys are spent (openPage.ts), and behind a button beside it
- * the skins one has (skinsPage.ts). This file holds the page itself, the cards that ask, and the openings put on over it.
+ * The Treasure Vault: the chamber with its door, where keys are spent (openPage.ts). The skins won here live in the hammer room (ui/sheetShop.ts), where
+ * the button "Your skins" leads. This file holds the page itself, the cards that tell, and the openings put on over it.
  */
-import { animate, button, el, reducedMotion, shake, type UiContext } from '../ui/dom';
+import { animate, button, el, shake, type UiContext } from '../ui/dom';
 import { crossIcon } from '../ui/icons';
 import { skinById } from './catalog';
 import { createOpenPage } from './openPage';
-import { createSkinsPage, type SkinsPage } from './skinsPage';
-import { cardNode, dustImg, keyImg, rarityClass } from './uiArt';
+import { dustImg, keyImg } from './uiArt';
 import { foundCard } from './uiEntry';
-import { openingsIn, playOpening, replayOpening, type After, type Opening } from './uiOpening';
-import { CRAFT_COST, SKIN_RARITIES, SKIN_RARITY, type OpenResult, type SkinRarity } from './types';
+import { openingsIn, playOpening, type After, type Opening } from './uiOpening';
+import type { OpenResult } from './types';
 import './vault.css';
 
 export interface VaultScreen {
@@ -24,10 +23,6 @@ export interface VaultScreen {
   refresh(): void;
 }
 
-const tierOf = (r: SkinRarity): number => SKIN_RARITIES.indexOf(r);
-
-type Tab = 'open' | 'skins';
-
 /** After this an opening has faded in and covers what lies under it. */
 const FADED_MS = 260;
 
@@ -35,8 +30,6 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
   const { engine, sound } = ui;
   let screen: HTMLElement | null = null;
   let opening: Opening | null = null;
-  let skins: SkinsPage | null = null;
-  let turn: (tab: Tab, quiet?: boolean) => void = () => undefined;
   let paint: () => void = () => undefined;
   let say: (text: string) => void = () => undefined;
   let sayTimer = 0;
@@ -47,45 +40,6 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     const card = ask;
     ask = null;
     card?.node.remove();
-  }
-
-  /** Dust is precious: say what it buys and what is left, and only then spend it. */
-  function confirmCraft(id: string): void {
-    const skin = skinById(id);
-    const v = engine.vault.view();
-    if (!screen || !skin || ask) return;
-    const cost = CRAFT_COST[skin.rarity];
-    const card = el('div', 'vi', '', 'vault-craft-ask');
-    card.setAttribute('role', 'dialog');
-    card.setAttribute('aria-modal', 'true');
-    card.setAttribute('aria-label', `Craft ${skin.name}?`);
-    const panel = el('div', 'vi-card');
-    const face = cardNode(el('div', 'vi-craft-card'), skin, false, true);
-    const no = (): void => {
-      sound.ui('close');
-      closeAsk();
-    };
-    const buttons = el('div', 'vi-buttons');
-    buttons.append(
-      button('vi-later', 'Not now', 'vault-craft-cancel', no),
-      button('vi-go', `${dustImg()}<span>Craft it</span>`, 'vault-craft-confirm', () => {
-        closeAsk();
-        void forge(skin.id);
-      }),
-    );
-    panel.append(
-      face,
-      el('h2', '', `Craft ${skin.name}?`),
-      el('p', `vi-rar ${rarityClass(skin.rarity)}`, SKIN_RARITY[skin.rarity].label),
-      el('p', '', `It costs <b>${cost.toLocaleString('en-US')} dust</b>. You will have <b>${(v.dust - cost).toLocaleString('en-US')}</b> left.`),
-      buttons,
-    );
-    card.appendChild(panel);
-    screen.appendChild(card);
-    ask = { node: card, close: no };
-    sound.ui('tap');
-    animate(panel, [{ transform: 'scale(0.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.3,1.5,.5,1)' });
-    card.querySelector<HTMLElement>('.vi-later')?.focus({ preventScroll: true });
   }
 
   /** A quiet card with facts: odds, or how to get keys. */
@@ -141,30 +95,17 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     head.append(el('h1', '', 'Vault'), dust, keys, close);
 
     const door = createOpenPage(ui, {
-      open: (count, from) => void start(count, from), ask: facts, skins: () => press('skins'),
+      open: (count, from) => void start(count, from), ask: facts,
       place: (tier) => {
         api.hide();
         ui.root.dispatchEvent(new CustomEvent('go-place', { detail: tier }));
       },
     });
-    const cabinet = createSkinsPage(ui, {
-      craft: confirmCraft,
-      replay: (id) => void replay(id),
-      say: (text) => say(text),
-    });
-    skins = cabinet;
-
-    const press = (tab: Tab): void => {
-      if (node.dataset.tab === tab) return;
-      sound.ui('tabTick');
-      turn(tab);
-    };
-    const back = button('vs-back', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Back to the door</span>', 'vault-tab-open', () => press('open'));
     const body = el('div', 'vs-body');
-    body.append(door.node, cabinet.node);
+    body.append(door.node);
     const note = el('p', 'vs-say', '', 'vault-note');
     note.setAttribute('role', 'status');
-    node.append(head, back, body, note);
+    node.append(head, body, note);
 
     // what was said belongs to the last tap: the next one takes it away, before it may say something itself
     node.addEventListener('click', () => {
@@ -178,23 +119,11 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
       sayTimer = window.setTimeout(() => (note.textContent = ''), 2800);
       animate(note, [{ transform: 'translateY(8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 180 });
     };
-    turn = (tab, quiet = false) => {
-      const was = node.dataset.tab;
-      node.dataset.tab = tab;
-      if (tab === 'skins') {
-        if (was !== 'skins') cabinet.enter();
-      } else cabinet.leave();
-      paint();
-      if (!quiet && was !== tab && !reducedMotion()) {
-        animate(tab === 'skins' ? cabinet.node : door.node, [{ transform: `translateX(${tab === 'skins' ? 26 : -26}px)`, opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' });
-      }
-    };
     paint = () => {
       const v = engine.vault.view();
       keys.querySelector('b')!.textContent = String(v.keys);
       dust.querySelector('b')!.textContent = v.dust.toLocaleString('en-US');
-      if (node.dataset.tab === 'skins') cabinet.paint(v);
-      else door.paint(v);
+      door.paint(v);
     };
     return node;
   }
@@ -212,23 +141,8 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     await run(count);
   }
 
-  /** The opening of a skin already owned, for the joy of it. */
-  async function replay(id: string): Promise<void> {
-    if (opening || !screen) return;
-    const show = replayOpening(id);
-    if (!show) return;
-    const host = screen;
-    opening = show;
-    host.classList.add('is-opening');
-    await show.done;
-    if (opening !== show) return;
-    opening = null;
-    host.classList.remove('is-opening');
-    paint();
-  }
-
   /** Put a show on over the showroom and wait for the player's choice; null if the vault was shut. */
-  async function stageShow(results: OpenResult[], extra: { forge?: boolean; seen?(): void }): Promise<After | null> {
+  async function stageShow(results: OpenResult[], extra: { seen?(): void }): Promise<After | null> {
     const host = screen!;
     const own = playOpening(host, ui, results, {
       ...extra,
@@ -257,11 +171,6 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     return after;
   }
 
-  function show(id: string): void {
-    turn('skins', true);
-    skins?.select(id);
-  }
-
   /** Decide and save the result, then put on the show. */
   async function run(count: 1 | 10): Promise<void> {
     if (!screen || opening) return;
@@ -274,21 +183,8 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
       await run(after.count);
       return;
     }
-    // to the cabinet, where the best of them stands on the stage
-    if (after.kind === 'wear') show(after.id);
-    else {
-      skins?.select(results.reduce((a, b) => (tierOf(b.rarity) > tierOf(a.rarity) ? b : a)).skinId);
-      paint();
-    }
-  }
-
-  /** Craft (saved at once), then forge it in front of the player. */
-  async function forge(id: string): Promise<void> {
-    const skin = skinById(id);
-    if (!screen || opening || !skin || !engine.vault.craft(id)) return;
-    sound.ui('forge');
-    const after = await stageShow([{ skinId: id, rarity: skin.rarity, duplicate: false, dust: 0 }], { forge: true });
-    if (after) show(id);
+    paint();
+    if (after.kind === 'wear') say(`${skinById(after.id)!.name} is on your hammer.`);
   }
 
   const api: VaultScreen = {
@@ -304,7 +200,8 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
       layer.appendChild(screen);
       openingsIn(screen, ui);
       ui.lock('vault', true);
-      turn('open', true);
+      screen.dataset.tab = 'open';
+      paint();
       sound.ui('open');
       animate(screen, [{ opacity: 0, transform: 'translateY(30px) scale(0.98)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.3,1)' });
       screen.querySelector<HTMLElement>('.vs-close')?.focus({ preventScroll: true });
@@ -327,8 +224,6 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
       opening = null;
       closeAsk();
       window.clearTimeout(sayTimer);
-      skins?.dispose();
-      skins = null;
       screen = null;
       openingsIn(null);
       ui.lock('vault', false);

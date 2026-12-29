@@ -77,7 +77,7 @@ export function keysBody(v: VaultView): HTMLElement {
 }
 
 export function createOpenPage(
-  ui: UiContext, hooks: { open(count: 1 | 10, from: HTMLElement): void; skins(): void; place(tier: number): void; ask(title: string, body: HTMLElement, testid: string): void },
+  ui: UiContext, hooks: { open(count: 1 | 10, from: HTMLElement): void; place(tier: number): void; ask(title: string, body: HTMLElement, testid: string): void },
 ): OpenPage {
   const { engine } = ui;
   const node = el('div', 'vp vp-open', '', 'vault-page-open');
@@ -94,7 +94,8 @@ export function createOpenPage(
   const stage = el('div', 'vd-stage');
   /** Left of the door: the seat of the buddy capsule. */
   const seat = el('div', 'vd-seat', '', 'vault-seat');
-  const looks = button('vd-skins', '<span class="vd-medal"><img alt=""></span><b>Your skins</b>', 'vault-tab-skins', () => hooks.skins());
+  // YOUR SKINS: the way to the hammer room, where they are looked at, crafted and put on (hud.ts listens)
+  const looks = button('vd-skins', '<span class="vd-medal"><img alt=""></span><b>Your skins</b>', 'vault-skins-btn', () => ui.root.dispatchEvent(new CustomEvent('go-skins')));
   const look = looks.querySelector('img')!;
   stage.append(seat, looks);
 

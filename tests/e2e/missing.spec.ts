@@ -195,10 +195,10 @@ async function playThrough(page: Page, name: string, whole = false): Promise<voi
   await v.look('won');
   await v.press('vault-done');
   await expect(page.getByTestId('vault-opening')).toHaveCount(0);
-  await v.press('vault-tab-skins');
+  await v.press('vault-skins-btn');
   await page.waitForTimeout(400);
   await v.look('skins');
-  await v.press('vault-close');
+  await v.press('drawer-close');
 
   await page.evaluate(() => window.__GEODE_DEBUG__!.layEgg('workshop', 'golem'));
   await expect(id('nest')).toBeVisible();

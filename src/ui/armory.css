@@ -1,0 +1,143 @@
+/* The hammer room as one page: the stage, the brass plate under it, the two parts, and the collector cards. */
+.ar { --plate: 56px; }
+
+/* ====================================================================== the light on the stage */
+.ar-light { pointer-events: none; }
+.ar-light > i { position: absolute; display: block; }
+/* light from behind, strongest behind the head */
+.ar-glow { inset: 0; background: radial-gradient(44% 50% at 50% 42%, color-mix(in srgb, var(--accent) 52%, transparent), color-mix(in srgb, var(--accent) 16%, transparent) 60%, transparent), linear-gradient(180deg, rgba(14, 4, 1, 0.5), transparent 22%, transparent 78%, rgba(14, 4, 1, 0.45)); }
+/* the lamp above throws a cone, and it lies on the floor as a pool */
+.ar-cone { left: 50%; top: -4%; width: 62%; height: 92%; margin-left: -31%; clip-path: polygon(40% 0, 60% 0, 100% 100%, 0 100%); background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 60%, #fff) 0, color-mix(in srgb, var(--accent) 40%, transparent) 40%, transparent 96%); opacity: 0.28; }
+.ar-pool { left: 50%; bottom: 0; width: 74%; height: 25%; margin-left: -37%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 78%, #fff), color-mix(in srgb, var(--accent) 45%, transparent) 55%, transparent); opacity: 0.55; }
+.ar-rays { left: 50%; top: 42%; width: 130%; aspect-ratio: 1; margin: -65% 0 0 -65%; border-radius: 50%; background: repeating-conic-gradient(color-mix(in srgb, var(--accent) 70%, #fff) 0 4deg, transparent 8deg 20deg, var(--accent) 23deg 25deg, transparent 29deg 45deg); -webkit-mask: radial-gradient(closest-side, #000 12%, transparent 66%); mask: radial-gradient(closest-side, #000 12%, transparent 66%); opacity: 0; }
+.ar-light:is(.r-legendary, .r-celestial, .r-primordial) .ar-rays { opacity: 0.34; animation: ar-turn 60s linear infinite; }
+.ar-light.r-primordial .ar-rays { opacity: 0.5; animation-duration: 40s; }
+@keyframes ar-turn { to { transform: rotate(360deg); } }
+
+/* ====================================================================== the round buttons beside it */
+.ar-tools { position: absolute; right: 4px; bottom: 5px; z-index: 2; display: flex; flex-direction: column; gap: 1px; }
+#hud .ar-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 52px; min-height: 50px; padding: 0; color: var(--cream); }
+#hud .ar-tool[hidden] { display: none; }
+.ar-tool > span { display: grid; place-items: center; width: 33px; height: 33px; border-radius: 50%; background: radial-gradient(circle at 38% 26%, #a8652f, #5c2f17 62%, #3a1a0c); box-shadow: inset 0 1.5px 1px rgba(255, 224, 170, 0.5), 0 0 0 1.5px var(--line), 0 0 0 3px #d99a2b, 0 0 0 4px var(--line), 0 4px 6px rgba(14, 4, 1, 0.6); }
+.ar-tool .ico { display: block; width: 19px; height: 19px; }
+.ar-tool small { padding-top: 3px; font-size: 11px; font-weight: 900; line-height: 1.1; letter-spacing: -0.01em; text-shadow: 0 1px 2px #120501, 0 0 4px #120501; white-space: nowrap; }
+.ar-tool.is-try > span { background: radial-gradient(circle at 38% 26%, #35dc7c, #0b7a42 62%, #064a28); }
+.ar-tool path[d^='M12 21'] { fill: rgba(24, 9, 2, 0.5); stroke: #ffd9c0; stroke-width: 1.8; }
+.ar-tool[aria-pressed='true'] path[d^='M12 21'] { fill: #ff4d5e; stroke: #ffe3d2; }
+.ar-tool[aria-pressed='true'] > span { background: radial-gradient(circle at 38% 26%, #ffe9a6, #f0a72b 60%, #a8620c); }
+#hud .ar-peel { position: absolute; left: 4px; bottom: 5px; z-index: 2; }
+.ar[data-part='skins'] .ar-peel, .ar[data-part='hammers'] .ar-tools > :not(.is-try) { display: none !important; }
+.ar-stage.is-trying :is(.ar-tools, .ar-peel) { opacity: 0; pointer-events: none; }
+:is(.ar-tools, .ar-peel) { transition: opacity 0.14s; }
+.ar-stamp { position: absolute; left: 50%; bottom: 30%; z-index: 2; display: flex; align-items: center; gap: 5px; margin-left: -58px; padding: 6px 14px 7px; border-radius: 10px; background: linear-gradient(180deg, #fff0b4, #ffc53f 45%, #d08a1c); box-shadow: inset 0 0 0 2px rgba(168, 98, 12, 0.6), 0 0 0 2px var(--line), 0 6px 14px rgba(20, 8, 2, 0.6); color: var(--line); font: 400 20px/1.1 var(--display); opacity: 0; pointer-events: none; }
+.ar-stamp .ico { width: 20px; height: 20px; }
+
+/* ====================================================================== the plate of brass */
+.ar-nameplate { position: relative; z-index: 2; height: var(--plate); padding: 3px 5px; background: linear-gradient(180deg, #2a1208, #4a2410); }
+.ar-nameplate::before { content: ''; position: absolute; inset: 3px 5px; border-radius: 9px; background: radial-gradient(circle at 9px 9px, #5e3508 0 1.6px, #fff3c4 2px 3px, transparent 3.6px), radial-gradient(circle at calc(100% - 9px) 9px, #5e3508 0 1.6px, #fff3c4 2px 3px, transparent 3.6px), radial-gradient(circle at 9px calc(100% - 9px), #5e3508 0 1.6px, #fff3c4 2px 3px, transparent 3.6px), radial-gradient(circle at calc(100% - 9px) calc(100% - 9px), #5e3508 0 1.6px, #fff3c4 2px 3px, transparent 3.6px), linear-gradient(104deg, transparent 30%, rgba(255, 255, 255, 0.4) 42%, transparent 50%, transparent 62%, rgba(255, 255, 255, 0.22) 68%, transparent 74%), linear-gradient(180deg, #ffe69a, #eab244 46%, #c98720 78%, #e0a63c); box-shadow: inset 0 0 0 1px rgba(110, 62, 8, 0.8), inset 0 2px 1px 1px rgba(255, 250, 220, 0.8), inset 0 -2px 2px 1px rgba(110, 58, 6, 0.5), 0 0 0 1.5px var(--line), 0 3px 5px rgba(14, 4, 1, 0.6); }
+.ar-side { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 100%; padding: 0 9px 0 18px; }
+.ar[data-part='skins'] .ar-side.is-hammers, .ar[data-part='hammers'] .ar-side.is-skins { display: none; }
+.ar-title { flex: 1; min-width: 0; color: #35170a; }
+#hud .ar-title :is(h2, h3) { margin: 0; font: 400 20px/1.12 var(--display); color: #35170a; text-shadow: 0 1px 0 rgba(255, 244, 200, 0.75); }
+#hud .ar-title h2.is-long { font-size: 16px; }
+.ar-sub { display: flex; align-items: center; gap: 7px; color: #4c2508; font-size: 12px; font-weight: 900; line-height: 1.25; white-space: nowrap; }
+.ar-rank { display: flex; align-items: center; gap: 4px; }
+.ar-rank .vg { width: 15px; height: 15px; }
+.ar-stars { display: flex; gap: 1px; }
+.ar-stars[hidden] { display: none; }
+.ar-stars .st { width: 15px; height: 15px; }
+.ar-stars .st path { fill: rgba(80, 40, 8, 0.42); stroke: #7d4c10; }
+.ar-stars .st.is-on path { fill: #fff3b0; stroke: #35170a; }
+.ar-act { flex: none; }
+#hud .ar-act .kb { min-width: 104px; min-height: 44px; padding: 2px 12px 4px; font-size: var(--t16); }
+.ar-act .kb small { font-size: 11px; }
+.ar-act .kit-state { color: #0a5230; font-size: var(--t16); }
+.ar-tabs { background: linear-gradient(180deg, #3a1c0d, #2a1208); }
+
+/* ====================================================================== the two parts, one in the place of the other */
+.ar-panels { position: relative; min-height: 0; }
+.ar[data-part='skins'] .ar-rackside { visibility: hidden; }
+.ar-skins { position: absolute; inset: 0; display: flex; flex-direction: column; background: linear-gradient(180deg, #2a1208, #4a2410); }
+.ar[data-part='hammers'] .ar-skins { visibility: hidden; display: none; }
+.ar-line { flex: none; display: grid; align-items: center; height: 32px; padding: 0 14px; color: #ffe7bd; font-size: 12px; font-weight: 700; line-height: 1.2; text-align: center; }
+.ar-chips { flex: none; display: flex; height: 46px; padding: 0 2px 2px; }
+#hud .ar-chip { position: relative; display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 44px; height: 44px; padding: 0; border-radius: 11px; color: var(--cream); }
+#hud .ar-chip.is-own { flex: 1.35 1 0; }
+.ar-chip b { font: 400 15px/1 var(--display); }
+.ar-chip small { color: #ffe7bd; font: 800 11px/1 var(--body); }
+.ar-chip .vg { width: 23px; height: 23px; }
+#hud .ar-chip[aria-pressed='true'] { background: linear-gradient(180deg, #9c5a2a, #6d3a1a); box-shadow: inset 0 0 0 1.5px var(--brass-mid), inset 0 2px 0 1px rgba(255, 224, 170, 0.25); }
+.ar-list { flex: 1 1 0; min-height: 0; overflow-x: clip; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; overflow-anchor: none; scrollbar-width: none; padding: 0 12px calc(12px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, rgba(14, 4, 1, 0.55), transparent 18px), rgba(24, 9, 2, 0.4); outline: none; }
+.ar-list::-webkit-scrollbar { display: none; }
+.ar-head { display: flex; align-items: center; gap: 7px; height: 32px; margin: 0; font: 400 16px/1 var(--display); color: var(--cream); }
+.ar-head b { font-weight: 400; }
+.ar-head .vg { width: 19px; height: 19px; }
+.ar-head > span { color: #ffe7bd; font: 800 13px/1 var(--body); }
+.ar-head > i { flex: 1; max-width: 130px; height: 6px; margin-left: auto; overflow: hidden; overflow: clip; border-radius: 3px; background: rgba(14, 4, 1, 0.75); }
+.ar-head u { display: block; height: 100%; transform-origin: left center; border-radius: 3px; background: var(--mid); }
+.ar-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; padding: 12px 0 10px; }
+.ar-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px; font-size: 16px; font-weight: 800; text-align: center; }
+/* a word about the last tap, over whatever part is up */
+.ar-say { position: absolute; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 4; width: max-content; max-width: calc(100% - 32px); translate: -50% 0; padding: 8px 14px 9px; border-radius: 14px; background: var(--parchment); box-shadow: 0 0 0 2px var(--line), 0 6px 14px rgba(20, 8, 2, 0.5); color: var(--parchment-ink); font-size: 13px; font-weight: 800; line-height: 1.25; text-align: center; pointer-events: none; }
+.ar-say:empty { display: none; }
+.vault-screen.ar-show { background: none; }
+
+/* ====================================================================== the cards */
+/* stretch: Safari lays out the inside of a button as a flex box even when it is a block, and a centred face would have no width */
+#hud .ar-card { position: relative; display: block; align-items: stretch; width: 100%; padding: 0; border-radius: 12px; text-align: center; }
+.ar-face { position: relative; display: block; width: 100%; aspect-ratio: 100 / 130; container-type: inline-size; }
+.ar-face img { max-width: none; }
+.ar-back { position: absolute; inset: 5%; display: block; overflow: hidden; overflow: clip; border-radius: 9px; background: radial-gradient(circle at 50% 38%, var(--mid), var(--edge) 80%); }
+.ar-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ar-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+.r-primordial > .ar-face > .ar-frame { inset: -6.67% -8.62%; width: 117.24%; height: 113.34%; }
+.ar-pic { position: absolute; left: 11%; top: 12%; width: 78%; height: 60%; object-fit: contain; }
+.is-plain .ar-pic { left: 0; top: -3%; width: 100%; height: 80%; }
+.ar-plate { position: absolute; left: 7%; right: 7%; bottom: 5.5%; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 19%; border-radius: 6px; background: linear-gradient(180deg, color-mix(in srgb, var(--edge) 82%, #fff), var(--edge) 60%, color-mix(in srgb, var(--edge) 70%, #000)); box-shadow: inset 0 0 0 1.5px var(--rar), 0 0 0 1px var(--line); color: #fff; }
+.ar-plate b { max-width: 96%; font: 400 clamp(11px, 8.4cqw, 17px) / 1.05 var(--display); text-shadow: var(--outline-sm); }
+.ar-plate small { display: flex; align-items: center; gap: 3px; height: 13px; color: #ffeccb; font-size: 11px; font-weight: 800; line-height: 1; white-space: nowrap; }
+.ar-plate small .ico { width: 13px; height: 13px; }
+.ar-plate small.is-stars { gap: 4px; }
+.ar-plate small > i { width: 7px; height: 7px; border-radius: 1.5px; transform: rotate(45deg); background: rgba(0, 0, 0, 0.45); box-shadow: 0 0 0 1px color-mix(in srgb, var(--rar) 60%, transparent); }
+.ar-plate small > i.is-on { background: linear-gradient(135deg, #fff6c8, #ffc53f 55%, #d4860f); box-shadow: 0 0 0 1.5px var(--line); }
+/* missing: a dark shape before the light, its edge lit in the colour of its rarity */
+.ar-card.is-locked .ar-pic { filter: brightness(0.07) saturate(0.4) drop-shadow(0 0 0.8px var(--lite)) drop-shadow(0 0 2px var(--rar)); }
+.ar-card.is-locked .ar-back { filter: brightness(0.72); }
+/* the chosen one is lifted out of its row */
+.ar-card::before { content: ''; position: absolute; inset: -4px; border-radius: 14px; box-shadow: 0 0 0 3px #ffe27a, 0 0 14px 4px rgba(255, 190, 60, 0.75); opacity: 0; }
+.ar-card.is-selected::before { opacity: 1; }
+.ar-loved, .ar-in, .ar-new { position: absolute; z-index: 2; display: none; }
+.ar-loved { left: -4px; top: -4px; width: 26px; height: 26px; }
+.ar-card.is-loved .ar-loved { display: block; }
+.ar-loved svg, .ar-loved .ico { display: block; width: 100%; height: 100%; overflow: visible; }
+.ar-loved path[d^='M12 21'] { fill: #ff4d5e; stroke: var(--line); stroke-width: 2; paint-order: stroke; }
+.ar-in { right: -5px; top: -5px; width: 30px; height: 30px; padding: 4px; border-radius: 50%; background: linear-gradient(180deg, #17a35c, #0b6b3f); box-shadow: 0 0 0 1.5px var(--line), 0 0 0 3px #ffe27a; }
+.ar-in .ico { display: block; width: 22px; height: 22px; }
+.ar-card.is-worn .ar-in { display: block; }
+.ar-new { right: -2px; top: -2px; width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, var(--brass-hi), var(--brass-mid) 60%); box-shadow: 0 0 0 2px var(--line); }
+.ar-card.is-new:not(.is-worn) .ar-new { display: block; }
+
+/* ====================================================================== other sizes */
+@container shell (min-width: 430px) { .ar-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container shell (max-width: 344px) {
+  #hud .ar-title h3 { font-size: 16px; }
+  #hud .ar-title h2.is-long { font-size: 14px; line-height: 1.02; }
+  .ar-side { gap: 5px; padding-inline: 14px 7px; }
+  .ar-sub { gap: 4px; font-size: 11px; }
+  #hud .ar-act .kb { min-width: 92px; padding-inline: 8px; }
+}
+@container shell (max-height: 640px) {
+  .ar { --plate: 52px; }
+  .ar-line { height: 22px; font-size: 11px; }
+  #hud .ar-tool { min-height: 45px; }
+  .ar-tool > span { width: 29px; height: 29px; }
+  .ar-tool small { padding-top: 2px; }
+}
+/* a phone on its side: the stage takes the left half */
+@container shell (max-height: 540px) and (min-width: 500px) {
+  .ar .ar-tabs { grid-area: 1 / 2; }
+  .ar .hs-stage { grid-area: 1 / 1 / 3 / 2; margin-bottom: var(--plate); }
+  .ar .ar-nameplate { grid-area: 2 / 1; align-self: end; }
+  .ar .ar-panels { grid-area: 2 / 2; }
+}
+@media (prefers-reduced-motion: reduce) { .ar-rays { animation: none !important; } }
