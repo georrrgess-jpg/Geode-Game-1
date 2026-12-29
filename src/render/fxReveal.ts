@@ -758,7 +758,7 @@ function plateSprite(r: Reveal, width: number, h: number, dpr: number): HTMLCanv
       const to = left + width / 2 - h * (i ? 0.4 : 0.14);
       writeLine(ctx, [[c.name, h * 0.36, c.rarity === 'COMMON' ? '#FFF4DC' : RARITY_COLOR[c.rarity]]], (from + to) / 2, h * 0.53, to - from, 0);
     });
-    return remember(plates, key, canvas, 8);
+    return remember(plates, key, canvas, 12);
   }
   if (r.radiant) drawRadiantBadge(ctx, h * 0.52, h / 2, h * 0.42);
   else drawRarityBadge(ctx, r.crystal.rarity, h * 0.54, h / 2, h * 0.5);
@@ -767,7 +767,7 @@ function plateSprite(r: Reveal, width: number, h: number, dpr: number): HTMLCanv
     ? [`Radiant x${RADIANT_PAY}`, h * 0.33, '#8A2B04'] : r.golden
     ? [`Golden x${GOLDEN_MULT}`, h * 0.33, '#8A2B04'] : [RARITY_LABEL[r.crystal.rarity], h * 0.32, colour];
   writeLine(ctx, [rank, [r.crystal.name, h * 0.38, gilt ? '#3A1604' : '#FFF4DC']], h * 0.5 + (width - free) / 2 - h * 0.12, h * 0.36, width - free - h * 1.55, h * 0.2);
-  return remember(plates, key, canvas, 8);
+  return remember(plates, key, canvas, 12);
 }
 
 /** The line under the name is this very find's: its weight, its quality and the count of kinds. */
