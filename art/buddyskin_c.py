@@ -1925,7 +1925,7 @@ def conductor():
     skin = worked('#A8641A', '#F2B64A', '#FFDC8C', '#FFF8DC', metal=0.8, rough=0.15, coat=0.8, wear=0.5, dirt=0.4)
     teal = rig.gem('teal', '#19D8C0', glow=0.7)
     wool = pelt(rough=0.3, emit=0.16, rim='#FFFFFF', fibre=0.5, coat=0.7, vary=0.08, lean=(1.4, 1.4, 5))
-    hair = [(0, '#8A4A10'), (0.35, '#E8A030'), (0.7, '#FFD778'), (1, '#FFFBE0')]
+    hair = [(0, '#8A4410'), (0.3, '#E89A2C'), (0.62, '#FFE09A'), (1, '#FFFDF0')]
     with f.part('horn', (-12, 12, 60)):
         # a gramophone horn grows out of his back: eight lacquered petals with brass between them
         def bell():
@@ -1992,15 +1992,15 @@ def conductor():
             lathe([(1.6, 0), (2.2, 4), (5.6, 7.4), (6.2, 7.8), (4.6, 7.2), (1.4, 4.4)], gold, at=(s * 17.6, 0, 76), rot=(0, s * 84, 0))
         rnd = random.Random(5)
         # a maestro's mane: locks of drawn brass thrown up and back
-        for layer, (n, y, h, w) in enumerate(((11, 7, 21, 7.4), (8, 1, 17, 7.2), (6, -5, 12.5, 6.6))):
+        for layer, (n, y, h, w) in enumerate(((15, 8, 25, 5.4), (12, 3, 21, 5.0), (9, -2, 16, 4.6))):
             for i in range(n):
                 u = (i / (n - 1)) * 2 - 1
                 a = u * (1.62 - layer * 0.36) + 0.06 * layer
                 q = Vector((math.sin(a), 0, math.cos(a)))
-                b = Vector((0, y, hz + 1)) + Vector((q.x * 17.4, 0, q.z * (16.4 - layer * 0.6)))
-                ln = h * rnd.uniform(0.86, 1.14)
-                c = Vector((q.z, 0, -q.x)) * (0.62 if u > -0.35 else -0.5)
-                lock([tuple(b - q * 3), tuple(b + q * ln * 0.45 + Vector((0, -1.4, 0))), tuple(b + q * ln * 0.85 + c * ln * 0.36), tuple(b + q * ln + c * ln * 0.95)], w, wool, hair, thick=0.62, n=26, shape=(0.6, 1, 0.95, 0.6, 0.04))
+                b = Vector((0, y, hz + 1)) + Vector((q.x * 17.4, 0, q.z * (15.4 + layer * 0.9)))
+                ln = h * rnd.uniform(0.74, 1.2) * (1 - 0.25 * abs(u))
+                c = Vector((q.z, 0, -q.x)) * (0.85 if u > -0.3 else -0.7)
+                lock([tuple(b - q * 3), tuple(b + q * ln * 0.45 + Vector((0, -1.4, 0))), tuple(b + q * ln * 0.85 + c * ln * 0.36), tuple(b + q * ln + c * ln * 0.95)], w, wool, hair, thick=0.8, n=30, shape=(0.7, 1, 0.8, 0.45, 0.03))
         for x, s in ((-7.6, -1), (8.2, 1)):
             fc.eye(x, -15.6, hz + 0.6, 6.4, 8.2, rig.gem('iris', '#12B8A8', glow=0.6))
             fc.above(lambda x=x, s=s: lock([(x - s * 6.4, -20.2, hz + 10.0), (x, -21.0, hz + 13.4), (x + s * 8.6, -17.2, hz + 11.2)], 3.0, wool, hair[::-1], thick=0.8, n=16, shape=(0.6, 1, 1, 0.7, 0.05)))

@@ -29,7 +29,7 @@ function rise(set: SetPart, i: number, s: number, x: number, y: number, rows: re
   }
   const home = B.JOINT[`conductor_${NOTES[i]!}`]!;
   r[3] = r[4] = easeOutBack(Math.min(1, u * 5), 2) * (1 - smooth((u - 0.72) / 0.28)) * 1.15;
-  set(NOTES[i]!, x + out * easeOutCubic(u) + 7 * Math.sin(u * 7 + i * 2) * u - home[0], y - 46 * easeOutCubic(u) - home[1], 0.3 * Math.sin(u * 9 + i));
+  set(NOTES[i]!, x + out * easeOutCubic(u) + 7 * Math.sin(u * 7 + i * 2) * u - home[0], y - 28 * easeOutCubic(u) - home[1], 0.3 * Math.sin(u * 9 + i));
 }
 
 /** Four in a bar: down, in, out, up. `size` is how large he beats it. */
@@ -101,7 +101,7 @@ const module: BuddyModule = {
     set('head', 0, -1.5 * up, -0.1 * up);
     set('tails', 0, 0, 0.35 * Math.sin(p * TAU));
     horn[3] = horn[4] = 1 + 0.16 * up;
-    for (let i = 0; i < 3; i++) rise(set, i, t * 1.25 - 0.08 - i * 0.12, WAND[0] - 34 * i, WAND[1] - 22, notes, 0.86, 14 - 18 * i);
+    for (let i = 0; i < 3; i++) rise(set, i, t * 1.25 - 0.08 - i * 0.12, WAND[0] - 40 * i, WAND[1] - 8 - 7 * (i % 2), notes, 0.86, 14 - 18 * i);
   },
   hatch: {
     seconds: 6.6,
@@ -344,10 +344,11 @@ const module: BuddyModule = {
             ctx.save();
             ctx.globalCompositeOperation = 'lighter';
             ctx.fillStyle = '#FFD890';
-            for (let i = 0; i < 3; i++) {
-              ctx.globalAlpha = was * come * (1 - open) * 0.14;
+            // five discs, each a little smaller: a soft rim and no gradient made in motion
+            for (let i = 0; i < 5; i++) {
+              ctx.globalAlpha = was * come * (1 - open) * 0.075;
               ctx.beginPath();
-              ctx.arc(cx, -66, 52 - i * 7, 0, TAU);
+              ctx.arc(cx, -66, 54 - i * 1.6, 0, TAU);
               ctx.fill();
             }
             ctx.restore();
