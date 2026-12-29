@@ -167,6 +167,29 @@ test('a new find is set down once', async ({ page }) => {
   await expect(page.locator('.cb-tongs')).toHaveCount(0);
 });
 
+test('a set that a new find completes lights up and gets its ribbon, once', async ({ page }) => {
+  await start(page, 6, 320, 568);
+  await page.evaluate((ids) => localStorage.setItem('geode_shelf_seen', ids), CRYSTALS.slice(0, 5).map((c) => c.id).join());
+  await tap(page, 'shelf-btn', 0);
+  const row = page.getByTestId('shelf-row-1');
+  await row.scrollIntoViewIfNeeded();
+  await expect(row.locator('.cb-ribbon')).toBeVisible({ timeout: 6000 });
+  await expect(row.locator('.cb-new')).toHaveCount(1);
+  await page.waitForTimeout(700);
+  expect(await faults(page, '.sheet-shelf')).toEqual([]);
+  expect(await row.evaluate((n) => n.getBoundingClientRect().height)).toBe(306);
+  await expect(row.locator('.cb-ribbon')).toHaveCount(0, { timeout: 6000 });
+  await expect(page.locator('.cb-flare')).toHaveCount(0);
+  await row.locator('.cb-seat').nth(5).evaluate((n: HTMLElement) => n.click());
+  await expect(page.locator('.cb-stamp')).toHaveText(/New for\s*your shelf/);
+  await page.waitForTimeout(500);
+  expect(await faults(page, '.cb-card')).toEqual([]);
+  await tap(page, 'crystal-close');
+  await tap(page, 'drawer-close', 400);
+  await tap(page, 'shelf-btn', 2500);
+  await expect(page.locator('.cb-ribbon, .cb-new')).toHaveCount(0);
+});
+
 test('music and effects are turned off by their icons and come back as loud as they were', async ({ page }) => {
   await start(page, 5);
   await tap(page, 'settings-btn', 600);
