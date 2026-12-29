@@ -58,7 +58,7 @@ const make = (rarity: SkinRarity): VaultScene => {
               fx.burst(s.x, s.y, 12 + tier * 5, [color, pale], (200 + tier * 40) * u, 'star');
             }
           }
-          s.dim((great ? 0.72 : 0.5) * seg(t, 0, 0.3));
+          s.dim((great ? 0.72 : 0.5) * seg(t, 0, 0.3) - (great ? 0.5 : 0.32) * smooth(calm));
           s.camera(0, 1 + 0.05 * smooth(seg(t, FALL, MEET)) - 0.05 * smooth(calm));
           fx.glow(home.x, home.y, 250 * u, color, 0.5 * seg(t, 0, 0.25));
           if (great) fx.rays({ x: home.x, y: home.y, r: 260 * u, color: second, alpha: 0.34, speed: 0.2, n: 12 }, seg(t, 0.1, 0.6) * (1 + 0.8 * Math.max(0, 1 - Math.abs(since) * 3)));
