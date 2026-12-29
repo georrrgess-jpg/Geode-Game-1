@@ -72,15 +72,17 @@
 .ar-chip small { color: #ffe7bd; font: 800 11px/1 var(--body); }
 .ar-chip .vg { width: 23px; height: 23px; }
 #hud .ar-chip[aria-pressed='true'] { background: linear-gradient(180deg, #9c5a2a, #6d3a1a); box-shadow: inset 0 0 0 1.5px var(--brass-mid), inset 0 2px 0 1px rgba(255, 224, 170, 0.25); }
-.ar-list { flex: 1 1 0; min-height: 0; overflow-x: clip; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; overflow-anchor: none; scrollbar-width: none; padding: 0 12px calc(12px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, rgba(14, 4, 1, 0.55), transparent 18px), rgba(24, 9, 2, 0.4); outline: none; }
+.ar-list { flex: 1 1 0; min-height: 0; overflow-x: clip; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; overflow-anchor: none; scrollbar-width: none; padding: 0 0 calc(12px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, rgba(14, 4, 1, 0.55), transparent 18px), rgba(24, 9, 2, 0.4); outline: none; }
 .ar-list::-webkit-scrollbar { display: none; }
+/* the finest frames reach 8.6 % past their card: the rim grows with the cards. The grid clips sideways, or the pictures' empty boxes make the list wider than itself */
+.ar-list > * > :is(.ar-head, .ar-grid, .ar-empty), .ar-list > :is(.ar-head, .ar-grid, .ar-empty) { padding-inline: max(12px, 4%); }
 .ar-head { display: flex; align-items: center; gap: 7px; height: 32px; margin: 0; font: 400 16px/1 var(--display); color: var(--cream); }
 .ar-head b { font-weight: 400; }
 .ar-head .vg { width: 19px; height: 19px; }
 .ar-head > span { color: #ffe7bd; font: 800 13px/1 var(--body); }
 .ar-head > i { flex: 1; max-width: 130px; height: 6px; margin-left: auto; overflow: hidden; overflow: clip; border-radius: 3px; background: rgba(14, 4, 1, 0.75); }
 .ar-head u { display: block; height: 100%; transform-origin: left center; border-radius: 3px; background: var(--mid); }
-.ar-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; padding: 12px 0 10px; }
+.ar-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; padding: 12px 0 10px; overflow-x: clip; }
 .ar-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px; font-size: 16px; font-weight: 800; text-align: center; }
 /* a word about the last tap, over whatever part is up */
 .ar-say { position: absolute; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 4; width: max-content; max-width: calc(100% - 32px); translate: -50% 0; padding: 8px 14px 9px; border-radius: 14px; background: var(--parchment); box-shadow: 0 0 0 2px var(--line), 0 6px 14px rgba(20, 8, 2, 0.5); color: var(--parchment-ink); font-size: 13px; font-weight: 800; line-height: 1.25; text-align: center; pointer-events: none; }

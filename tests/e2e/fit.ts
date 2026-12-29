@@ -238,6 +238,8 @@ export function eyes(): void {
   const AIR = new RegExp([
     'scrim', 'veil', 'fog', 'mist', 'cloud', 'sky', 'glow', 'light', 'halo', 'rays?\\b', 'shine', 'sheen', 'glint', 'beam', 'dust', 'spark', 'flash', 'fx-wave', 'ember',
     'wash', 'shade', 'wall', 'bank', 'ground', 'far\\b', 'hill', 'world', 'wood', 'backdrop', '\\bbg', 'sun\\b', 'flare', 'burst', 'boom', 'smoke', 'streaks?-', 'aura', 'motes', 'ht-bit', 'ht-pool', 'puff', 'cone', 'rs-table', 'dg-night', 'mouthart', 'tv-isle', 'star-fly', 'vb-warm',
+    // the rooms of version 9, each by its exact name: curtains and back wall of the hammer stage, the stone the buddy's stage ends on, wall and floor of the Vault
+    '(^| )hs-room( |$)', '(^| )bd-pedestal( |$)', '(^| )vd-back( |$)', '(^| )vo-floor( |$)',
   ].join('|'));
 
   /** Where each thing was at the last look: what travels may come in over the edge of the screen and leave over it. */
@@ -255,7 +257,9 @@ export function eyes(): void {
       const seen = seenIn * Number(s.opacity);
       if (seen < 0.05) return;
       const cls = e.getAttribute('class') ?? '';
-      const soft = air || AIR.test(cls) || s.mixBlendMode !== 'normal' || (s.maskImage && s.maskImage !== 'none') || false;
+      // the round door of the Vault is an object while it is shut; swung open past sixty degrees it stands beside the way in and may leave the picture
+      const ajar = cls === 'vo-swing' && new DOMMatrix(s.transform).m11 < 0.5;
+      const soft = air || ajar || AIR.test(cls) || s.mixBlendMode !== 'normal' || (s.maskImage && s.maskImage !== 'none') || false;
       const moves = moving || s.transform !== 'none' || s.translate !== 'none' || s.scale !== 'none' || s.rotate !== 'none';
       const box = rect(e);
       const visible = s.visibility !== 'hidden';
@@ -327,7 +331,7 @@ export function eyes(): void {
     const shell = rect(document.getElementById('shell')!);
     for (const c of document.querySelectorAll<HTMLCanvasElement>('#hud canvas')) {
       // (a face in a round frame is meant to be cropped by it, so is the close look at one part of a hammer, and a room is wallpaper)
-      if (c.closest('[inert], .leaving, .closing, .tt-portrait, .tt-room, .hs-step-art') || !c.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) || c.width < 24 || c.height < 24) continue;
+      if (c.closest('[inert], .leaving, .closing, .tt-portrait, .tt-room, .hs-room, .hs-step-art') || !c.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) || c.width < 24 || c.height < 24) continue;
       // the scene of a hatching fades out behind the card: its light may end where its canvas does
       if (c.matches('.k-hatch.is-card .ht-canvas:not(.is-figure)')) continue;
       const box = rect(c);
