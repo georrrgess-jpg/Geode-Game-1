@@ -399,12 +399,12 @@ def foil(color, power=1.0, r=6.0):
     lit = _math(n, l, 'ADD', _math(n, l, 'MULTIPLY_ADD', grey.outputs[0], 0.80, 0.02), lean)
     ramp = n.new('ShaderNodeValToRGB')
     e = ramp.color_ramp.elements
-    e[0].position, e[0].color = 0.10, tuple(v * 0.22 for v in c[:3]) + (1,)
+    e[0].position, e[0].color = 0.10, tuple(v * 0.34 for v in c[:3]) + (1,)
     e[1].position, e[1].color = 0.92, pale
     e.new(0.5).color = c
     l.new(lit, ramp.inputs['Fac'])
     l.new(ramp.outputs[0], p.inputs['Emission Color'])
-    p.inputs['Emission Strength'].default_value = power * 1.25
+    p.inputs['Emission Strength'].default_value = power * 1.6
     return m
 
 
