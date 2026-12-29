@@ -92,6 +92,8 @@ export function createOpenPage(
 
   const quiet = el('div', 'vd-quiet');
   quiet.append(
+    // ---- YOUR SKINS: the way to the hammer room, where they are looked at, crafted and put on (hud.ts listens)
+    button('kb kb-quiet', 'Your skins', 'vault-skins-btn', () => ui.root.dispatchEvent(new CustomEvent('go-skins'))),
     button('kb kb-quiet', 'Odds and guarantees', 'vault-odds-btn', () => hooks.ask('Odds and guarantees', oddsBody(engine.vault.view()), 'vault-odds-card')),
     button('kb kb-quiet', 'How to get keys', 'vault-keys-btn', () => hooks.ask('How to get keys', keysBody(engine.vault.view()), 'vault-keys-card')),
   );

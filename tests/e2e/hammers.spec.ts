@@ -55,8 +55,8 @@ for (const [width, height] of SIZES) {
         const all = body.getBoundingClientRect();
         if (body.scrollHeight > body.clientHeight + 1 || body.scrollWidth > body.clientWidth + 1) out.push('scrolls');
         if (all.bottom > innerHeight + 1) out.push('runs off the screen');
-        const parts = [...body.children].filter((e) => /hs-(stage|name|facts|rack|act)\b/.test(e.className));
-        if (parts.length !== 5) out.push(`parts ${parts.length}`);
+        const parts = [...body.querySelectorAll('.hs-stage, .hs-name, .ar-tabs, .hs-facts, .hs-rack, .hs-act')];
+        if (parts.length !== 6) out.push(`parts ${parts.length}`);
         const boxes = parts.map((e) => [e.className, e.getBoundingClientRect()] as const);
         boxes.forEach(([a, p], i) => {
           if (p.bottom > all.bottom + 1 || p.right > all.right + 1 || p.height < 20) out.push(`${a} is cut`);
