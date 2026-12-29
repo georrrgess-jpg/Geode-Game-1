@@ -18,7 +18,7 @@ import { drawBuddy } from './buddyArt';
 import { oldLead } from './buddyStage';
 import { drawMoodBack, drawMoodEdges } from './fxAtmosphere';
 import { warmBanner } from './fxBanner';
-import { drawBreakBack, drawBreakFront, drawBreakNear, drawExit } from './fxBreak';
+import { drawBreakBack, drawBreakFront, drawExit } from './fxBreak';
 import { celebrate, onBreak, onImpact, type Scene } from './fxCelebrations';
 import {
   drawHero, paintFind, shellLeft, soft, drawRevealDim, drawRevealFront, drawRevealPlate, drawRevealRays, revealColor, splitHold,
@@ -252,7 +252,6 @@ export class Rehearsal {
       drawBreakFront(ctx, stage, rv, t, g.tier, false, calm, layout.width);
       drawFindShade(ctx, stage, rv, t);
       drawHero(ctx, stage, rv, t, live.time, calm);
-      drawBreakNear(ctx, stage, rv, t, g.tier, calm);
       drawRevealPlate(ctx, stage, rv, t, calm);
       // a kind found before has no stamp, and so a plate of its own
       drawRevealPlate(ctx, stage, { ...rv, isNew: false, newRadiant: false }, t, calm);
@@ -284,8 +283,9 @@ export class Rehearsal {
       ...(g.hidden ? [() => moment(-0.75 * splitHold(rarity, g.isGolden, false, false, true, !!g.shine), 'PERFECT')] : []),
       () => moment(-0.03, 'PERFECT'),
       () => moment(0.06, 'PERFECT'),
+      // the flash as it is struck
+      () => moment(-9, 'PERFECT'),
       // one that may come out Radiant may also come out plain
-      ...(g.shine ? [() => moment(-9, 'PERFECT')] : []),
       ...(g.shine ? [-0.03, 0.06, 0.3, 0.6].map((u) => () => moment(u, 'PERFECT', 'halves', false)) : []),
       buddies,
       () => burst('PERFECT'),

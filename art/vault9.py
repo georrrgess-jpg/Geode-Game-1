@@ -300,6 +300,13 @@ def edge(img, line, shade=0.0, drop=0.0):
     return out
 
 
+def lit(img, gain):
+    """Brighter, and warm where it is brightest: what lies in the light behind the door."""
+    a = img.getchannel('A')
+    hot = [img.getchannel(c).point(lambda v, k=k: min(255, int(255 * (v / 255) ** 0.8 * gain * k))) for c, k in (('R', 1.0), ('G', 0.82), ('B', 0.66))]
+    return L.bloom(Image.merge('RGBA', (*hot, a)), 0.7, 0.03, 200)
+
+
 def clear(img, share, inside=0.0, outside=0.0):
     """Takes the soft shadow away nearer to the axis than `inside`, or farther than `outside`: the gap at the rim stays bright."""
     k = img.width / (200 * share)
@@ -311,11 +318,13 @@ def clear(img, share, inside=0.0, outside=0.0):
     return out
 
 
-def part(name, size, share, build, samples=24, line=1.4, shade=0.0, drop=0.0, quality=82, **keep):
+def part(name, size, share, build, samples=24, line=1.4, shade=0.0, drop=0.0, quality=82, gain=1.0, **keep):
     """One part of the door: `share` = its picture's width over the door's (200 units)."""
     scene = studio(200 * share, samples)
     build(Mats())
     img = edge(snap(scene, size, size), line if not DRAFT else line / 2, shade, drop)
+    if gain != 1:
+        img = lit(img, gain)
     save(clear(img, share, **keep) if keep else img, 'door9_' + name, quality)
 
 
@@ -752,7 +761,7 @@ PARTS = dict(
     core=(200, 0.23, core, dict(line=0.8)),
     wheel=(400, 0.48, wheel, dict(shade=0.5, line=1.2)),
     keyhole=(150, 0.155, keyhole, dict(shade=0.45, line=1.0)),
-    hoard=(480, 0.68, hoard, dict(line=0, quality=74)),
+    hoard=(480, 0.68, hoard, dict(line=0, quality=74, gain=1.45)),
 )
 
 ROOMS = dict(

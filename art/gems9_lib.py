@@ -488,11 +488,11 @@ def wood(dark='#4A1F0C', mid='#9A5426', light='#D99652', axis='x'):
     fine = t.noise(t.coords('Object', scale=tuple(v * 5 for v in long_)), 2.2, 2)
     rings = t.new('TexWave', _set=dict(bands_direction='Z'), Vector=t.coords('Object', scale=(0.35, 1, 1), rot=(0.4, 0.08, 0)), Scale=3.2, Distortion=5.0, Detail=3.0, Detail_Scale=1.2)
     k = t.math('ADD', t.math('MULTIPLY', fibre, 0.62), t.math('ADD', t.math('MULTIPLY', rings, 0.2), t.math('MULTIPLY', fine, 0.2)))
-    color = t.ramp(k, (0.2, dark), (0.52, mid), (0.9, light))
+    color = t.ramp(k, (0.1, dark), (0.55, mid), (1.0, light))
     color = t.tint(t.math('MULTIPLY', edges(t, 0.025), 0.4), color, '#F6C27E')
     color = t.tint(t.span(hollow(t), 0.85, 0.25, 0.0, 0.85), color, '#1E0A04')
     h = t.math('ADD', t.math('MULTIPLY', fibre, 0.7), t.math('MULTIPLY', fine, 0.4))
-    return t.out(t.body(color, t.span(fine, 0.3, 0.7, 0.24, 0.44), coat=0.6, normal=t.bump(h, 0.3, 0.02)))
+    return t.out(t.body(color, t.span(fine, 0.3, 0.7, 0.24, 0.44), coat=0.6, normal=t.bump(h, 0.12, 0.015)))
 
 
 def metal(kind='brass', engraved=0.0):
