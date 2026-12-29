@@ -33,7 +33,7 @@ export const TURN_MOST = 7 * STEP;
 /** The turntable of a hammer: as listed, or simply there because its picture is. */
 function sheetOf(visual: HammerVisual): HammerSheet | null {
   const picture = `hammer/${visual}_turn`;
-  return hammerSheet(visual) ?? (hasSprite(picture) ? { pack: `hammer-${visual}`, picture, cols: 4, rows: 4, w: 432, h: 576, rest: 8, forge: null } : null);
+  return hammerSheet(visual) ?? (hasSprite(picture) ? { pack: `hammer-${visual}`, picture, cols: 4, rows: 4, w: 384, h: 512, rest: 8, forge: null } : null);
 }
 
 export const turns = (visual: HammerVisual): boolean => {
@@ -139,7 +139,7 @@ export function createStandArt(): { show(visual: HammerVisual): void; ahead(visu
   };
 }
 
-export const roomReady = (): boolean => !!sprite(ROOM.room) && !!sprite(ROOM.stand) && !!sprite(ROOM.lamp);
+export const roomReady = (): boolean => (!hasSprite(ROOM.hall) || !!sprite(ROOM.hall)) && (!hasSprite(ROOM.front) || !!sprite(ROOM.front)) && !!sprite(ROOM.room) && !!sprite(ROOM.stand) && !!sprite(ROOM.lamp);
 
 let band: string | null = null;
 /** The colour of the place you are at once its chapter is done, or null: the plain walnut. */

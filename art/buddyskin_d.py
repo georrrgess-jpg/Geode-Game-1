@@ -1207,8 +1207,332 @@ def crystalmole_effects():
     alone('crystalmole_spikes', spikes, px=3.6, at=(0, 0), joint=(0, 0))
 
 
-CAST = {'phoenixpup': phoenixpup, 'voidfox': voidfox, 'worldturtle': worldturtle, 'crystalmole': crystalmole}
-HATCH = {'phoenixpup': (hatch_phoenixpup, ('ash', 'ember', 'wing', 'fire'), 8), 'voidfox': (hatch_voidfox, ('eyes',)), 'worldturtle': (hatch_worldturtle, ('sea', 'eyes')), 'crystalmole': (lambda n: boulder({'boulder': 0, 'open': 1}[n]), ('boulder', 'open'), 12)}
+# ---------------------------------------------------------------- the snow globe
+def house(x, y, z, w, h, wall, roof, seed=1, tower=False):
+    """A small house with lit windows and a thick roof of snow, its front at y."""
+    warm = L.ember_glow('#FFF2B0', '#FF9A22', 2.0)
+    d = w * 0.8
+    box(w, d, h, wall, at=(x, y, z + h / 2), bevel=w * 0.03)
+    snow_ = rig.material('snow', '#F4FAFF', rough=0.5, coat=0.3, emit='#A8C8FF', emit_strength=0.10)
+    tall = w * (1.5 if tower else 0.62)
+    extrude([(x - w * 0.5, z + h), (x + w * 0.5, z + h), (x, z + h + tall)], d, wall, at=(0, y, 0), bevel=0.1)
+    for s in (-1, 1):
+        a, b = (x + s * w * 0.66, z + h - tall * 0.22), (x, z + h + tall * 1.04)
+        t = w * 0.13
+        extrude([a, b, (b[0], b[1] + t * 1.6), (a[0] + s * t * 0.5, a[1] + t * 0.9)], d * 1.24, snow_, at=(0, y - d * 0.04, 0), bevel=w * 0.05)
+        extrude([(a[0], a[1] - t * 0.5), (b[0], b[1] - t * 0.6), b, a], d * 1.16, roof, at=(0, y - d * 0.02, 0), bevel=w * 0.02)
+    q = w * 0.15
+    for xx, zz in (((-0.24, 0.62), (0.24, 0.62)) if not tower else ((0, 0.78), (0, 0.42))):
+        box(q * 1.5, 0.5, q * 1.9, warm, at=(x + xx * w, y - d / 2 - 0.15, z + zz * h), bevel=q * 0.3)
+    box(q * 1.5, 0.5, h * 0.36, roof, at=(x, y - d / 2 - 0.2, z + h * 0.18), bevel=q * 0.2)
+    if tower:
+        ball(w * 0.12, brass(0.1, 0.2), at=(x, y, z + h + tall * 1.14), detail=3)
+        ball(w * 0.17, warm, at=(x, y - d / 2 - 0.2, z + h + tall * 0.22), scale=(1, 0.3, 1), detail=3)
+    else:
+        box(w * 0.14, w * 0.14, w * 0.42, wall, at=(x + w * 0.24, y, z + h + tall * 0.86), bevel=0.1)
+        ball(w * 0.11, snow_, at=(x + w * 0.24, y, z + h + tall * 1.2), detail=3)
+
+
+def walls(k):
+    c = (('#8A2A2A', '#D85A44', '#FF9A78'), ('#A8701A', '#F4BC50', '#FFE08A'), ('#1E5A7A', '#4CA4D0', '#9CDCF4'), ('#5A3A8A', '#9C74D8', '#CCB0FF'), ('#2A6A44', '#5CB878', '#A4E8AC'))[k % 5]
+    return worked(c[0], c[1], c[2], rough=0.6, coat=0.2, wear=0.2, dirt=0.3, scale=0.4)
+
+
+def village(x, y, z, k):
+    """The little town, k large, on ground at height z."""
+    white = Q.snow()
+    gs = Q.greens()
+    bark = worked('#3A1C0C', '#7A4424', '#A8683A', rough=0.7, coat=0.1, grain='z')
+    roofs = [enamel('#B02A34', '#5A0A14', '#F06A5A'), enamel('#2A4AA8', '#0E1C50', '#6C90F0'), enamel('#1E7A6A', '#08382E', '#5CC8B0')]
+    at = lambda dx, dz: (x + dx * k, z + dz * k)  # noqa: E731
+    for dx, dy, dz, w, h, wa, ro, tw in ((-13, 5, 3.4, 8, 7, 2, 0, False), (13.4, 5, 3.0, 8.4, 7, 0, 1, False), (0.6, 6, 4.0, 7.4, 14, 1, 0, True), (-6.4, 0, 0.8, 8, 6.4, 3, 1, False), (7.0, -0.4, 0.6, 8.4, 6.0, 1, 2, False)):
+        a, b = at(dx, dz)
+        house(a, y + dy * k, b, w * k, h * k, walls(wa), roofs[ro], tower=tw)
+    for dx, dy, dz, h, s in ((-18, 1, 1.0, 12, 1), (18.4, 1, 0.6, 11, 4), (-1.0, -3.0, -0.2, 9, 7), (13.2, -5, -1.6, 8, 3), (-13.4, -5, -1.4, 8.4, 9)):
+        a, b = at(dx, dz)
+        Q.pine((a, y + dy * k, b), h * k, gs[s % 3], white, bark, s)
+
+
+CANDY = ('#FFFFFF', '#E8203A')
+
+
+def candy(path, r, seed=0.0, turns=5):
+    """A limb of sugar: white with a red stripe that winds round it."""
+    pts = [Vector(p) for p in K.spline(path, 40)]
+    fr = K.frames(pts, (0, -1, 0))
+    a_, b_ = rig.linear('#FFFFFF'), rig.linear('#E01830')
+
+    def fn(u, v):
+        i = min(39, round(u * 39))
+        q = math.tau * v
+        t, s, up = fr[i]
+        x = (u * turns + v + seed) % 1
+        return pts[i] + s * (r * math.cos(q)) + up * (r * math.sin(q)), b_ if x < 0.46 else a_
+    K.surface(40, 28, fn, K.vcol(rough=0.12, coat=1.0, emit=0.12))
+
+
+def knit(tones, rows=9):
+    """Wool: ribs and rows, in colours that follow each other from bottom to top."""
+    cs = [rig.linear(c) for c in tones]
+
+    def colour(u, v, ribs=26):
+        c = cs[min(len(cs) - 1, int(u * len(cs)))]
+        d = 0.5 + 0.5 * math.sin(v * math.tau * ribs + 2.2 * abs(math.sin(u * math.pi * rows)))
+        return Q.mix3(c, rig.linear('#3A0A1A'), 0.34 * (1 - d)), d
+    return colour
+
+
+def snowglobesprocket():
+    start(26)
+    f = Q.Raised(26)
+    f.raise_(0)
+    fc = Face()
+    gold, pale = brass(0.13, 0.4), brass(0.09, 0.2)
+    red = enamel('#C81E34', '#5E0612', '#FF6A64', 0.4)
+    snow_ = rig.material('snow', '#F4FAFF', rough=0.5, coat=0.35, emit='#A8C8FF', emit_strength=0.08)
+    lamp = L.ember_glow('#FFF6D8', '#FFBE52', 1.15)
+    glove = K.vcol(rough=0.8, coat=0.0, emit=0.08)
+    ice = K.fresnel('#3CB4F0', '#F0FDFF', emit=0.45, rough=0.04, metal_=0.25, blend=0.5, mid='#9CE4FF')
+    wool = K.vcol(rough=0.85, coat=0, emit=0.06)
+    CX, CZ, R = 0, 53, 30.0
+
+    def mitten(at, turn, s):
+        """A red mitten with a snowflake on its back and a cuff of white wool."""
+        def make():
+            col = knit(('#D8203A', '#D8203A', '#F04A54'))
+            K.surface(18, 60, lambda u, v: ((lambda e, a: ((6.6 + 0.15 * math.sin(a * 13)) * math.cos(e) * math.cos(a), 5.0 * math.cos(e) * math.sin(a), 7.4 * math.sin(e) + 1.4))(math.pi * (u - 0.5), math.tau * v), col(u, v, 13)[0]), glove)
+            ball(1, rig.material('wool', '#D8203A', rough=0.85), at=(s * 5.8, -1.8, 0.6), scale=(2.7, 2.7, 4.2), rot=(0, s * 38, 0), detail=4)
+            torus(4.6, 2.3, snow_, at=(0, 0, -5.4))
+            for i in range(6):
+                q = math.tau * i / 6
+                tube([(0, -5.2, 2), (3.4 * math.cos(q), -4.8, 2 + 3.4 * math.sin(q))], 0.55, snow_, smooth=False)
+        L.group(L.collect(make), at=at, rot=turn)
+
+    with f.part('armL', (-17, -4, 34)):
+        candy([(-19, -4, 32), (-28, -9, 31), (-35, -14, 39)], 2.7)
+        mitten((-37.6, -15.4, 43.6), (0, -26, 0), 1)
+    with f.part('wheel', (0, 0, 12.4), flat=True):
+        torus(10.2, 2.4, red, at=(0, 0, 12.4), rot=(90, 0, 0))
+        torus(10.2, 0.8, pale, at=(0, -2.3, 12.4), rot=(90, 0, 0))
+        for i in range(6):
+            # its spokes are a flake of ice
+            a = math.tau * i / 6 + 0.26
+            c, s = math.cos(a), math.sin(a)
+            tube([(0, -1, 12.4), (8.6 * c, -1, 12.4 + 8.6 * s)], 1.0, ice, smooth=False)
+            for q in (-0.9, 0.9):
+                tube([(5.0 * c, -1, 12.4 + 5.0 * s), (5.0 * c + 3.2 * math.cos(a + q), -1, 12.4 + 5.0 * s + 3.2 * math.sin(a + q))], 0.7, ice, smooth=False)
+        stone_(2.8, 2.8, 0, (0, -3.2, 12.4), bezel=pale, seed=4)
+    with f.part('body', (0, 0, 24), under=()):
+        for s in (-1, 1):
+            tube([(s * 3, 6 * s, 12.4), (s * 6, 6 * s, 22)], 2.0, gold, smooth=False)
+        # the stand: enamel and gold, a drift of snow on its edge
+        smooth_lathe([(9, 17.4), (17, 18.4), (22.4, 21), (23.4, 24), (21.4, 26.4), (21.6, 30.4), (25.0, 33), (24, 35)], red)
+        torus(22.8, 1.2, gold, at=(0, 0, 22.4))
+        torus(21.6, 1.5, pale, at=(0, 0, 26.6))
+        torus(24.6, 1.6, gold, at=(0, 0, 33.4))
+        for q in range(-75, 76, 25):
+            a = math.radians(q)
+            stone_(2.3, 2.6, {0: 0, 25: 4, 50: 3, 75: 2}[abs(q)], (22.0 * math.sin(a), -22.0 * math.cos(a), 30.0), rot=(0, 0, q), bezel=pale, seed=q + 80)
+        for i in range(16):
+            a = math.tau * i / 16
+            ball(1.0, pale, at=(23.4 * math.cos(a), 23.4 * math.sin(a), 19.8), detail=3)
+        # behind the glass it is always a winter's evening
+        dusk = K.vcol(rough=0.4, coat=0.2, emit=0.5)
+        cs = [rig.linear(c) for c in ('#FFD0D8', '#FFA8D0', '#9C8CFF', '#4C6CF0', '#2438B8', '#101A70')]
+
+        def evening(u, v):
+            a = math.tau * v
+            x, z = R * u * math.cos(a), R * u * math.sin(a)
+            k = min(4.999, max(0, (z + 13) / 36 * 5 + 0.25 * math.sin(x * 0.3)))
+            return (CX + x, 9 - 3 * math.sqrt(1 - u * u), CZ + z), Q.mix3(cs[int(k)], cs[int(k) + 1], k % 1)
+        K.surface(40, 110, evening, dusk)
+        ball(3.6, rig.material('moon', '#FFF8DC', rough=0.4, emit='#FFF0B8', emit_strength=0.8), at=(17.6, 3, 66), scale=(1, 0.4, 1))
+        rnd = random.Random(9)
+        for i in range(16):
+            q, k = rnd.uniform(0.1, 3.0), rnd.uniform(0.3, 0.9)
+            ball(rnd.uniform(0.3, 0.6), fc.spark, at=(R * k * math.cos(q), 3.6, 54 + 27 * k * math.sin(q)), detail=2)
+        ball(1, snow_, at=(0, 0, 34.6), scale=(26.4, 13, 6.4))
+        ball(1, snow_, at=(-9, 4, 36), scale=(12, 7, 6))
+        ball(1, snow_, at=(10, 4, 35.6), scale=(12, 7, 6))
+        village(0, -3, 37.6, 1.16)
+        ball(1, rig.material('pond', '#8CD8FF', rough=0.05, coat=1, emit='#5CB8FF', emit_strength=0.3), at=(1.6, -11.4, 37.0), scale=(5.6, 2.4, 0.6))
+        # the ring that holds the glass
+        torus(1, 0.05, pale, at=(0, 0, 35.4), scale=(26, 26, 24))
+    f.raise_(6)
+    H = dict(at=(0, -2, 91), rot=(3, 0, 8))
+
+    def head():
+        ball(1, red, at=(0, 3, 0), scale=(21.5, 17, 18.5))
+        torus(1, 0.10, pale, at=(0, -7.0, 0), rot=(90, 0, 0), scale=(18.6, 16.2, 15))
+        ball(1, lamp, at=(0, -7.6, 0), scale=(17.6, 7.6, 15.0))
+        for s in (-1, 1):
+            x = s * 7.4
+            fc.open(lambda: (ball(1, fc.ink, at=(x, -14.2, 0.8), scale=(4.4, 2.2, 6.2)), ball(1.75, fc.spark, at=(x - 1.3, -16.6, 3.4), detail=3), ball(0.9, fc.spark, at=(x + 1.4, -16.4, -1.8), detail=3),
+                             [tube([(x + s * 3.4, -14.4, 3.8 + k * 1.5), (x + s * (7.0 - k * 1.2), -14.0, 6.6 + k * 2.4)], 0.9, fc.ink, radii=[1.2, 0.5]) for k in (0, 1)]))
+            ball(1, fc.blush, at=(s * 12.0, -12.6, -5.6), scale=(2.9, 1.2, 1.8))
+            # ear muffs, a gem in each
+            ball(1, snow_, at=(s * 21.4, 0, 0), scale=(5.4, 8.4, 8.8), detail=5)
+            stone_(3.6, 3.8, 4, (s * 25.4, -4.6, 0), rot=(0, 0, s * 62), bezel=pale, seed=8 + s)
+        # a carrot for a nose
+        carrot = worked('#C84A08', '#FF8A22', '#FFBC5A', rough=0.4, coat=0.4, wear=0.1, dirt=0.2)
+        K.loft([(0, -14, -2.4), (0.6, -19, -2.2), (1.2, -24.6, -1.2)], [2.6, 1.9, 0.3], [2.6, 1.9, 0.3], carrot, n=14, sides=14, normal=(0, 0, 1))
+        fc.smile(0, -14.6, -7.6, 3.8, 1.1)
+    with f.part('head', (0, 0, 74)):
+        L.group(L.collect(head), **H)
+    with f.part('lids', (0, -18, 98)):
+        shut = glow('#FFE7A2', 0.92, base='#FFE7A2')
+
+        def lids():
+            for s in (-1, 1):
+                x = s * 7.4
+                fc.lid(x, -12.2, 0.8, 4.7, 6.6, shut, w=1.6)
+                ball(1, shut, at=(x + s * 5, -13.0, 6.4), scale=(3.6, 3, 4.4))['over'] = True
+                tube([(x + s * 3.6, -18, -1.2), (x + s * 5.4, -17.8, -0.9), (x + s * 7.0, -17.4, 0.6)], 1.0, fc.ink, radii=[1.1, 0.9, 0.4])
+        L.group(L.collect(lids), **H)
+    with f.part('grin', (0, -18, 83)):
+        L.group(L.collect(lambda: fc.grin(0, -15.0, -8.4, 5.0, 4.8)), **H)
+    with f.part('hat', (0, 0, 104)):
+        def hat():
+            col = knit(('#D8203A', '#D8203A', '#FFFFFF', '#1E6AC8', '#FFFFFF', '#D8203A', '#D8203A', '#B8142C'))
+
+            def cap(u, v):
+                a = math.tau * v
+                c, d = col(u, v)
+                r = 20.6 * math.cos(u * math.pi / 2) ** 0.62 + 0.45 * d
+                lean = 9 * u ** 2.2
+                return (r * math.cos(a) + lean, r * 0.88 * math.sin(a), 24 * math.sin(u * math.pi / 2) ** 1.1), c
+            K.surface(44, 180, cap, wool)
+            fur(torus(20.8, 3.3, snow_, at=(0, 0, 0), scale=(1, 0.9, 1)), 1100, 1.6, snow_, seed=6)
+        L.group(L.collect(hat), at=(0, 0, 104), rot=(-13, 7, 8))
+    with f.part('pom', (11, 0, 123)):
+        fur(ball(6.4, snow_, at=(13.4, -4, 126.5)), 700, 2.6, snow_, seed=8)
+    with f.part('scarf', (0, 0, 74)):
+        col = knit(('#FFFFFF', '#D8203A') * 9)
+
+        def ring(u, v):
+            a, b = math.tau * u, math.tau * v
+            c, d = col(u, v, 12)
+            r = 13.4 + (4.6 + 0.3 * d) * math.cos(b)
+            return (r * 1.15 * math.cos(a), r * 1.05 * math.sin(a), 74.4 + 1.6 * math.sin(a) + 4.2 * math.sin(b)), c
+        K.surface(140, 36, ring, wool)
+    with f.part('scarfend', (-11, -14, 72)):
+        col2 = knit(('#FFFFFF', '#D8203A') * 4)
+
+        def tail(u, v):
+            a = math.tau * v
+            c, d = col2(u, v, 10)
+            w = 5.0 + 1.6 * u
+            x = -12 - 30 * u
+            return (x + 2.0 * math.cos(a) * 0.4, -15 + 2.6 * math.sin(a) + 2 * math.sin(u * 5), 73 - 6 * u + 4.5 * math.sin(u * 5.4) + w * math.cos(a)), c
+        K.surface(70, 32, tail, wool)
+        for i in range(6):
+            tube([(-41.4, -16.6, 57.6 + i * 2.4), (-46.8, -17, 55.4 + i * 3.0)], 1.0, snow_ if i % 2 else rig.material('w', '#D8203A', rough=0.85))
+    f.raise_(0)
+    with f.part('armR', (17, -4, 34)):
+        candy([(19, -4, 32), (27, -11, 33), (34, -17, 44)], 2.7, 0.3)
+    for n, s in (('jawB', -1), ('jawA', 1)):
+        with f.part(n, (36, -20, 47)):
+            def jaw(s=s):
+                # icicles, one a little longer
+                l_ = 47 if s > 0 else 43
+                o = extrude(soft([(-2.8, -3), (2.8, -3), (3.6, 12), (3.0 + 1.4 * s, 26), (2.0 * s + 0.8, 36), (1.0 * s, l_), (-1.8 + 1.2 * s, 34), (-3.4 + 1.2 * s, 14)], 1), 3.8, ice, bevel=1.1)
+                del o
+                torus(3.8, 1.0, pale, at=(0, 0, 7), scale=(1, 0.8, 1))
+                torus(3.8, 0.7, pale, at=(0, 0, 10), scale=(1, 0.8, 1))
+            L.group(L.collect(jaw), at=(36, -20 - s * 1.7, 47), rot=(0, 42 + s * 13, 0))
+            if s > 0:
+                cyl(4.8, 7, gold, at=(36, -20, 47), rot=(90, 0, 0), bevel=1.2)
+                stone_(3.0, 3.0, 0, (36, -24.4, 47), bezel=pale, seed=4)
+    with f.part('hand', (36, -22, 46)):
+        mitten((34.6, -25, 43.4), (0, 24, 0), -1)
+    f.raise_(6)
+    with f.part('outfit', (0, 0, 57)):
+        # a sprig of holly at her collar
+        leaf = enamel('#1E8A3C', '#06380E', '#7CE88C')
+        for a in (-52, 42):
+            B.leaf([(0, 0), (4, 3), (3, 6), (5, 9), (2.4, 12), (0, 16), (-2.4, 12), (-5, 9), (-3, 6), (-4, 3)], [(0, 1), (0, 14)], leaf, 1.4, at=(4, -18.6, 72), rot=(0, a, 0))
+        for x, z in ((2.4, 71.6), (6, 72.2), (4.2, 75)):
+            ball(2.1, rig.material('berry', '#FF2A3A', rough=0.1, coat=1, emit='#C80014', emit_strength=0.2), at=(x, -20.6, z), detail=4)
+    f.raise_(0)
+    f.point('globe', (CX, 0, CZ))
+    f.point('tip', (36 + 47 * math.sin(math.radians(42)), -20, 47 + 47 * math.cos(math.radians(42))))
+    return f
+
+
+def flake(r=10.0):
+    """One flake of ice, as large as a hand."""
+    ice = K.fresnel('#58C4F8', '#FFFFFF', emit=0.6, rough=0.04, metal_=0.2, blend=0.5, mid='#B8ECFF')
+    for i in range(6):
+        a = math.tau * i / 6 + math.pi / 6
+        c, s = math.cos(a), math.sin(a)
+        K.loft([(0, 0, 0), (r * 0.55 * c, 0, r * 0.55 * s), (r * c, 0, r * s)], [r * 0.10, r * 0.085, r * 0.03], [r * 0.10, r * 0.085, r * 0.03], ice, n=6, sides=6, smooth=False)
+        for k, l_ in ((0.42, 0.34), (0.68, 0.22)):
+            for q in (-1.0, 1.0):
+                b = a + q
+                K.loft([(r * k * c, 0, r * k * s), (r * k * c + r * l_ * math.cos(b), 0, r * k * s + r * l_ * math.sin(b))], [r * 0.065, r * 0.02], [r * 0.065, r * 0.02], ice, n=4, sides=6, smooth=False)
+    spar(r * 0.12, r * 0.2, (0, -r * 0.04, 0), rot=(90, 0, 0), tones=('#2A8CE0', '#8CDCFF', '#FFFFFF'), seed=3)
+
+
+def hatch_snowglobe(which):
+    snow_ = rig.material('snow', '#E8F2FF', rough=0.6, coat=0.3, emit='#8CB4FF', emit_strength=0.08)
+    if which == 'ball':
+        fur(hewn(30, 30, 30, snow_, at=(0, 0, 0), n=90, seed=4, rough=0.05, bevel=3), 2600, 1.1, snow_, seed=3)
+        gs = Q.greens()
+        for i in range(5):
+            B.leaf([(0, 0), (4, 3), (3, 6), (5, 9), (2.4, 12), (0, 16), (-2.4, 12), (-5, 9), (-3, 6), (-4, 3)], [(0, 1), (0, 14)], gs[i % 3], 1.4, at=(12 - i * 7, -29 + abs(i - 2) * 2, 10 - (i * 11) % 23), rot=(0, i * 77, 0))
+        return
+    ball(1, snow_, at=(0, 6, -9), scale=(72, 16, 13))
+    village(-30, -4, 0, 1.55)
+    village(30, -4, 0, 1.55)
+
+
+def snowglobe_effects():
+    pts = B.load_json(B.BOXES)['snowglobesprocket.points'] if hasattr(B, 'load_json') else __import__('json').load(open(B.BOXES))['snowglobesprocket.points']
+    gx, gy = pts.get('points', pts)['globe']
+    n = 330
+    y, x = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1
+    x, y = x * 1.04, y * 1.04
+    rr, aa = np.hypot(x, y), np.arctan2(y, x)
+    inside = np.clip((1 - rr) / 0.012, 0, 1)
+    rim = np.clip(rr, 0, 1) ** 9 * 0.75 + np.clip(rr, 0, 1) ** 3 * 0.12
+    def arc(r0, w, a0, wa):
+        d = np.angle(np.exp(1j * (aa - a0)))
+        return np.exp(-((rr - r0) / w) ** 2) * np.clip(1 - (np.abs(d) / wa) ** 3, 0, 1)
+    glare = arc(0.80, 0.055, -2.35, 0.62) * 0.95 + arc(0.80, 0.045, -1.42, 0.13) * 0.8 + arc(0.86, 0.035, 0.8, 0.55) * 0.55
+    sheen = np.clip(1 - np.hypot((x + 0.25) / 0.75, (y + 0.45) / 0.42), 0, 1) * 0.28
+    k = np.clip(rim + glare + sheen, 0, 1) * inside * np.clip((0.60 - y) / 0.05, 0, 1)
+    w = np.clip(glare * 1.4 + sheen, 0, 1)[..., None]
+    col = rgb('#8CD0FF') * (1 - w) + 255 * w
+    B.painted('snowglobesprocket_shineglass', Image.fromarray(np.dstack([col, k * 255]).astype('uint8'), 'RGBA'), Q.about(gx, gy, 62.4, 62.4), (gx, gy), 72)
+    from PIL import ImageDraw
+    for name, seed in (('starsflakesA', 3), ('starsflakesB', 11)):
+        rnd = random.Random(seed)
+        img = Image.new('RGBA', (600, 600))
+        d = ImageDraw.Draw(img)
+        for i in range(26):
+            q, k_ = i * 2.39996 + seed, math.sqrt((i + 0.5) / 26) * 0.84
+            if k_ * math.sin(q) > 0.48:
+                continue
+            cx, cy, r_ = 300 + 300 * k_ * math.cos(q), 300 + 300 * k_ * math.sin(q), rnd.choice((6, 8, 10, 13))
+            d.ellipse((cx - r_ * 1.7, cy - r_ * 1.7, cx + r_ * 1.7, cy + r_ * 1.7), fill=(190, 225, 255, 80))
+            d.ellipse((cx - r_, cy - r_, cx + r_, cy + r_), fill=(255, 255, 255, 250))
+        B.painted(f'snowglobesprocket_{name}', img.resize((240, 240), Image.LANCZOS), Q.about(gx, gy, 58, 58), (gx, gy), 66)
+    n = 300
+    y, x = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1
+    rr, aa = np.hypot(x, y), np.arctan2(y, x)
+    k = np.clip(1 - rr, 0, 1) ** 1.3 * (0.65 + 0.35 * np.cos(aa * 6) ** 2)
+    m = np.clip(rr * 1.6, 0, 1)[..., None]
+    B.painted('snowglobesprocket_halo', Image.fromarray(np.dstack([rgb('#E8F8FF') * (1 - m) + rgb('#4C9CFF') * m, k * 190]).astype('uint8'), 'RGBA'), Q.about(0, -64, 170, 170), (0, -64), 66)
+    # light in the windows of the town
+    g = np.clip(1 - rr, 0, 1) ** 1.5
+    B.painted('snowglobesprocket_glowtown', Image.fromarray(np.dstack([x * 0 + 255, x * 0 + 190, x * 0 + 84, g * 105]).astype('uint8'), 'RGBA').resize((110, 110)), Q.about(gx, gy + 8, 50, 36), (gx, gy + 8), 60)
+    B.painted('snowglobesprocket_starsglint', Q.twinkle(96, ((0.5, 0.5, 0.5),), (255, 255, 255), (150, 210, 255)), Q.about(0, -50, 30, 30), (0, -50), 66)
+    for which in ('starsflake', 'starsflakeB'):
+        alone('snowglobesprocket_' + which, lambda: flake(10), px=6.4, at=(0, -60), joint=(0, -60), line=1.4)
+
+
+CAST = {'phoenixpup': phoenixpup, 'voidfox': voidfox, 'worldturtle': worldturtle, 'crystalmole': crystalmole, 'snowglobesprocket': snowglobesprocket}
+HATCH = {'phoenixpup': (hatch_phoenixpup, ('ash', 'ember', 'wing', 'fire'), 8), 'voidfox': (hatch_voidfox, ('eyes',)), 'worldturtle': (hatch_worldturtle, ('sea', 'eyes')), 'crystalmole': (lambda n: boulder({'boulder': 0, 'open': 1}[n]), ('boulder', 'open'), 12), 'snowglobesprocket': (hatch_snowglobe, ('ball', 'town'), 10)}
 
 
 def rays(n, rgb, count, inner=0.3, seed=1, top=200):
@@ -1327,6 +1651,8 @@ def effects():
         worldturtle_effects()
     if which == 'crystalmole':
         crystalmole_effects()
+    if which == 'snowglobesprocket':
+        snowglobe_effects()
     if which == 'phoenixpup':
         alone('phoenixpup_plume', lambda: feather([(-13, 0, -5), (-3, -1, -3), (6, -1, 1), (14, 0, 8)], 4.8, EMBER, K.vcol(rough=0.34, coat=0.5, emit=0.45, rim='#FFE9A0'), brass(0.1, 0.2), n=70, m=21, point=0.8, edge='#FFE27A'), px=5, at=(0, -60), joint=(0, -60))
         B.painted('phoenixpup_halo', rays(260, ((255, 226, 130), (255, 96, 20)), 9, inner=0.45, top=205), Q.about(-2, -62, 184, 184), (0, -54), 62)

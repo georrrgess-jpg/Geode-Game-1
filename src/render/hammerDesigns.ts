@@ -167,7 +167,7 @@ export const HAMMER_DESIGNS: Record<HammerVisual, HammerDesign> = {
     },
   },
   brass: {
-    face: 55, accent: '#FFD166', aura: '#E8A23A', grade: 1,
+    face: 54, accent: '#FFD166', aura: '#E8A23A', grade: 1,
     live(ctx, t) {
       twinkles(ctx, t, [[-40, -16], [24, -32]], 8, '#FFF4C0');
     },
@@ -254,7 +254,7 @@ export const HAMMER_DESIGNS: Record<HammerVisual, HammerDesign> = {
     },
   },
   prism: {
-    face: 51, accent: '#EC4899', aura: '#FFD98A', grade: 2,
+    face: 52, accent: '#EC4899', aura: '#FFD98A', grade: 2,
     under(ctx, t) {
       ['255,90,110', '255,184,60', '110,240,130', '80,200,255', '110,120,255'].forEach((rgb, i) => {
         // the split light goes on behind the glass
@@ -287,7 +287,7 @@ export const HAMMER_DESIGNS: Record<HammerVisual, HammerDesign> = {
     },
   },
   cosmic: {
-    face: 52, accent: '#4F9BFF', aura: '#2F6BE0', grade: 2,
+    face: 54, accent: '#4F9BFF', aura: '#2F6BE0', grade: 2,
     under(ctx, t) {
       orbit(ctx, t * 0.7, 4, false, (x, y, i) => sparkle(ctx, x, y, 4, i % 2 ? '#C9F6FF' : '#FFE9A8', t * 2 + i));
     },
@@ -321,7 +321,7 @@ export const HAMMER_DESIGNS: Record<HammerVisual, HammerDesign> = {
     },
   },
   ember: {
-    face: 50, accent: '#FF5A2A', aura: '#FF3A08', grade: 2,
+    face: 53, accent: '#FF5A2A', aura: '#FF3A08', grade: 2,
     under(ctx, t) {
       orbit(ctx, t, 6, false, (x, y, i) => shard(ctx, x, y, 4, i % 2 ? '#FFB02E' : '#FF4A10'));
     },
@@ -338,7 +338,7 @@ export const HAMMER_DESIGNS: Record<HammerVisual, HammerDesign> = {
     },
   },
   starfall: {
-    face: 49, accent: '#9CB8FF', aura: '#7C9CFF', grade: 2,
+    face: 51, accent: '#9CB8FF', aura: '#7C9CFF', grade: 2,
     under(ctx, t) {
       // shooting stars crossing behind
       for (let i = 0; i < 3; i++) {

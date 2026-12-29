@@ -81,21 +81,47 @@ function stageBox(w: number, h: number): StageBox {
 
 /** Where the rug lies in the picture of the room, as a share of its height. */
 const RUG = 0.71;
+/** The same in the picture of the stage, which is wide instead of high. */
+const HALL_RUG = 0.815;
+/** The far and the near picture are this much larger than the stage on each side: they shift when the hammer turns. */
+const SLACK = 8;
+
+/** One picture laid over the stage so that its rug lies under the stand. */
+function layRoom(c: CanvasRenderingContext2D, pic: HTMLImageElement, rug: number, w: number, h: number): void {
+  const { cx, floor } = stageBox(w - SLACK * 2, h);
+  const at = cx + SLACK;
+  // cropped from the sides and above, never at the stand
+  const k = Math.max(w / pic.naturalWidth, floor / (pic.naturalHeight * rug), (h - floor) / (pic.naturalHeight * (1 - rug)));
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(pic, at - (pic.naturalWidth * k) / 2, floor - pic.naturalHeight * k * rug, pic.naturalWidth * k, pic.naturalHeight * k);
+}
+
+/** One curtain, at its own edge of the stage however wide that is. */
+const paintCurtain = (side: -1 | 1) => (c: CanvasRenderingContext2D, w: number, h: number): void => {
+  const pic = sprite(ROOM.front);
+  if (!pic) return;
+  const half = pic.naturalWidth / 2;
+  const wide = half * (h / pic.naturalHeight) * 1.04;
+  // the canvas is half as wide as the stage; the cloth hangs a little over its edge
+  const out = Math.min(16, w * 0.07);
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(pic, side < 0 ? 0 : half, 0, half, pic.naturalHeight, side < 0 ? -out : w - wide + out, -h * 0.02, wide, h * 1.04);
+};
 
 /** The room and its lamp: painted once for each size. */
 function paintRoom(c: CanvasRenderingContext2D, w: number, h: number): void {
-  const { cx, tall, mid, floor } = stageBox(w, h);
-  const room = sprite(ROOM.room);
+  const { cx, tall, mid } = stageBox(w - SLACK * 2, h);
+  const hall = sprite(ROOM.hall);
+  const room = hall ?? sprite(ROOM.room);
   if (!room) return;
-  // cropped from the sides and above, never at the stand
-  const k = Math.max(w / room.naturalWidth, floor / (room.naturalHeight * RUG), (h - floor) / (room.naturalHeight * (1 - RUG)));
-  c.drawImage(room, cx - (room.naturalWidth * k) / 2, floor - room.naturalHeight * k * RUG, room.naturalWidth * k, room.naturalHeight * k);
+  layRoom(c, room, hall ? HALL_RUG : RUG, w, h);
   const lamp = sprite(ROOM.lamp);
   if (!lamp) return;
   const wide = tall * 1.6;
   c.save();
   c.globalCompositeOperation = 'lighter';
-  c.drawImage(lamp, cx - wide / 2, mid - wide / 2, wide, wide);
+  c.globalAlpha = hall ? 0.35 : 1;
+  c.drawImage(lamp, cx + SLACK - wide / 2, mid - wide / 2, wide, wide);
   c.restore();
 }
 
@@ -283,6 +309,7 @@ export function createArmoryStage(ctx: SheetContext, first: Held, hooks: { whole
 
   const node = el('section', 'hs-stage ar-stage');
   const room = still('hs-room', roomReady, paintRoom);
+  const curtains = ([-1, 1] as const).map((side) => still(`hs-room ar-front ${side < 0 ? 'is-left' : 'is-right'}`, roomReady, paintCurtain(side)));
   // light from behind, a turning star for the finest, and the pool on the floor: each fades in with what stands there
   const light = el('div', 'hs-tint ar-light', '<i class="ar-glow"></i><i class="ar-rays"></i><i class="ar-cone"></i><i class="ar-pool"></i>');
 
@@ -300,6 +327,14 @@ export function createArmoryStage(ctx: SheetContext, first: Held, hooks: { whole
     }, 1000);
   };
 
+  /** The curtains are drawn aside as the page comes up. */
+  const part = (): void => {
+    if (reducedMotion()) return;
+    for (const { node: cloth } of curtains) {
+      animate(cloth, [{ transform: 'scaleX(2.3)' }, { transform: 'scaleX(0.93)', offset: 0.72 }, { transform: 'none' }], { duration: 620, easing: 'cubic-bezier(0.3, 0, 0.2, 1)' });
+    }
+  };
+
   const live = ctx.canvas('hs-art', (c, time, w, h) => {
     clock = time;
     if (!watching) {
@@ -309,7 +344,9 @@ export function createArmoryStage(ctx: SheetContext, first: Held, hooks: { whole
         whole = true;
         fresh = true;
         room.again();
+        curtains.forEach((one) => one.again());
         hooks.whole(true);
+        part();
       });
     }
     if (!whole) return;
@@ -319,11 +356,19 @@ export function createArmoryStage(ctx: SheetContext, first: Held, hooks: { whole
       show.from = reducedMotion() ? 0 : TURN_LEAST * 0.9;
       show.freed = time + 0.15;
     }
+    // the wall and the curtains slip past each other as it is turned: that gives the room its depth
+    const lean = reducedMotion() ? 0 : Math.round(((show.held ? show.degrees : show.from * (1 - easeOut(clamp01((time - show.freed) / BACK_S)))) / TURN_MOST) * 10) / 10;
+    if (lean !== leant) {
+      leant = lean;
+      room.node.style.transform = `translateX(${lean * 3}px)`;
+      curtains.forEach((one) => (one.node.style.transform = `translateX(${lean * -7}px)`));
+    }
     if (trial.playing) trial.paint(c, time, w, h);
     else paintShow(c, show, time, w, h);
   }, STAGE_DPR);
   live.setAttribute('role', 'img');
-  node.append(room.node, light, live);
+  node.append(room.node, light, live, ...curtains.map((one) => one.node));
+  let leant = 0;
 
   let from: { x: number; t: number } | null = null;
   node.addEventListener('pointerdown', (ev) => {

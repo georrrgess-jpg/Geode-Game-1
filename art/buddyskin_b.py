@@ -1238,10 +1238,237 @@ def mushroomking_extra(only):
         shot_('mushroomking', 'smallB', lambda: small(9, 1.7, 9), px=3.4)
 
 
-CAST = {'dragonsmith': dragonsmith, 'moonballerina': moonballerina, 'phantomquill': phantomquill, 'mushroomking': mushroomking}
-EXTRAS = {'dragonsmith': dragonsmith_extra, 'moonballerina': moonballerina_extra, 'phantomquill': phantomquill_extra, 'mushroomking': mushroomking_extra}
+# ---------------------------------------------------------------- the star admiral: barnaby, with the sky on his back and a fleet of one
+def sailor():
+    return dict(
+        navy=worked('#0A1238', '#1E3478', '#3452AC', '#86A8F0', rough=0.55, coat=0.2, relief='fine', strength=0.25, wear=0.5, dirt=0.5, soot='#040818'),
+        gold=worked('#8A5214', '#FFC650', '#FFE490', '#FFFBE0', metal=0.95, rough=0.15, coat=0.5, wear=0.8, dirt=0.45),
+        white=worked('#A8B0CC', '#FAFBFF', '#FFFFFF', '#FFFFFF', rough=0.6, coat=0.2, relief='fine', strength=0.2, wear=0.1, dirt=0.4, soot='#2A3050'),
+        red=worked('#6E0C1C', '#D8283C', '#FF6068', '#FFC0B8', rough=0.4, coat=0.4, wear=0.3, dirt=0.4))
 
 
+def little_ship():
+    """A galleon the length of a hand, on a wave of its own. Middle of the hull at the origin, bow to the right."""
+    m = sailor()
+    hull = worked('#4A1E0C', '#B4602C', '#E09A5C', '#FFE0B0', rough=0.35, coat=0.6, wear=0.7, dirt=0.6)
+    cloth_ = K.fresnel('#A8C4F4', '#FFFFFF', emit=0.35, rough=0.6, metal_=0, blend=0.5, mid='#F2F7FF')
+    K.loft([(-12, 0, 3), (-8, 0, 0), (0, 0, -1), (8, 0, 0.4), (14, 0, 4.4)], [5.4, 6.4, 6.4, 5.4, 1], [4.4, 5.6, 6, 4.6, 0.6], hull, n=30, sides=18)
+    box(9, 9, 6, hull, at=(-10.6, 0, 7), bevel=1)
+    for z, x0, x1 in ((3.6, -13, 13), (10.2, -15.4, -6)):
+        tube([(x0, -4.8, z + 0.6), ((x0 + x1) / 2, -5.6, z), (x1, -2.2 if z < 5 else -4.8, z + (2 if z < 5 else 0.4))], 0.9, m['gold'])
+    for x in (-5, 0, 5):
+        ball(1.1, glow('#FFD87A', 1.4), at=(x, -5.9, 1.2), detail=3)
+    ball(1.8, glow('#FFD87A', 1.6), at=(-16, 0, 13), detail=3)
+    tube([(-14.6, 0, 9), (-16, 0, 13)], 0.5, m['gold'])
+    tube([(12, 0, 4.6), (20, 0, 9)], 0.8, hull)
+    for x, h, w in ((-6, 26, 8.6), (4, 31, 9.4)):
+        tube([(x, 0, 2), (x, 0, h)], 0.8, hull)
+        for z0, z1, k in ((8, 18, 1), (19, h - 3, 0.72)):
+            K.surface(10, 14, lambda u, v, x=x, w=w, k=k, z0=z0, z1=z1: ((x + 1 + 5.2 * k * math.sin(u * math.pi) * (1 - 0.3 * (2 * v - 1) ** 2) + (2 * v - 1) * w * k * 0.72, -1.4 - (2 * v - 1) * 2, z0 + (z1 - z0) * u), None),
+                      cloth_, wrap=False).modifiers.new('s', 'SOLIDIFY').thickness = 0.5 * U
+        star5(2.4, m['gold'], (x + 5, -3.4, 13.4), thick=0.8)
+        K.loft([(x, 0, h - 0.4), (x - 4, 0, h + 1), (x - 8, 0, h - 0.6)], [1.8, 1.4, 0.2], [0.4] * 3, worked('#0E5A78', '#1FA8C4', '#5CD8E8', '#D0FBFF', rough=0.4, coat=0.4), n=14, sides=8)
+    K.surface(8, 8, lambda u, v: ((8 + 10 * u * (1 - v) + 0.2, -0.6 + 1.4 * math.sin(u * 3) * (1 - v), 7 + 4 * u * (1 - v) + 17 * v * (1 - u * 0.4)), None), cloth_, wrap=False)
+    # the wave it rides: light, with stars in it
+    sea = K.vcol(rough=0.2, coat=0.6, emit=0.75)
+    K.loft([(-24, -1, -3), (-15, -4, -5.6), (-3, -6, -4.6), (9, -6, -6.4), (18, -3, -2.6), (21, -2, 1.6), (18, -2, 3)], [0.3, 3, 4, 4, 2.6, 1.3, 0.2], [0.3, 3, 4, 4, 2.4, 1.3, 0.2], sea, n=60, sides=14,
+           colors=['#3C5CF0', '#4C9CFF', '#7CE0FF', '#58B0FF', '#C8F6FF', '#FFFFFF'])
+    for x, z, r in ((-19, -8.6, 1.6), (-9, -10, 2.0), (2, -10.4, 1.5), (12, -9.6, 1.8)):
+        extrude(B.star_points(r * 1.7, r * 0.5, 4), 0.8, glow('#FFF6C8', 1.5), at=(x, -8, z), bevel=0.1)
+
+
+def admiral():
+    f = start(-22)
+    fc = Face()
+    m = sailor()
+    navy, gold, white, red = m['navy'], m['gold'], m['white'], m['red']
+    aqua = worked('#0E5A78', '#1FA8C4', '#5CD8E8', '#D0FBFF', rough=0.4, coat=0.4, wear=0.3, dirt=0.4)
+    skin = hide('#7FA05A', '#33501E', '#C4E08C')
+    cream = hide('#EDE2B0', '#A0904C', '#FFFCDC')
+    nail = enamel('#FFF0D0', '#B4925A', '#FFFFFF', 0.3)
+    iris = rig.gem('iris', '#2E8CF0', glow=0.7)
+    lit = glow('#FFF2B0', 1.5)
+    night_ = K.noisy(K.mat('#1C2C8C', rough=0.12, coat=1.0, metal=0.1), [(0.3, '#070C3C'), (0.46, '#1C38A4'), (0.58, '#4A44CC'), (0.7, '#2EA4EC'), (0.82, '#A8E8FF')], scale=1.0, detail=6, emit=0.34)
+    C, RX, RY, RZ = (-7, 0, 38), 37, 28, 36
+
+    def on(a, e, k=1.0):
+        a, e = math.radians(a), math.radians(e)
+        return (C[0] + RX * k * math.cos(e) * math.cos(a), C[1] + RY * k * math.cos(e) * math.sin(a), C[2] + RZ * k * math.sin(e))
+
+    def leg(x, y, top=24):
+        lathe([(6, 8), (8.4, 14), (8.8, top), (3, top + 5)], white, at=(x, y, 0))
+        lathe([(0.5, 0), (10.0, 0.3), (10.6, 2.6), (9.2, 7), (8.6, 13), (9.8, 14.6), (8.4, 15.4)], navy, at=(x, y, 0))
+        torus(9.7, 1.4, gold, at=(x, y, 14.4))
+        ball(1, navy, at=(x + 4, y - 6, 3.6), scale=(6.4, 6.2, 4), detail=4)
+        L.jewel(2.0, 2.4, lit, at=(x + 3, y - 9.6, 13.6), sides=5)
+    with f.part('flag', (-34, 6, 72)):
+        tube([(-32, 7, 58), (-34, 7, 104)], 1.7, gold, radii=[1.2, 0.9])
+        ball(3.0, gold, at=(-34, 7, 105), detail=4)
+
+        def fl(u, v):
+            wave = math.sin(u * 5.4 + 0.4) * 3.0 * u
+            cut = 7.0 * max(0, u - 0.72) / 0.28 * (1 - abs(2 * v - 1))
+            return (-35 - 31 * u + cut * 1.2, 7 + wave * 1.4, 101 - 15 * v * (1 - 0.12 * u) + wave - 2 * u), None
+        K.surface(26, 13, fl, aqua, wrap=False).modifiers.new('s', 'SOLIDIFY').thickness = 1.0 * U
+        for v in (0, 1):
+            tube([fl(i / 20, v)[0] for i in range(21)], 0.7, gold, res=2)
+        star5(4.6, white, (-48, 1.6, 93), thick=1.4)
+    with f.part('legB', (-28, 14, 22)):
+        leg(-28, 15)
+    with f.part('legA', (20, 14, 22)):
+        leg(20, 16)
+    with f.part('legC', (-27, -14, 22)):
+        leg(-27, -13)
+    with f.part('body', (-4, 0, 26)):
+        # the shell: a globe of the heavens, in its brass ring
+        ball(1, night_, at=C, scale=(RX, RY, RZ))
+        ball(1, cream, at=(-7, 0, 21), scale=(37, 28, 17))
+        rnd = random.Random(11)
+        for i in range(70):
+            a, e = rnd.uniform(-175, 5), rnd.uniform(4, 84)
+            ball(rnd.uniform(0.3, 0.75), lit, at=on(a, e, 1.0), detail=2)
+        for line in (((-150, 26), (-132, 42), (-112, 36), (-96, 50), (-70, 46), (-62, 28), (-96, 24), (-112, 36)), ((-46, 34), (-34, 52), (-52, 66), (-80, 68), (-20, 38))):
+            for p, q in zip(line, line[1:]):
+                tube([on(*p, 1.012), on((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 1.02), on(*q, 1.012)], 0.42, gold, res=2)
+            for a, e in line:
+                p = on(a, e, 1.02)
+                extrude(B.star_points(3.4, 1.0, 4), 1.0, lit, at=p, rot=(-e * 0.8, 0, a + 90), bevel=0.2)
+        tube([on(-128, e, 1.03) if e < 90 else on(52, 180 - e, 1.03) for e in range(6, 175, 8)], 1.7, gold)
+        # the coat: navy cloth round him from the ring down, open in front, with its braid and its buttons
+        def coat(u, v):
+            a = math.radians(-8 - 186 * v)
+            fold = math.sin(v * 24) * 1.0 * u
+            k = 1.035 + 0.17 * u + 0.02 * fold
+            return (C[0] + RX * k * math.cos(a) * 1.02, RY * k * math.sin(a) * 1.02, 40 - 24 * u - 3.5 * u * math.sin(v * math.pi) + 0.6 * fold), None
+        K.surface(18, 110, coat, navy, wrap=False).modifiers.new('s', 'SOLIDIFY').thickness = 1.8 * U
+        for u, w in ((0.985, 1.5), (0.84, 0.7)):
+            tube([coat(u, i / 60)[0] for i in range(61)], w, gold, res=3)
+        ring = [on(a, 4, 1.05) for a in range(0, 360, 6)]
+        tube(ring, 2.5, gold, closed=True)
+        for a in range(-170, 0, 17):
+            ball(1.2, lit, at=on(a, 4, 1.13), detail=3)
+        # a pocket with its flap, medals, and his star worked in gold thread
+        at_ = lambda u, v, o=1.4: (lambda p: (p[0], p[1] - o, p[2]))(coat(u, v)[0])  # noqa: E731
+        flap = [(0.34, 0.45), (0.34, 0.53), (0.34, 0.61), (0.52, 0.605), (0.6, 0.53), (0.52, 0.455)]
+        tube([at_(*q) for q in flap], 0.95, gold, closed=True, smooth=False)
+        ball(2.2, gold, at=at_(0.5, 0.53, 1.8), scale=(1, 0.6, 1), detail=4)
+        for v in (0.74, 0.79, 0.84):
+            for u in (0.3, 0.6):
+                ball(2.0, gold, at=at_(u, v, 1.0), scale=(1, 0.7, 1), detail=4)
+            tube([at_(0.3, v), at_(0.6, v)], 0.55, gold)
+        for v, c in ((0.335, red), (0.385, aqua)):
+            p, q = at_(0.2, v, 2.0), at_(0.5, v, 2.4)
+            K.loft([p, ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2), q], [2.5, 2.5, 2.0], [0.6] * 3, c, n=8, sides=8)
+            cyl(3.0, 1.4, gold, at=(q[0], q[1] - 0.6, q[2] - 2.6), rot=(90, 0, 0), bevel=0.5)
+            star5(2.2, white, (q[0], q[1] - 1.8, q[2] - 2.6), thick=0.8)
+        # the gate his head comes out of
+        torus(13, 2.8, gold, at=(33, -3, 33), rot=(0, 82, 0))
+        ball(1, rig.material('hollow', '#0C1030', rough=0.8), at=(31.6, -3, 33), scale=(3.4, 12.4, 12.4))
+        ball(1, skin, at=(-47, 2, 23), scale=(8, 4, 4), rot=(0, 20, 0))
+    if sys.argv[1] == 'still':     # only its place in the order: the portrait is laid together from finished pictures
+        with f.part('shipA', (0, 0, 60)):
+            little_ship()
+    face_at = dict(at=(51, -13, 53), rot=(3, 0, 46))
+    big = 1.16
+    with f.part('neck', (30, -4, 31)):
+        tube([(27, -3, 32), (39, -7, 34), (49, -12, 44)], 8.8, skin, radii=[1.05, 1, 0.95])
+        # stiff collar, white stock
+        turned(lambda: (smooth_lathe([(11.6, -5), (12.4, 0), (14.4, 7), (13.4, 7.4), (11, 1)], navy), torus(14, 1.3, gold, at=(0, 0, 7)), torus(11.8, 1.5, gold, at=(0, 0, -5))), at=(40, -7.4, 34), rot=(0, 50, 14))
+        for i, (x, y, z, r) in enumerate(((52, -21, 34, 5.6), (53, -22, 28, 5.0), (52, -22, 22.6, 4.0))):
+            ball(1, white, at=(x, y, z), scale=(r * 1.1, 2.6, r * 0.72), rot=(0, 0, 40), detail=4)
+        star5(3.4, gold, (53.6, -25.6, 33.4), rot=(0, 0, 40), thick=1.8)
+    with f.part('head', (45, -10, 42)):
+        def head():
+            ball(1, skin, at=(0, 0, 3), scale=(18.4, 17, 16.4))
+            ball(1, skin, at=(0, -9.4, -5.6), scale=(14, 12, 9.4))
+            ball(1, cream, at=(0, -8.6, -8.6), scale=(13.2, 11.4, 7.4))
+            for x in (-2.6, 2.6):
+                ball(1, fc.ink, at=(x, -20.4, -0.6), scale=(1.0, 0.8, 0.8), detail=3)
+            fc.smile(0, -20.4, -9.4, 5.0, 1.0)
+            for x in (-7.8, 7.8):
+                fc.eye(x, -14.6, 7.4, 7.6, 9.2, iris, look=0.12 * (1 if x < 0 else -0.2))
+                ball(1, skin, at=(x, -14.4, 14.8), scale=(8.6, 6.0, 4.0))
+                s = 1 if x > 0 else -1
+                # brows like bow waves, whiskers like spray
+                K.loft([(x - s * 5.4, -18.6, 19.4), (x, -20.2, 21.6), (x + s * 6, -18.2, 19.8), (x + s * 9.8, -15, 20.6)], [1.4, 2.6, 2.4, 0.3], [1.4, 2.2, 2, 0.3], white, n=24, sides=12)
+                K.loft([(s * 0.6, -21.6, -3.6), (s * 5, -21.8, -4.4), (s * 11, -17.6, -5.4), (s * 17, -11.6, -1.6), (s * 18.4, -10, 3.4)], [2.4, 3.6, 3.6, 2.4, 0.3], [2, 2.8, 2.8, 2, 0.3], white, n=32, sides=14)
+                K.loft([(s * 12, -14, -6), (s * 17, -7, -4), (s * 19, -2, 3), (s * 19.4, 0, 9)], [2.4, 4.4, 4.2, 1.8], [2, 3.2, 3, 1.6], white, n=24, sides=14)
+                ball(1, fc.blush, at=(s * 12.4, -14.8, -0.2), scale=(2.8, 1.4, 1.9))
+        L.group(L.collect(head), **face_at).scale = (big,) * 3
+    with f.part('lids', (52, -20, 68)):
+        L.group(L.collect(lambda: [fc.lid(x, -14.6, 7.4, 7.6, 9.2, skin, w=1.5) for x in (-7.8, 7.8)]), **face_at).scale = (big,) * 3
+    with f.part('grin', (58, -28, 44)):
+        L.group(L.collect(lambda: fc.grin(0, -20.8, -9.6, 6.0, 5.2)), **face_at).scale = (big,) * 3
+    with f.part('hat', (49, -8, 72)):
+        def hat():
+            top = soft([(-29, -5), (-26, 5), (-15, 14), (0, 19), (15, 14), (26, 5), (29, -5), (15, -2.4), (0, -1), (-15, -2.4)], 2)
+            extrude(top, 13, navy, bevel=3)
+            for y in (-7.2, 7.2):
+                tube([(x, y, z) for x, z in top], 1.5, gold, closed=True, res=3)
+            for i in range(15):     # white down along the brim
+                k = -1 + 2 * i / 14
+                ball(1, white, at=(24 * k, 0, 18.4 - 13.6 * abs(k) ** 1.9), scale=(3.4, 5.6, 3.2), detail=3)
+            turned(lambda: (torus(5.4, 1.5, white, rot=(90, 0, 0)), ball(1, aqua, scale=(4.8, 1.6, 4.8))), at=(0, -8.2, 8))
+            star5(4.4, gold, (0, -10.6, 8), thick=2)
+            K.loft([(4, -8, 13), (10, -9, 23), (19, -8, 29), (28, -6, 26)], [2.6, 5.6, 5.4, 0.6], [1.6, 2.4, 2.2, 0.4], white, n=34, sides=14, cross=lambda u, a: (1 + 0.1 * math.sin(u * 50), 1))
+        turned(hat, at=(49, -9, 77.5), rot=(-10, -4, 46))
+    with f.part('armR', (22, -18, 24)):
+        limb(navy, [(20, -18, 30), (31, -27, 23), (41, -28, 29)], 7.6)
+        turned(lambda: (smooth_lathe([(8.2, -4), (9.8, 0), (10, 5), (8.4, 5.4)], navy), torus(9.6, 1.4, gold, at=(0, 0, -1.4)), torus(9.8, 1.0, gold, at=(0, 0, 3.6)), torus(7.8, 2.0, white, at=(0, 0, 6))), at=(37, -27.6, 26.4), rot=(0, 56, -4))
+    hold_ = (46, -30, 31)
+    with f.part('anchor', hold_):
+        def anchor():
+            shine = worked('#A0A8C4', '#F0F4FF', '#FFFFFF', '#FFFFFF', metal=0.7, rough=0.14, coat=0.5, wear=0.6, dirt=0.4)
+            torus(4.4, 1.6, gold, at=(0, 0, 12.6), rot=(90, 0, 0))
+            tube([(0, 0, 9), (0, 0, -30)], 2.7, gold, radii=[0.9, 1.0, 1.25])
+            tube([(-10, 0, 4.4), (10, 0, 4.4)], 1.9, gold)
+            for x in (-10.4, 10.4):
+                ball(2.8, gold, at=(x, 0, 4.4), detail=4)
+            K.loft([(-19, 0, -13), (-15, 0, -24), (0, 0, -32), (15, 0, -24), (19, 0, -13)], [1.8, 3.6, 5.4, 3.6, 1.8], [1.8, 3.2, 4.4, 3.2, 1.8], gold, n=50, sides=16, normal=(0, -1, 0))
+            for s in (-1, 1):
+                turned(lambda: leaf([(0, 9), (6.6, -4.6), (0, -1.6), (-6.6, -4.6)], [(0, 0)], shine, 4), at=(s * 19, 0, -11), rot=(0, s * 14, 0))
+            set_gem(4.4, 4.4, rig.gem('sap', '#3C9CFF', glow=0.9), gold, at=(0, -5.2, -29), claws=5)
+            star5(3.4, lit, (0, -3.4, -9), thick=1.6)
+        turned(anchor, at=hold_, rot=(0, -9, 22))
+    with f.part('hand', hold_):
+        ball(1, white, at=(46, -31, 31), scale=(8.0, 7.6, 7.6))
+        for i in range(3):
+            ball(1, white, at=(48.8 + i * 0.4, -36.4, 35.6 - i * 4.4), scale=(3.8, 3.4, 2.5), detail=4)
+    with f.part('epaulette', (17, -22, 42)):
+        def ep():
+            ball(1, gold, scale=(11.4, 9.4, 4.2))
+            torus(1, 0.16, gold, scale=(11, 9, 9))
+            star5(4.6, lit, (0, -1.4, 4.4), rot=(-90, 0, 0), thick=1.6)
+            for i in range(15):
+                a = math.radians(-200 + 220 * i / 14)
+                x, y = 11 * math.cos(a), 9 * math.sin(a)
+                tube([(x, y, -0.6), (x * 1.1, y * 1.12, -5), (x * 1.12, y * 1.14, -10.6 + 0.8 * (i % 2))], 1.15, gold, radii=[0.9, 1, 1.15], res=3)
+        turned(ep, at=(17, -22.6, 41), rot=(34, 8, 10))
+    f.point('tip', (58, -30, 12))
+    return f
+
+
+def admiral_extra(only):
+    want = lambda n: not only or n in only  # noqa: E731
+    for n in ('shipA', 'shipB'):
+        if want(n):
+            def ship(way=1 if n == 'shipA' else -1):   # there and back: a part cannot be drawn mirrored
+                turned(little_ship, at=(0, 0, 60), rot=(0, 0, -14 * way)).scale = (way, 1, 1)
+            shot_('admiral', n, ship, px=3.6, line=0.9, quality=74, joint=(0, -60))
+
+    def star():
+        extrude(B.star_points(7.4, 1.6, 4), 1.4, glow('#FFE68C', 1.4), at=(0, 0, 60), bevel=0.3)
+        ball(2.0, glow('#FFFFFF', 1.4), at=(0, -0.6, 60), detail=3)
+    for n in ('starA', 'starB', 'starC'):
+        if want(n):
+            shot_('admiral', n, star, px=4, line=0, joint=(0, -60))
+
+
+CAST = {'dragonsmith': dragonsmith, 'moonballerina': moonballerina, 'phantomquill': phantomquill, 'mushroomking': mushroomking, 'admiral': admiral}
+EXTRAS = {'dragonsmith': dragonsmith_extra, 'moonballerina': moonballerina_extra, 'phantomquill': phantomquill_extra, 'mushroomking': mushroomking_extra, 'admiral': admiral_extra}
+
+
+PLACED = {'admiral_shipA': (-20, -8)}
 SOFT = {'moonballerina_head': 76, 'moonballerina_moon': 60, 'moonballerina_mirror': 60}
 
 
@@ -1309,6 +1536,19 @@ if __name__ == '__main__':
         B.BOXES = os.path.join(rig.ROOT, 'art', 'buddyskin_b.json')
         B.CAST = CAST
         EXTRAS[sys.argv[2]](sys.argv[3:])
+    elif sys.argv[1] == 'still':
+        # what moves by itself in the game is given its place in the portrait here
+        from buddies_run import still
+        have = json.load(open(os.path.join(rig.ROOT, 'art', 'buddyskin_b.json')))
+        for n, (dx, dy) in PLACED.items():
+            if n in have:
+                have[n]['box'][0] += dx
+                have[n]['box'][1] += dy
+        os.makedirs(B.SCRATCH, exist_ok=True)
+        B.BOXES = os.path.join(B.SCRATCH, 'still_boxes.json')
+        json.dump(have, open(B.BOXES, 'w'))
+        B.CAST = CAST
+        still(sys.argv[2])
     else:
         from buddies_run import run
         run('buddyskin_b', '../skins/_boxesB', CAST, {})

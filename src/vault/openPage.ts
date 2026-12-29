@@ -91,7 +91,7 @@ export function createOpenPage(
     pic.dataset.art = file;
     return pic;
   };
-  room.append(layer('room9_back', 'vd-back'), el('i', 'vd-shade'), buildDoor(), layer('room9_front', 'vd-front'), ...Array.from({ length: 7 }, () => el('i', 'vd-dust')), el('i', 'vd-dusk'));
+  room.append(layer('room9_back', 'vd-back'), el('i', 'vd-shade'), buildDoor(), layer('room9_front', 'vd-frontwall'), ...Array.from({ length: 7 }, () => el('i', 'vd-dust')), el('i', 'vd-dusk'));
   const stage = el('div', 'vd-stage');
   /** Left of the door: the seat of the buddy capsule. */
   const seat = el('div', 'vd-seat', '', 'vault-seat');

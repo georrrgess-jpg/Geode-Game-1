@@ -729,8 +729,7 @@ export const specimenArrived = (c: CrystalDef): boolean => artFor(c) !== null;
 /** Internal: paint a specimen sprite ahead of time. Returns true if it had to paint. */
 export function warmSpecimen(ctx: Ctx, c: CrystalDef, rest: number): boolean {
   const px = bucket(rest * dprOf(ctx));
-  // (its light is a picture of its own, so it gets a frame of its own)
-  if (sprites.has(cacheKey(c, px, true, 'full', artFor(c, px)))) return warmCrystalLight(c);
+  if (sprites.has(cacheKey(c, px, true, 'full', artFor(c, px)))) return false;
   specimen(c, px, rest, true, 'full');
   return true;
 }
