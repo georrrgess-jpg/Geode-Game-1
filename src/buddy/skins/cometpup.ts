@@ -363,7 +363,7 @@ function strike(ctx: CanvasRenderingContext2D, x: number, y: number, age: number
   }
   // the tail: long blades of cold fire back the way it came
   ctx.globalAlpha = was * clamp((1 - u) * 1.7, 0, 1);
-  for (const [turn, long, wide, colour] of [[-2.62, 1.75, 0.30, '#3A4CF0'], [-2.05, 1.65, 0.28, '#3A4CF0'], [-2.34, 2.3, 0.34, '#2C9CFF'], [-2.48, 1.7, 0.17, '#A8F0FF'], [-2.2, 1.6, 0.16, '#A8F0FF'], [-2.34, 1.9, 0.13, '#FFFFFF']] as const) {
+  for (const [turn, long, wide, colour] of [[-0.52, 1.5, 0.27, '#3A4CF0'], [-1.09, 1.4, 0.25, '#3A4CF0'], [-0.80, 2.0, 0.31, '#2C9CFF'], [-0.66, 1.45, 0.16, '#A8F0FF'], [-0.94, 1.35, 0.15, '#A8F0FF'], [-0.80, 1.65, 0.12, '#FFFFFF']] as const) {
     const l = r * long * (0.55 + 0.45 * easeOutCubic(clamp(u / 0.2, 0, 1))) * (1 - 0.35 * u);
     const w = r * wide * (1 - 0.55 * u);
     ctx.save();
@@ -382,7 +382,7 @@ function strike(ctx: CanvasRenderingContext2D, x: number, y: number, age: number
     const w = r * 0.95;
     const h = (w * comet.height) / comet.width;
     for (let i = 0; i < 8; i++) {
-      const a = -0.95 + (i / 7) * 3.3;
+      const a = 0.79 + (i / 7) * 3.3;
       const far = r * (0.2 + (1.15 + 0.35 * (i % 2)) * out);
       ctx.save();
       ctx.globalAlpha = was * clamp((1 - u) * 1.9, 0, 1);
