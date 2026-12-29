@@ -153,13 +153,26 @@ const GEM_EDGE = 68;
 export const GEMS_HOME = 1000;
 
 /** The gems of a full row: they spring up, hang there for a blink (at `hang`), and go home one after another. */
-export function payGems(layer: HTMLElement, from: Point, to: Point, pill: Element, hang: Point = { x: from.x - 14, y: from.y - 60 }): void {
+export function payGems(layer: HTMLElement, from: Point, to: Point, pill: Element, hang: Point = { x: from.x - 14, y: from.y - 60 }, brisk = false): void {
   if (reducedMotion()) return;
   let next = gemFlocks.get(layer);
   if (!next) gemFlocks.set(layer, (next = flock(layer, 'up-gem', gemIcon(), MILESTONE_GEMS * 2)));
   const put = (x: number, y: number, s: number): string => `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) scale(${s})`;
   const middle = Math.max(GEM_EDGE, Math.min(hang.x, layer.clientWidth - GEM_EDGE));
   const height = Math.max(36, hang.y);
+  if (brisk) {
+    // a small card has no room for a row of them: three leave its corner at once
+    for (let i = 0; i < 3; i++) {
+      const run = animate(next(i), [
+        { transform: put(from.x, from.y, 0.5), opacity: 0 },
+        { transform: put(from.x + (to.x - from.x) * 0.12, from.y + (to.y - from.y) * 0.12, 1), opacity: 1, offset: 0.2 },
+        { transform: put(to.x, to.y, 0.9), opacity: 1, offset: 0.96 },
+        { transform: put(to.x, to.y, 0.6), opacity: 0 },
+      ], { duration: 420, delay: 420 + i * 70, easing: 'cubic-bezier(.4,.1,.7,.8)', fill: 'backwards' });
+      if (run) run.onfinish = () => pop(pill, 1.22, 200);
+    }
+    return;
+  }
   for (let i = 0; i < MILESTONE_GEMS; i++) {
     const u = i - (MILESTONE_GEMS - 1) / 2;
     const hx = middle + u * 21;
@@ -308,9 +321,10 @@ export function createUpgradeShow(o: {
         const heat = card.node.querySelector<HTMLElement>('.up-heat > i');
         if (heat) animate(heat, light, { duration: 460, delay: 90, easing: 'ease-in-out' });
         // the new number lands as the last digit has turned
-        const top = text.length > 6 || root.clientHeight <= 600 ? 1.12 : 1.3; // (no more room than that)
+        const small = root.clientHeight <= 600; // the gain stands right between the level and the number there
+        const top = small ? 1 : text.length > 6 ? 1.12 : 1.3; // (no more room than that)
         animate(card.roll, [{ scale: 1 }, { scale: 1, offset: 0.4 }, { scale: top, offset: 0.62 }, { scale: top, offset: 0.76 }, { scale: 1 }], { duration: 640, easing: 'ease-out' });
-        animate(card.level, [{ scale: 1 }, { scale: 1.3, offset: 0.4 }, { scale: 1 }], { duration: 420, delay: 120, easing: 'ease-out' });
+        animate(card.level, [{ scale: 1 }, { scale: small ? 1 : 1.3, offset: 0.4 }, { scale: 1 }], { duration: 420, delay: 120, easing: 'ease-out' });
       } else {
         animate(card.roll, [{ scale: 1.14 }, { scale: 1 }], { duration: 120, easing: 'ease-out' });
       }
@@ -360,7 +374,10 @@ export function createUpgradeShow(o: {
         o.sync(kind);
       }, 900);
       // over the card's picture, never over the needle's bar right above the cards
-      payGems(fx, from, to, pill, { x: from.x - 14, y: from.y - (gem ? 60 : 36) });
+      if (!gem) {
+        const edge = centreIn(root, card.buy);
+        payGems(fx, { x: edge.x + card.buy.clientWidth / 2 - 8, y: edge.y - 14 }, to, pill, undefined, true);
+      } else payGems(fx, from, to, pill, { x: from.x - 14, y: from.y - 60 });
       return reducedMotion() ? 0 : GEMS_HOME;
     },
   };

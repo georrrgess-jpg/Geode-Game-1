@@ -132,6 +132,9 @@
   line-height: 1;
   text-align: center;
 }
+/* a level of three or four figures keeps to the badge */
+#hud .artisan[data-digits='3'] .artisan-core b { padding-inline: 3px; font-size: 12.5px; letter-spacing: -0.02em; }
+#hud .artisan[data-digits='4'] .artisan-core b { padding-inline: 2px; font-size: 11px; letter-spacing: -0.03em; }
 .artisan-art { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 /* rewards waiting: a "!" at the medal's right shoulder, off its picture and away from the screen's corner */
 .artisan .dot { right: -5px; top: 0; min-width: 19px; width: 19px; height: 19px; padding: 0; font-size: 0; }
@@ -371,6 +374,15 @@
 .lvl-seal::before { content: ''; position: absolute; inset: 0; background: var(--kit-img-medal) center / contain no-repeat; }
 .lvl-seal img { position: absolute; inset: 9px; width: 44px; height: 44px; object-fit: contain; }
 .lvl-rays { position: absolute; z-index: -3; left: 50%; top: 50%; width: 260px; height: 132px; margin: -66px 0 0 -130px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 226, 120, 0.95), rgba(255, 176, 46, 0.4) 55%, transparent); animation: lvl-rays 1.9s ease-out both; }
+/* the streak's flame stands beside it */
+@container shell (max-width: 344px) {
+  .toast-level { min-width: 0; min-height: 42px; padding: 3px 12px 4px 53px; }
+  .toast-level .toast-body b { font-size: 17px; }
+  .lvl-tail { left: -10px; width: 22px; height: 38px; }
+  .lvl-tail.is-right { right: -10px; }
+  .lvl-seal { width: 52px; height: 52px; margin-top: -27px; }
+  .lvl-seal img { inset: 8px; width: 36px; height: 36px; }
+}
 @keyframes lvl-in { 0% { opacity: 0; transform: scale(0.3, 0.7); } 55% { opacity: 1; transform: scale(1.09, 0.96); } }
 @keyframes lvl-seal { 0% { opacity: 0; transform: scale(2.2) rotate(-40deg); } 60% { opacity: 1; transform: scale(0.9) rotate(6deg); } }
 @keyframes lvl-rays { 0% { opacity: 0; transform: scale(0.3); } 22% { opacity: 1; transform: scale(1.15); } 100% { opacity: 0; transform: scale(1); } }
