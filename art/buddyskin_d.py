@@ -2137,6 +2137,8 @@ def pack(who, budget):
         if sum(map(len, out.values())) <= budget * 1000:
             break
     for (d, n), data in out.items():
+        if who in ('cometpup', 'moonminer'):
+            d = 'buddy'  # one file a look: the scene's pictures lie in its own pack
         with open(os.path.join(rig.ASSETS, d, n[:-4] + '.webp'), 'wb') as f:
             f.write(data)
     print('SIZE', who, 'quality', q, sum(map(len, out.values())), 'bytes')

@@ -135,7 +135,7 @@ const cometpup: BuddyModule = {
   },
   hatch: {
     seconds: 5.6,
-    assets: [CUSHION, 'buddyhatch/cometpup_rock', 'buddy/cometpup_star', 'buddy/cometpup_halo', 'buddy/cometpup_starsA'],
+    assets: [CUSHION, 'buddy/cometpup_rock', 'buddy/cometpup_star', 'buddy/cometpup_halo', 'buddy/cometpup_starsA'],
     build(s) {
       const { ctx, w, h: high } = s;
       const k = Math.min(w / 184, (high * 0.94) / 178);
@@ -321,7 +321,7 @@ const cometpup: BuddyModule = {
                 ctx.lineTo(side * 70, 60);
                 ctx.clip();
               }
-              h.pic('buddyhatch/cometpup_rock', 0, 0, 0, 1 + 0.10 * flat, 1 - 0.12 * flat, 1 - smooth((gone - 0.6) / 0.4), 0, 0);
+              h.pic('buddy/cometpup_rock', 0, 0, 0, 1 + 0.10 * flat, 1 - 0.12 * flat, 1 - smooth((gone - 0.6) / 0.4), 0, 0);
               ctx.restore();
             }
           }
