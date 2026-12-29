@@ -1,6 +1,26 @@
 /** Written by art/buddyskin_c.py: where each picture lies and turns, in drawn units (feet at 0,0, 100 tall). */
 type Box = readonly [number, number, number, number];
 export const BOX: Readonly<Record<string, Box>> = {
+  aurorakit_arch: [-87.0, -129.0, 178, 118],
+  aurorakit_armL: [-10.58, -38.22, 34.42, 16.73],
+  aurorakit_armR: [34.62, -37.84, 30.77, 19.42],
+  aurorakit_aura: [-68.12, -120.87, 151.88, 140.0],
+  aurorakit_berg: [-63.5, -85.5, 128.75, 94.25],
+  aurorakit_body: [-48.85, -50.92, 96.54, 50.58],
+  aurorakit_floe: [-60.58, -17.26, 116.92, 22.69],
+  aurorakit_footL: [-52.31, -53.8, 27.12, 37.5],
+  aurorakit_footR: [-40.58, -46.3, 26.92, 37.69],
+  aurorakit_grin: [28.65, -43.99, 13.46, 9.62],
+  aurorakit_hand: [54.62, -39.76, 16.15, 16.54],
+  aurorakit_head: [0.0, -102.65, 64.62, 67.69],
+  aurorakit_icicle: [50.38, -68.99, 35.19, 51.54],
+  aurorakit_lids: [13.85, -71.88, 41.54, 25.77],
+  aurorakit_outfit: [-1.54, -49.96, 53.27, 44.42],
+  aurorakit_ribA: [-70.38, -99.19, 50.38, 85.58],
+  aurorakit_ribB: [-57.69, -79.96, 49.42, 62.88],
+  aurorakit_ribC: [-78.08, -60.72, 50.0, 51.15],
+  aurorakit_shard: [-5.77, -9.23, 11.54, 19.04],
+  aurorakit_star: [24.58, -110.38, 18.85, 20.77],
   solarfox_aura: [-41.88, -127.74, 91.25, 146.25],
   solarfox_body: [-28.27, -60.15, 58.08, 64.42],
   solarfox_corona: [-100.0, -100.0, 200, 200],
@@ -58,6 +78,26 @@ export const BOX: Readonly<Record<string, Box>> = {
   stormwing_zapC: [-5.38, -42.46, 18.08, 21.15],
 };
 export const JOINT: Readonly<Record<string, readonly [number, number]>> = {
+  aurorakit_arch: [0, -10],
+  aurorakit_armL: [14.98, -31.85],
+  aurorakit_armR: [42.7, -37.34],
+  aurorakit_aura: [0, 0],
+  aurorakit_berg: [0, 0],
+  aurorakit_body: [-5.94, -15.73],
+  aurorakit_floe: [0.0, -1.98],
+  aurorakit_footL: [-35.49, -23.92],
+  aurorakit_footR: [-23.8, -16.38],
+  aurorakit_grin: [35.15, -43.72],
+  aurorakit_hand: [61.63, -31.64],
+  aurorakit_head: [29.99, -39.92],
+  aurorakit_icicle: [62.62, -33.64],
+  aurorakit_lids: [34.6, -68.04],
+  aurorakit_outfit: [31.53, -41.36],
+  aurorakit_ribA: [-34.0, -20.64],
+  aurorakit_ribB: [-34.0, -20.64],
+  aurorakit_ribC: [-34.0, -20.64],
+  aurorakit_shard: [0, 0],
+  aurorakit_star: [34, -100],
   solarfox_aura: [0, 0],
   solarfox_body: [-1.04, -12.42],
   solarfox_corona: [0, 0],
@@ -116,6 +156,7 @@ export const JOINT: Readonly<Record<string, readonly [number, number]>> = {
 };
 /** Where the business end of the tool is at rest. */
 export const TIP: Readonly<Record<string, readonly [number, number]>> = {
+  aurorakit: [86.98, -70.24],
   solarfox: [52.0, -71.55],
   stormwing: [75.5, -46.67],
 };
