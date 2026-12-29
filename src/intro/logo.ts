@@ -65,7 +65,7 @@ function plain(word: string, width: number, color: string, y: number): HTMLCanva
 
 export function buildLogo(width: number, dpr: number): Logo {
   band();
-  for (const rgb of ['255,255,255', ...CRYSTALS.map((c) => c[2])]) lightSprite(rgb); // none is left to be painted in the film
+  for (const rgb of ['255,255,255', '255,232,150', '255,190,90', '255,248,226', '255,226,170', ...CRYSTALS.map((c) => c[2])]) lightSprite(rgb); // none is left to be painted in the film
   const W = Math.max(120, Math.round(width));
   const H = W * ASPECT;
   const px = Math.min(960, Math.round(W * dpr));
@@ -122,6 +122,19 @@ export function buildLogo(width: number, dpr: number): Logo {
           const [cx, cy, rgb] = CRYSTALS[n % CRYSTALS.length]!;
           glow(ctx, left + cx * W, ty + cy * H, W * 0.085 * (0.5 + a * 0.5), rgb, 0.9 * a);
           twinkle(ctx, left + cx * W, ty + cy * H, W * 0.07 * a, '#FFFFFF', a);
+        }
+      }
+      // sparks fly up where the band of light has just passed
+      if (shine > 0 && shine < 1) {
+        for (let i = 0; i < 7; i++) {
+          const born = 0.1 + i * 0.115;
+          const age = (shine - born) / 0.26;
+          if (age <= 0 || age >= 1) continue;
+          const a = Math.sin(age * Math.PI);
+          const sx = left + W * (0.1 + i * 0.13);
+          const sy = ty + H * (i % 2 ? 0.55 : 0.26) - age * W * 0.05;
+          glow(ctx, sx, sy, W * 0.06 * a, '255,232,150', 0.8 * a);
+          twinkle(ctx, sx, sy, W * 0.075 * a, '#FFFFFF', a);
         }
       }
       // Stray glints that catch on the letters' edges.

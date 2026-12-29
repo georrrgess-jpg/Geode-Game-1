@@ -1,13 +1,21 @@
-/* Settings (sheetSettings.ts): six lines on the walnut, and three small pages behind them. */
-.sheet-settings .sheet-body { display: flex; flex-direction: column; align-items: center; padding: 8px 16px 16px; color: var(--cream); }
+/* Settings (sheetSettings.ts): six lines on a desk of felt in a brass frame, and three small pages behind them. */
+.sheet-settings .sheet-body { display: flex; flex-direction: column; align-items: center; padding: 10px 12px 16px; color: var(--cream); }
 #hud .se-back { display: grid; flex: none; place-items: center; width: 44px; height: 44px; margin-left: -12px; color: var(--cream); }
 .se-back .ico { width: 26px; height: 26px; transform: scaleX(-1); }
 
-.se-list { width: 100%; max-width: 420px; }
+:is(.se-list, .se-ledger, .se-box) { position: relative; border: 3px solid transparent; border-radius: var(--r-card); background: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 3px) padding-box, repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.07) 0 1px, transparent 1px 3px) padding-box, radial-gradient(90% 70% at 50% 0, #14695d, #062f2c) padding-box, linear-gradient(135deg, #fff3bd, #ffc94f 14%, #a8620c 38%, #7a430a 55%, #e9a937 78%, #fff0b4) border-box; box-shadow: inset 0 0 0 1.5px rgba(20, 8, 2, 0.65), inset 0 6px 12px rgba(0, 0, 0, 0.42), 0 0 0 1.5px var(--line), 0 6px 12px 1px rgba(20, 8, 2, 0.55); }
+/* a cut stone in the middle of the frame, above and below */
+:is(.se-list, .se-ledger)::before,
+:is(.se-list, .se-ledger)::after { content: ''; position: absolute; left: 50%; width: 11px; height: 11px; margin-left: -6px; rotate: 45deg; border-radius: 2px; background: linear-gradient(135deg, #eafff9 0 30%, #2cc4b0 30% 62%, #0a4f52 62%); box-shadow: 0 0 0 2px #ffc53f, 0 0 0 3.5px var(--line); pointer-events: none; }
+:is(.se-list, .se-ledger)::before { top: -7px; }
+:is(.se-list, .se-ledger)::after { bottom: -7px; }
+.se-list { width: 100%; max-width: 420px; padding: 4px 10px; }
 #hud .se-row { display: flex; align-items: center; gap: 10px; width: 100%; height: 56px; color: var(--cream); text-align: left; }
-.se-row + .se-row { box-shadow: 0 -1px 0 rgba(255, 224, 170, 0.2); }
+.se-row + .se-row { background: repeating-linear-gradient(90deg, rgba(255, 216, 130, 0.42) 0 6px, transparent 6px 11px) 0 0 / 100% 1.5px no-repeat; }
 #hud .se-icon { display: grid; flex: none; place-items: center; width: 48px; height: 48px; }
-.se-icon > * { width: 36px; height: 36px; object-fit: contain; }
+.se-icon { position: relative; isolation: isolate; }
+.se-icon::before { content: ''; position: absolute; z-index: -1; inset: 2px; border: 2.5px solid transparent; border-radius: 50%; background: radial-gradient(circle at 50% 22%, #7a4526, #2c1208 78%) padding-box, linear-gradient(135deg, #fff3bd, #ffc94f 14%, #a8620c 40%, #7a430a 58%, #ffe08a) border-box; box-shadow: 0 0 0 1px var(--line), 0 3px 4px rgba(3, 20, 18, 0.5), inset 0 3px 5px rgba(0, 0, 0, 0.45); }
+.se-icon > * { width: 30px; height: 30px; object-fit: contain; }
 #hud .se-row:has(> .se-hush) { position: relative; height: 72px; padding-bottom: 16px; }
 .se-hush { position: absolute; left: 58px; bottom: 6px; font-size: var(--t13); font-weight: 800; line-height: 1.2; white-space: nowrap; color: rgba(255, 244, 220, 0.85); pointer-events: none; }
 .se-label { flex: 1; min-width: 0; font-family: var(--display); font-size: var(--t16); line-height: 1.1; }
@@ -56,15 +64,15 @@
 #hud .se-how > .kb-quiet { flex: none; }
 
 /* ---------------------------------------------------------------- your record */
-.se-ledger { width: 100%; max-width: 420px; }
+.se-ledger { width: 100%; max-width: 420px; margin: 0; padding: 2px 12px; }
 .se-ledger > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 48px; padding: 0 4px; }
-.se-ledger > div + div { box-shadow: 0 -1px 0 rgba(255, 224, 170, 0.2); }
+.se-ledger > div + div { background: repeating-linear-gradient(90deg, rgba(255, 216, 130, 0.42) 0 6px, transparent 6px 11px) 0 0 / 100% 1.5px no-repeat; }
 .se-ledger dt { flex: none; font-size: var(--t16); font-weight: 800; color: rgba(255, 244, 220, 0.88); }
 .se-ledger dd { margin: 0; font-family: var(--display); font-size: var(--t16); line-height: 1.1; text-align: right; color: var(--brass-hi); }
 
 /* ---------------------------------------------------------------- your save */
 .sheet-settings .se-save { gap: 14px; }
-.se-box { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; max-width: 420px; }
+.se-box { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; max-width: 420px; padding: 12px; }
 .se-text { display: block; width: 100%; height: 84px; padding: 10px 12px; border: 0; border-radius: var(--r-chip); background: #1c0b04; box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.6), 0 1px 0 rgba(255, 224, 170, 0.3); color: var(--cream); font: 700 16px/1.3 var(--body); resize: none; word-break: break-all; user-select: text; -webkit-user-select: text; touch-action: auto; scrollbar-width: none; }
 .se-text::placeholder { color: rgba(255, 244, 220, 0.7); word-break: normal; }
 .se-say { display: grid; place-items: center; min-height: 36px; font-size: var(--t13); font-weight: 800; line-height: 1.3; text-align: center; text-wrap: balance; }

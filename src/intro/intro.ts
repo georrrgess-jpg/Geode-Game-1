@@ -128,7 +128,7 @@ function run(root: HTMLElement, engine: Engine, sound: SoundSystem, replay: bool
       <div class="intro-hand" aria-hidden="true">${HAND}</div>
     </div>
     <div class="intro-ui">
-      <button type="button" class="intro-play" data-testid="title-play"><i></i>${ICONS.play}<span>Play</span></button>
+      <button type="button" class="intro-play" data-testid="title-play"><u></u><i></i>${ICONS.play}<span>Play</span></button>
       <p class="intro-line"${progress ? '' : ' hidden'}>${progress}</p>
       <button type="button" class="intro-toggle" data-opt="muted"></button>
       <button type="button" class="intro-toggle" data-opt="music"></button>
