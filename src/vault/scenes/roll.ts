@@ -127,14 +127,21 @@ export function hangDoor(set: HTMLElement): Door {
   gate.append(well, jamb, swing);
   const light = el('i', 'vo-light');
   const key = img(keyUrl(), 'vo-key');
-  front.append(wall, light, gate, key);
-  set.append(halls, front);
+  // the same room as the page's: its wall, a floor that runs up to it, and the portal, which passes the eye first
+  const floor = el('div', 'vo-floor');
+  const arch = img('', 'vo-arch');
+  front.append(wall, floor, light, gate, key);
+  set.append(halls, front, arch);
 
   const rooms = new Map<SkinRarity, HTMLImageElement>();
   let shown: HTMLElement | null = null;
   const dress = (): void => {
-    const url = art('roll_hall');
-    if (url && !wall.style.backgroundImage) wall.style.backgroundImage = `url(${url})`;
+    for (const [node, name] of [[wall, 'room9_back'], [floor, 'roll_floor']] as const) {
+      const url = art(name);
+      if (url && !node.style.backgroundImage) node.style.backgroundImage = `url(${url})`;
+    }
+    const portal = art('room9_front');
+    if (portal && arch.src !== portal) arch.src = portal;
     for (const [name, pics] of parts) for (const pic of pics) {
       const src = art(DOOR[name].art);
       if (src && pic.src !== src) pic.src = src;
@@ -173,8 +180,9 @@ export function hangDoor(set: HTMLElement): Door {
       light.style.opacity = String(clamp01(glow));
       well.style.opacity = String(1 - 0.92 * seg(k, 0.2, 0.62));
       const jolt = 1.6 * knock(t, KEY_IN, 0.16) + 2 * knock(t, TURN + 0.05, 0.18) + 1.2 * knock(t, BOLT + BOLT_GAP * 7, 0.12) + 5 * knock(t, SWUNG, 0.3);
-      const lean = 0.05 * smooth(seg(t, 0, SWING)) - 0.02 * smooth(seg(t, SWING, SWING + 0.3));
+      const lean = 0.15 * smooth(seg(t, KEY_IN, SWING - 0.1)) - 0.12 * smooth(seg(t, SWING, SWING + 0.42));
       front.style.transform = `translateY(${jolt}px) scale(${NEAR + lean})`;
+      arch.style.transform = `translateY(${jolt * 0.5}px) scale(${NEAR + lean * 1.7})`;
       if (shown) shown.style.transform = `scale(${DEEP})`;
     },
     tint: (color) => set.style.setProperty('--c', color),
@@ -183,6 +191,8 @@ export function hangDoor(set: HTMLElement): Door {
       const grown = NEAR * Math.pow(THROUGH, k * k * (1.6 - 0.6 * k));
       front.style.transform = `scale(${grown + 0.03})`;
       front.style.opacity = String(1 - seg(k, 0.62, 0.96));
+      arch.style.transform = `scale(${(NEAR + 0.08) * Math.pow(THROUGH * 1.9, k * k * (1.6 - 0.6 * k))})`;
+      arch.style.opacity = String(1 - seg(k, 0.3, 0.6));
       well.style.opacity = String(0.08 * (1 - seg(k, 0, 0.5)));
       if (shown) shown.style.transform = `scale(${DEEP + (1 - DEEP) * e})`;
     },
@@ -209,6 +219,8 @@ export function hangDoor(set: HTMLElement): Door {
     wall(on) {
       front.style.opacity = on ? '' : '0';
       front.style.visibility = on ? '' : 'hidden';
+      arch.style.opacity = on ? '' : '0';
+      arch.style.visibility = front.style.visibility;
       if (on) self.at(LENGTH + 1);
     },
   };
@@ -244,15 +256,17 @@ export function createRoll(s: Omit<SceneStage, 'skin' | 'shell'>, rarity: SkinRa
   const own = GLOW[tier]!;
   fx.warm([...SEAM.slice(0, tier + 1), own, '#ffffff', '#ffe27a', '#ffb347', '#140702', '#c9b79c'], [14]);
   let rest = restPicture();
-  const seam = sprite('vault/roll_restseam');
   const side = Math.min(480, Math.round(REST * u * Math.min(2, window.devicePixelRatio || 1)));
-  const lit = seam ? canvas(side, side, (c) => tintSeam(c, seam, side, SEAM[tier]!)) : null;
+  const light = (): HTMLCanvasElement | null => {
+    const seam = sprite('vault/roll_restseam');
+    return seam && canvas(side, side, (c) => tintSeam(c, seam, side, SEAM[tier]!));
+  };
+  let lit = light();
   const cue = doorCues(s);
   const [x, y] = [s.x, s.y + DOOR_Y * u];
   let step = -1;
   let since = 9;
   let bolt = 0;
-  let landed = false;
   door.hall(rarity);
 
   /** The geode on its plate at the end of the hall, seen through the doorway first. */
@@ -290,7 +304,8 @@ export function createRoll(s: Omit<SceneStage, 'skin' | 'shell'>, rarity: SkinRa
     frame(t, dt) {
       cue(t);
       // a slow line: the painted stone comes as soon as it is here
-      if (rest instanceof HTMLCanvasElement) rest = restPicture();
+      if (rest instanceof HTMLCanvasElement) rest = sprite('vault/roll_rest') ?? rest;
+      if (t < GO) lit ??= light();
       const k = seg(t, GO, LENGTH);
       if (k <= 0) door.at(t);
       else {
@@ -330,15 +345,21 @@ export function createRoll(s: Omit<SceneStage, 'skin' | 'shell'>, rarity: SkinRa
         const e = easeOut(seg(t, 0, KEY_IN - 0.1));
         fx.emit({ kind: 'star', x: x + Math.sin(e * Math.PI) * 74 * u + (Math.random() - 0.5) * 40 * u, y: y + (1 - e) * 430 * u + (Math.random() - 0.5) * 30 * u, vy: 30 * u, color: '#ffe27a', size: (4 + Math.random() * 5) * u, life: 0.4 });
       }
+      // each bolt flares in its clamp as it goes, and the wheel in the middle while the rings run
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < BOLTS.count; i++) {
+        const age = t - BOLT - i * BOLT_GAP;
+        if (age < 0 || age > 0.34) continue;
+        const a = ((BOLTS.first + i * BOLTS.step) * Math.PI) / 180;
+        fx.glow(x + Math.cos(a) * 128 * u, y + Math.sin(a) * 128 * u, (30 + 26 * seg(age, 0, 0.1)) * u, SEAM[Math.max(0, step)]!, 1.2 * (1 - age / 0.34));
+      }
+      fx.glow(x, y, 62 * u, '#ffe27a', 0.75 * hump(t, KEY_IN, RINGS + 0.5));
+      ctx.globalCompositeOperation = 'source-over';
       while (bolt < BOLTS.count && t >= BOLT + bolt * BOLT_GAP + 0.05) {
         // it lands in its case with a few sparks
         const a = ((BOLTS.first + bolt * BOLTS.step) * Math.PI) / 180;
         for (let i = 0; i < 4; i++) fx.emit({ kind: 'streak', x: x + Math.cos(a) * 128 * u, y: y + Math.sin(a) * 128 * u, vx: Math.cos(a) * (60 + Math.random() * 120) * u, vy: (Math.sin(a) * 90 - 50 * Math.random()) * u, g: 500 * u, color: '#ffe27a', size: 5 * u, life: 0.3 });
         bolt++;
-      }
-      if (!landed && t >= SWUNG) {
-        landed = true;
-        for (let i = 0; i < 12; i++) fx.emit({ kind: 'spark', x: x - 150 * u, y: s.y + 60 * u, vx: (Math.random() - 0.5) * 220 * u, vy: -Math.random() * 60 * u, drag: 3, color: '#c9b79c', size: (6 + Math.random() * 8) * u, life: 0.5 });
       }
       fx.frame(dt);
     },

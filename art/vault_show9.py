@@ -708,6 +708,32 @@ def hall_primordial():
 
 # ------------------------------------------------------------------ the pedestals
 # Seen where they stand in the game: the round top lies 0.45 units over the floor of the dais, 53 design px below the middle of the geode.
+# ------------------------------------------------------------------ before the door
+def floor():
+    """The floor of the vault up to the wall with the door, seen by the same eye; nothing above it."""
+    s = begin('#A8C8D0', 0.16)
+    s.render.film_transparent = True
+    m = VA.Mats()
+    slab = [stuff('#16242A', '#30454C', '#5C7C80', 0.3, coat=0.5, scale=1.1, bump=0.12, veins='#6F9A98'),
+            stuff('#101B20', '#263A40', '#4A686C', 0.3, coat=0.5, scale=1.1, bump=0.12, veins='#527A7A')]
+    tiles(slab, y1=4.1)
+    gold = stuff('#8A4E10', '#F2B23A', '#FFE9A0', 0.2, metal=0.95, coat=0.4, scale=2, bump=0.08)
+    cloth = stuff('#4A0614', '#7C1022', '#A02434', 0.85, scale=7, bump=0.25)
+    L.box(u(1.6), u(10), u(0.05), cloth, at=(0, u(-0.9), u(0.02)), bevel=1)
+    for side in (-1, 1):
+        L.box(u(0.09), u(10), u(0.06), gold, at=(side * u(0.7), u(-0.9), u(0.025)), bevel=1)
+        for k in range(18):
+            L.jewel(u(0.055), u(0.06), (m.aqua, m.diamond)[k % 2], at=(side * u(0.58), u(-3.6 + k * 0.42), u(0.05)), rot=(90, 0, 0))
+    area((-3, -3, 6), (0, 1, 0), 260, '#FFE6C0', 3)
+    area((3, 0, 5), (0, 3, 0), 170, '#9FD8E8', 3)
+    F._point((0, 2.2, 1.6), 190, '#FFB45A', 0.5)
+    for o in bpy.context.scene.objects:
+        if o.type == 'LIGHT':
+            o.visible_glossy = False
+    img = L.bloom(F.shoot(1200, 1280, 28), 0.3, 0.012, 220)
+    F.save(img, 'vault/roll_floor', 78)
+
+
 STAND = (300, 130, 2)  # design px of one cell, and pixels in each
 
 

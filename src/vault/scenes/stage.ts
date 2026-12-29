@@ -210,6 +210,8 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
     at.ground = at.y + 95 * at.u;
     node.classList.toggle('is-wide', w > h * 1.15);
     node.classList.toggle('is-side', beside);
+    // a hall is painted 900 by 960 round the place of the geode: a little larger where that would leave an edge free
+    node.style.setProperty('--k', String(Math.max(1, at.y / (438 * at.u), (h - at.y) / (518 * at.u), beside || w > h ? 1 : w / (896 * at.u))));
     node.style.setProperty('--u', `${at.u}px`);
     node.style.setProperty('--x', `${at.x}px`);
     node.style.setProperty('--y', `${at.y}px`);
@@ -608,7 +610,7 @@ export function createStage(host: HTMLElement, ui: UiContext, o: { label: string
       let all = false;
       await Promise.race([
         Promise.all([
-          Promise.all([loadPack('vault-roll'), loadPack(DOOR_PACK)]).then(() => door.dress()),
+          Promise.all([loadPack('vault-roll'), loadPack('vault-room9'), loadPack(DOOR_PACK)]).then(() => door.dress()),
           ...[...new Set(shows.map(([, find]) => find.rarity))].map((rarity) => spriteArrived(hallArt(rarity)).then(() => door.picture(rarity)?.decode()).catch(() => undefined)),
           preloadSprites(...names),
           // some scenes cut a shape from the still of the skin

@@ -358,13 +358,13 @@ function build(s: CopyStage): ReturnType<SceneModule['build']> {
     const part = smooth(seg(t, PART - 0.04, PART + 0.5));
     const fade = 0.8 * come * (1 - seg(t, PART + 0.1, PART + 0.55));
     for (const side of [-1, 1]) {
-      const w = (330 + 150 * come + 90 * part) * u;
+      const w = (330 + 130 * come + 50 * part) * u;
       turned(c, steam ?? warm, hx + side * (44 + 190 * part) * u, hy + (90 - 90 * come - 60 * part) * u, side * w, w, side * (0.5 - 0.5 * part), fade);
       turned(c, steam ?? warm, hx + side * (76 + 160 * part) * u, hy + (170 - 60 * come - 40 * part) * u, -side * w * 0.8, w * 0.8, side * 1.2, fade * 0.9);
     }
     // lit through by what is hot behind it
     c.globalCompositeOperation = 'lighter';
-    put(c, amber, hx, hy + 50 * u, (420 + 200 * part) * u, 360 * u, fade * 0.5);
+    put(c, amber, hx, hy + 50 * u, (400 + 60 * part) * u, 330 * u, fade * 0.5);
     c.globalCompositeOperation = 'source-over';
   }
 
@@ -376,7 +376,7 @@ function build(s: CopyStage): ReturnType<SceneModule['build']> {
     if (show > 0) {
       const breath = 0.5 - 0.5 * Math.cos((sway / 3) * TAU);
       c.globalCompositeOperation = 'lighter';
-      put(c, amber, hx, hy + 10 * u, 470 * u, 440 * u, show * (0.5 + 0.12 * breath));
+      put(c, amber, hx, hy + 10 * u, 410 * u, 390 * u, show * (0.5 + 0.12 * breath));
       put(c, warm, hx, hy, 300 * u, 300 * u, 0.35 * show);
       c.globalCompositeOperation = 'source-over';
       bits.draw(c, true);
@@ -420,7 +420,7 @@ function build(s: CopyStage): ReturnType<SceneModule['build']> {
   /** Everything at one moment, without what flies about. */
   function picture(t: number, sway: number, copy = -1): void {
     // behind the steam the dark forge gives way to the golden hall
-    const open = smooth(seg(t, STEAM + 0.12, PART + 0.3));
+    const open = smooth(seg(t, STEAM + 0.1, PART - 0.06));
     // one lamp after another
     s.dim(0.32 * seg(t, 0, 0.08) + 0.32 * seg(t, 0.1, 0.18) + 0.3 * seg(t, 0.2, 0.28) - 0.86 * open);
     const jolt = s.reduced ? 0 : BLOWS.reduce((n, at, i) => (t < at || t > at + 0.24 ? n : n + DROP[i]! * Math.cos((t - at) * 30) * (1 - (t - at) / 0.24)), 0)
@@ -430,7 +430,7 @@ function build(s: CopyStage): ReturnType<SceneModule['build']> {
     const lit = smooth(seg(t, 0.24, 0.5));
     // while the metal glows it is the brightest thing there is
     forge((1 - pan) * 14 * u, lit * (0.5 + 0.5 * smooth(seg(t, STEAM, STEAM + 0.2))) * (1 - open));
-    fire(sway, lit * (1 - 0.6 * open));
+    fire(sway, lit * (1 - seg(t, STEAM, STEAM + 0.16)));
     casting(t, pan);
     stone(t, pan);
     piece(t, sway, copy);
