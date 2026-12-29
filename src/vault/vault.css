@@ -221,7 +221,7 @@
 .vd > .vd-spark:nth-last-child(2) { left: 75%; top: 75%; --wait: -3.7s; }
 .vd > .vd-spark:last-child { left: 11%; top: 48%; --wait: -8.8s; }
 .vd-shade { position: absolute; inset: 0; background: radial-gradient(circle at var(--cx) var(--cy), rgba(10, 8, 14, 0.1) calc(var(--D) * 0.6), rgba(10, 8, 14, 0.6) calc(var(--D) * 1.05)); }
-.vd-dusk { position: absolute; inset: 0; background: radial-gradient(circle at var(--cx) var(--cy), rgba(8, 10, 20, 0.12), rgba(8, 10, 20, 0.62) calc(var(--D) * 1.1)); }
+.vd-dusk { position: absolute; inset: 0; background: radial-gradient(circle at var(--cx) var(--cy), rgba(8, 10, 20, 0.12), rgba(8, 10, 20, 0.52) calc(var(--D) * 1.1)); }
 .vd-dust { position: absolute; left: calc(var(--cx) + var(--x, 0) * var(--D)); top: calc(var(--cy) + var(--D) * 0.62); width: 6px; height: 6px; border-radius: 50%; background: radial-gradient(circle, #fffbe0, #ffd45e 45%, transparent 70%); opacity: 0; }
 .vd-dust:nth-last-of-type(2) { --x: -0.7; }
 .vd-dust:nth-last-of-type(3) { --x: -0.42; --wait: -6s; }
@@ -506,7 +506,7 @@
   .vk-stage.is-missing .vk-line { display: none; }
   .vk-words h2.is-long { font-size: 16px; }
   .vk-stars .st { width: 15px; height: 15px; }
-  .vp-open { --tall: calc(100cqh - 48px); --rest: calc(300px + env(safe-area-inset-bottom, 0px)); }
+  .vp-open { --tall: calc(100cqh - 48px); --rest: calc(308px + env(safe-area-inset-bottom, 0px)); }
   .vp-open.has-goal { --rest: calc(352px + env(safe-area-inset-bottom, 0px)); }
   .vd-desk { gap: 5px; padding: 19px 20px calc(15px + env(safe-area-inset-bottom, 0px)); }
   .vd-desk::before { border-width: 30px; border-image-width: 30px; }
