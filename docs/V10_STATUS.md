@@ -6,7 +6,7 @@ Read this first when picking the work up. The rules for working beside other cha
 ## In short
 - Version 10, a general update made in one hour on 29 December 2026 (22:55 to 23:51 UTC), on `claude/focused-lamport-p8itqt`, by one leading chat and fifteen helpers.
   The helpers pushed to `claude/v10-*` or, where their session allowed only that, to their old `claude/v9-*` branch. All of it is merged here.
-  It is **not** in the shared branch and **not** on the game link: both wait for the person's word.
+  It was merged into the shared branch on 29 December 2026 on the person's word, with version 9. It is **not** on the game link yet.
 - A private test copy with separate progress exists on the account that built it. It is not the game link.
 - Prices, pay, odds, keys and the pace of the game are as in version 9. Old saves load unchanged; nothing new in the save.
 - Design and the teams: `docs/DESIGN_V10.md`.

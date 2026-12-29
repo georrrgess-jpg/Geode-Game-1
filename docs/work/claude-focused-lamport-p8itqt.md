@@ -14,5 +14,5 @@
 - Next: the person tries the private test copy; then merge into the shared branch and the game link, each only on their word.
 
 ## Version 10 (29 December 2026, 22:55 to 23:51 UTC)
-- Done and joined on this branch: see `docs/V10_STATUS.md`. Helper branches `claude/v10-*` and `claude/v9-*` are all merged here; they can be deleted once version 10 is merged.
-- Not merged into the shared branch, not on the game link.
+- Done and joined on this branch: see `docs/V10_STATUS.md`. Helper branches `claude/v10-*` and `claude/v9-*` are all merged here; they can be deleted when the person agrees.
+- Merged into the shared branch on 29 December 2026; not on the game link.
