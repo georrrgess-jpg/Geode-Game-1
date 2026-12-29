@@ -45,7 +45,7 @@ const LAST_STEP = BOLT + BOLT_GAP * 7 + 0.04;
 /** How far the round door stands open in the end, in degrees. */
 const WIDE = 112;
 /** So far while the camera stays outside, for the ten: the leaf keeps clear of the edge of the screen. */
-const AJAR = 96;
+const AJAR = 78;
 /** Width of the door, and its middle from the middle of the resting geode, in design px. */
 export const D = 236;
 export const DOOR_Y = -98;
