@@ -31,6 +31,8 @@ async function open(page: Page, vault: Partial<SaveState['vault']> = {}): Promis
   await page.waitForFunction(() => !!window.__GEODE_DEBUG__);
   await page.evaluate(() => document.fonts.ready.then(() => 0));
   await page.getByTestId('vault-btn').click();
+  // the tests without a key are about the skins: their button stands beside the door
+  if (!vault.keys) await page.getByTestId('vault-tab-skins').click();
 }
 const vaultOf = (page: Page): Promise<SaveState['vault']> =>
   page.evaluate((key) => (JSON.parse(localStorage.getItem(key)!) as SaveState).vault, SAVE_KEY);
@@ -41,7 +43,7 @@ const show = async (page: Page, which: 'owned' | 'all' | 'missing'): Promise<voi
 };
 const listHeight = (page: Page): Promise<number> => page.getByTestId('vault-grid').evaluate((l) => l.scrollHeight);
 
-test('without a key the vault opens on the skins, and three taps put another one to use', async ({ page }) => {
+test('the button beside the door leads to the skins, and three taps put another one to use', async ({ page }) => {
   await open(page);
   await expect(page.getByTestId('vault-page-skins')).toBeVisible();
   await page.getByTestId('vault-card-phoenix').click();
@@ -74,6 +76,7 @@ test('the filters show what they say, and are remembered', async ({ page }) => {
   await page.getByTestId('vault-close').click();
   await expect(page.getByTestId('vault-page-skins')).toBeHidden();
   await page.getByTestId('vault-btn').click();
+  await page.getByTestId('vault-tab-skins').click();
   await expect(which).toContainText('All');
 });
 

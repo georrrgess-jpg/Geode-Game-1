@@ -101,7 +101,7 @@
   overflow: hidden;
   padding-inline: var(--in-l) var(--in-r);
   container: vault / size;
-  background: linear-gradient(180deg, rgba(24, 9, 4, 0.5), rgba(24, 9, 4, 0.82) 55%, rgba(24, 9, 4, 0.94)), var(--room) center top / cover, #1b0c07;
+  background: #0c1114;
   color: var(--cream);
   font-family: var(--body);
   pointer-events: auto;
@@ -110,7 +110,7 @@
 .vault-screen h1, .vault-screen h2, .vault-screen h3 { margin: 0; font-family: var(--display); font-weight: 400; }
 .vault-screen p, .vault-screen ul { margin: 0; padding: 0; }
 .vault-screen ul { list-style: none; }
-.vault-screen.is-opening > :is(.vs-head, .vs-tabs, .vs-body, .vs-say) { visibility: hidden; }
+.vault-screen.is-opening > :is(.vs-head, .vs-back, .vs-body, .vs-say) { visibility: hidden; }
 .vault-screen.leaving { pointer-events: none; }
 
 /* the same head as every other page (kit.css): title, counters, a quiet cross on the right, one line of brass */
@@ -150,7 +150,9 @@
 
 .vs-head h1 { font-size: 26px; }
 .vault-screen:not([data-tab='skins']) .is-dust { display: none; }
-.vs-tabs { background: rgba(38, 16, 6, 0.86); }
+#hud .vs-back { display: flex; flex: none; align-items: center; gap: 6px; width: 100%; height: 44px; padding: 0 14px; background: linear-gradient(180deg, #4a2410, #3a1b0b); color: var(--cream); font: 400 16px/1 var(--display); }
+.vs-back svg { width: 20px; height: 20px; fill: none; stroke: var(--brass-hi); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+#hud .vault-screen:not([data-tab='skins']) .vs-back { display: none; }
 .vs-body { position: relative; z-index: 0; flex: 1; min-height: 0; } /* a layer of its own: the cards that ask lie over all of it */
 .vp { position: absolute; inset: 0; display: none; }
 .vault-screen[data-tab='open'] .vp-open, .vault-screen[data-tab='skins'] .vp-skins { display: flex; flex-direction: column; }
@@ -176,57 +178,116 @@
 }
 .vs-say:empty { display: none; }
 
-/* ====================================================================== tab "Open" */
+/* ====================================================================== the chamber */
 .vp-open {
-  align-items: center;
-  justify-content: space-evenly;
-  gap: 10px;
+  /* D is the width of the door's leaf: every layer of the chamber is measured by it (doorParts.ts, art/vault9.py) */
+  --rest: calc(336px + env(safe-area-inset-bottom, 0px));
+  --tall: calc(100cqh - 56px);
+  --D: clamp(112px, min(55cqw, (var(--tall) - var(--rest)) / 1.62), 380px);
+  --cx: 50%;
+  --cy: max(var(--D) * 0.88, (var(--tall) - var(--rest)) * 0.54);
+  isolation: isolate;
   overflow-x: clip;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
   scrollbar-width: none;
-  padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
 }
 .vp-open::-webkit-scrollbar { display: none; }
 .vp-open > * { flex: none; }
-.vd { --d: clamp(120px, min(76cqw, 100cqh - var(--rest)), 340px); --rest: calc(468px + env(safe-area-inset-bottom, 0px)); position: relative; width: var(--d); height: var(--d); }
-/* a dust goal takes a line of its own: the door gives way, so the odds stay in sight */
-.vp-open.has-goal .vd { --rest: calc(500px + env(safe-area-inset-bottom, 0px)); }
-.vd img { position: absolute; left: 50%; top: 50%; max-width: none; transform: translate(-50%, -50%); }
-.vd-light { position: absolute; inset: -16%; background: radial-gradient(closest-side, rgba(255, 190, 90, 0.75) 40%, rgba(255, 150, 50, 0.28) 72%, transparent); }
-.vd .vd-plate { width: 100%; }
-/* the door in plain colours, for when its picture is missing */
-.vd::before { content: ''; position: absolute; z-index: -1; inset: 11%; border: 9px solid #d99a2b; border-radius: 50%; background: radial-gradient(circle at 40% 30%, #12857d, #0a4f52 70%); }
-.vp-open { isolation: isolate; }
-/* light behind the wheel, breathing through the gap */
-.vd-seam { position: absolute; inset: 22%; border-radius: 50%; background: radial-gradient(closest-side, #fff3c4, #ffbe45 58%, #ff8a1e 82%, transparent); animation: vd-breath 3.6s ease-in-out infinite; }
-@keyframes vd-breath { 0%, 100% { opacity: 0.45; transform: scale(0.94); } 50% { opacity: 1; transform: scale(1.02); } }
-.vd .vd-dial { width: 47%; }
-.vd-wheel { position: absolute; inset: 0; animation: vd-turn 9s ease-in-out infinite; }
-.vd-wheel img { width: 37%; }
-@keyframes vd-turn { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
-.vd .vd-hole { width: 16%; }
-.vd-dust { position: absolute; left: 16%; bottom: 12%; width: 7px; height: 7px; border-radius: 50%; background: radial-gradient(circle, #fffbe0, #ffd45e 45%, transparent 70%); opacity: 0; animation: vd-dust 7s linear infinite; }
-.vd-dust:nth-of-type(4) { left: 52%; animation-delay: -2.4s; }
-.vd-dust:last-child { left: 82%; animation-delay: -4.7s; }
-@keyframes vd-dust { 0% { opacity: 0; transform: translate(0, 0); } 20%, 60% { opacity: 0.95; } 100% { opacity: 0; transform: translate(-14px, -150px); } }
+.vp-open.has-goal { --rest: calc(376px + env(safe-area-inset-bottom, 0px)); }
+.vp-open > .vd-room { position: sticky; z-index: -1; top: 0; height: 100%; margin-bottom: calc(-1 * var(--tall)); overflow: hidden; overflow: clip; background: radial-gradient(circle at var(--cx) var(--cy), #37505a, #131d22 60%, #0c1114); }
+.vd-room img { position: absolute; max-width: none; }
+/* 700 x 536.5 and 400 x 420 units, where the leaf has 200; their middles lie 8 below and 30 above the axis */
+.vd-back { left: calc(var(--cx) - var(--D) * 1.75); top: calc(var(--cy) - var(--D) * 1.301); width: calc(var(--D) * 3.5); animation: vd-drift 17s ease-in-out infinite alternate; }
+.vd-front { left: calc(var(--cx) - var(--D)); top: calc(var(--cy) - var(--D) * 1.2); width: calc(var(--D) * 2); animation: vd-drift 17s ease-in-out infinite alternate-reverse; }
+@keyframes vd-drift { from { transform: translateX(-1.1%); } to { transform: translateX(1.1%); } }
+.vd { position: absolute; left: var(--cx); top: var(--cy); width: var(--D); height: var(--D); margin: calc(var(--D) / -2) 0 0 calc(var(--D) / -2); }
+.vd > * { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+/* the door in plain colours, for when its pictures are missing */
+.vd::before { content: ''; position: absolute; inset: 0; border: calc(var(--D) * 0.05) solid #d99a2b; border-radius: 50%; background: radial-gradient(circle at 40% 30%, #12857d, #0a4f52 70%); }
+/* light that comes out from behind: on the wall round the door, through the gap at its rim, through the pierced rings */
+.vd > .vd-halo { width: 205%; height: 205%; background: radial-gradient(closest-side, rgba(255, 196, 84, 0.95) 63%, rgba(255, 150, 44, 0.36) 67%, rgba(255, 130, 30, 0.14) 78%, transparent); opacity: 0.18; }
+.vd > .vd-light { width: 108%; height: 108%; border-radius: 50%; background: radial-gradient(closest-side, #ff9a1e 60%, #ffc94e 96%, #ff9d20); }
+.vd > .vd-seam { width: 62%; height: 62%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 190, 60, 0.7) 40%, rgba(255, 150, 30, 0.55) 80%, rgba(255, 130, 20, 0.2)); opacity: 0; }
+.vd > .vd-ringa { transform: translate(-50%, -50%) rotate(6deg); }
+.vd > .vd-ringb { transform: translate(-50%, -50%) rotate(-10deg); }
+/* a gleam that wanders round the brass of rim and wall ring */
+.vd > .vd-gleam { width: 128%; height: 128%; border-radius: 50%; opacity: 0; background: conic-gradient(transparent 0 8%, rgba(255, 250, 220, 0.62) 12%, transparent 17% 56%, rgba(255, 244, 200, 0.4) 60%, transparent 64%); -webkit-mask: radial-gradient(closest-side, transparent 66%, #000 67% 78%, transparent 79% 93%, #000 94% 99%, transparent); mask: radial-gradient(closest-side, transparent 66%, #000 67% 78%, transparent 79% 93%, #000 94% 99%, transparent); }
+/* sparks on the great stones */
+.vd > .vd-spark { width: 13%; height: 13%; opacity: 0; background: radial-gradient(closest-side, #fff 8%, rgba(255, 255, 255, 0.5) 18%, transparent 40%), conic-gradient(from 0deg, transparent 0 24%, #fff 25%, transparent 26% 49%, #fff 50%, transparent 51% 74%, #fff 75%, transparent 76% 99%, #fff); -webkit-mask: radial-gradient(closest-side, #000 20%, transparent); mask: radial-gradient(closest-side, #000 20%, transparent); }
+.vd > .vd-spark:nth-last-child(6) { left: 86%; top: 48%; }
+.vd > .vd-spark:nth-last-child(5) { left: 23%; top: 21.500%; animation-delay: -2.1s; }
+.vd > .vd-spark:nth-last-child(4) { left: 49%; top: 86%; animation-delay: -5.2s; }
+.vd > .vd-spark:nth-last-child(3) { left: 48%; top: 11%; animation-delay: -7.4s; }
+.vd > .vd-spark:nth-last-child(2) { left: 75%; top: 75%; animation-delay: -3.7s; }
+.vd > .vd-spark:last-child { left: 11%; top: 48%; animation-delay: -8.8s; }
+.vd-shade { position: absolute; inset: 0; background: radial-gradient(circle at var(--cx) var(--cy), rgba(10, 8, 14, 0.1) calc(var(--D) * 0.6), rgba(10, 8, 14, 0.6) calc(var(--D) * 1.05)); }
+.vd-dusk { position: absolute; inset: 0; background: radial-gradient(circle at var(--cx) var(--cy), rgba(8, 10, 20, 0.12), rgba(8, 10, 20, 0.62) calc(var(--D) * 1.1)); }
+.vd-dust { position: absolute; left: calc(var(--cx) + var(--x, 0) * var(--D)); top: calc(var(--cy) + var(--D) * 0.62); width: 6px; height: 6px; border-radius: 50%; background: radial-gradient(circle, #fffbe0, #ffd45e 45%, transparent 70%); opacity: 0; }
+.vd-dust:nth-last-of-type(2) { --x: -0.7; }
+.vd-dust:nth-last-of-type(3) { --x: -0.42; animation-delay: -6s; }
+.vd-dust:nth-last-of-type(4) { --x: -0.12; animation-delay: -2.7s; }
+.vd-dust:nth-last-of-type(5) { --x: 0.2; animation-delay: -8.1s; }
+.vd-dust:nth-last-of-type(6) { --x: 0.46; animation-delay: -4.2s; }
+.vd-dust:nth-last-of-type(7) { --x: 0.7; animation-delay: -9.6s; }
+.vd-dust:nth-last-of-type(8) { --x: 0.6; animation-delay: -1.2s; }
+/* awake: a key is there. The rings creep against each other, the wheel tries its bolts, light breathes */
+.is-awake .vd-dusk { opacity: 0; }
+.is-awake .vd-halo { animation: vd-halo 4.6s ease-in-out infinite; }
+.is-awake .vd-seam { animation: vd-breath 4.6s ease-in-out infinite; }
+.is-awake .vd-ringa { animation: vd-round 96s linear infinite; }
+.is-awake .vd-ringb { animation: vd-round 64s linear infinite reverse; }
+.is-awake .vd-wheel { animation: vd-sway 11s ease-in-out infinite; }
+.is-awake .vd-gleam { animation: vd-gleam 13s linear infinite; }
+.is-awake .vd-spark { animation: vd-spark 10s ease-in-out infinite; }
+.is-awake .vd-dust { animation: vd-dust 11s linear infinite; }
+@keyframes vd-halo { 0%, 100% { opacity: 0.42; } 50% { opacity: 0.85; } }
+@keyframes vd-breath { 0%, 100% { opacity: 0; } 50% { opacity: 0.8; } }
+@keyframes vd-round { from { transform: translate(-50%, -50%) rotate(0deg); } to { transform: translate(-50%, -50%) rotate(360deg); } }
+@keyframes vd-sway { 0%, 100% { transform: translate(-50%, -50%) rotate(-9deg); } 46%, 54% { transform: translate(-50%, -50%) rotate(10deg); } }
+@keyframes vd-gleam { 0% { opacity: 0.9; transform: translate(-50%, -50%) rotate(0deg); } 100% { opacity: 0.9; transform: translate(-50%, -50%) rotate(360deg); } }
+@keyframes vd-spark { 0%, 84%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(0.3) rotate(-20deg); } 91% { opacity: 1; transform: translate(-50%, -50%) scale(1.25) rotate(12deg); } }
+@keyframes vd-dust { 0% { opacity: 0; transform: translate(0, 0); } 15%, 60% { opacity: 0.9; } 100% { opacity: 0; transform: translate(-16px, calc(var(--D) * -1.3)); } }
+.vault-screen.is-opening .vd-room * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .vd-room, .vd-room * { animation: none !important; }
+  .is-awake .vd-halo { opacity: 0.6; }
+  .is-awake .vd-seam { opacity: 0.3; }
+}
 
-/* a rail of brass with the keys on it */
-.vd-rack { position: relative; display: flex; align-items: center; justify-content: center; gap: 1px; min-width: 216px; min-height: 42px; padding: 5px 12px 2px; border-radius: 12px; background: linear-gradient(180deg, rgba(30, 11, 4, 0.82), rgba(30, 11, 4, 0.6)); box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.6), 0 1px 0 rgba(255, 224, 170, 0.2); }
-.vd-rack::before { content: ''; position: absolute; left: 6px; right: 6px; top: 5px; height: 5px; border-radius: 3px; background: linear-gradient(180deg, var(--brass-hi), var(--brass-mid) 45%, var(--brass-lo)); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
-.vd-rack .ico { position: relative; width: min(33px, 7.6cqw); height: 34px; object-fit: contain; }
-.vd-rack b { font: 400 20px/1 var(--display); }
-.vd-rack p { padding-top: 6px; color: #ffe7bd; font-size: 13px; font-weight: 800; }
+/* what stands left and right of the door, on the edge of the desk */
+.vp-open > .vd-stage { position: relative; z-index: 1; display: flex; flex: 1 0 auto; align-items: flex-end; justify-content: space-between; min-height: calc(var(--D) * 1.62); padding: 0 8px; pointer-events: none; }
+.vd-stage > * { pointer-events: auto; }
+.vd-seat { width: 84px; min-height: 0; margin-bottom: 5px; }
+.vd-seat:empty { visibility: hidden; }
+#hud .vd-skins { display: flex; flex-direction: column; align-items: center; width: 84px; margin-bottom: 5px; color: var(--cream); }
+.vd-medal { position: relative; display: block; width: 66px; height: 66px; border-radius: 50%; background: var(--medal, radial-gradient(circle, #0e6a50 62%, #d99a2b 64%)) center / 100% 100%; box-shadow: 0 5px 10px rgba(0, 0, 0, 0.55); }
+.vd-medal img { position: absolute; left: -5%; top: -12%; width: 110%; height: 110%; object-fit: contain; }
+.vd-skins b, .vd-seat b { position: relative; margin-top: -9px; padding: 3px 8px 4px; border-radius: 7px; background: linear-gradient(180deg, #ffe7a4, #e3a83c 60%, #b9771d); box-shadow: inset 0 0 0 1px rgba(120, 66, 8, 0.65), 0 0 0 1.5px var(--line), 0 3px 5px rgba(0, 0, 0, 0.5); color: #2b1409; font: 400 13px/1.1 var(--display); white-space: nowrap; }
+#hud .vd-skins:active .vd-medal { transform: scale(0.95); }
+
+/* ====================================================================== the desk */
+.vd-desk { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; max-width: 480px; margin-inline: auto; padding: 24px 24px calc(20px + env(safe-area-inset-bottom, 0px)); }
+.vd-desk::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: 16px; background: #3a0d18; box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.55); border: 38px solid transparent; border-image: var(--panel) 76 fill / 38px stretch; }
+/* the tray: velvet with ten beds, a pane of glass over it */
+.vd-rack { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 54px; padding: 0 12px; background: linear-gradient(180deg, #0a4436, #06291f); border-radius: 12px; }
+.vd-rack::before { content: ''; position: absolute; inset: 0; border: 14px solid transparent; border-image: var(--tray) 28 fill / 14px stretch; }
+.vd-rack::after { content: ''; position: absolute; inset: 6px; border-radius: 7px; background: linear-gradient(112deg, transparent 12%, rgba(255, 255, 255, 0.2) 12% 21%, transparent 21% 25%, rgba(255, 255, 255, 0.12) 25% 28%, transparent 28%), linear-gradient(180deg, rgba(255, 255, 255, 0.12), transparent 40%); pointer-events: none; }
+.vd-beds { position: relative; display: flex; flex: 1; justify-content: space-between; max-width: 330px; }
+.vd-beds .ico { width: 10%; height: 38px; object-fit: contain; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.55)); }
+.vd-beds .is-bed { filter: brightness(0); opacity: 0.34; }
+.vd-rack b { position: relative; min-width: 36px; padding: 5px 7px 6px; border-radius: 8px; background: linear-gradient(180deg, #ffe7a4, #e3a83c 60%, #b9771d); box-shadow: inset 0 0 0 1px rgba(120, 66, 8, 0.65), 0 0 0 1.5px var(--line); color: #2b1409; font: 400 18px/1 var(--display); text-align: center; }
+.vd-rack p { position: absolute; padding: 4px 12px 5px !important; border-radius: 9px; background: rgba(3, 24, 18, 0.82); color: #ffe7bd; font-size: 13px; font-weight: 800; }
 .vd-sure { display: flex; align-items: center; gap: 6px; color: var(--cream); font-size: 13px; font-weight: 800; text-shadow: 0 1px 2px #1b0c07; }
 .vd-sure .vg { width: 18px; height: 18px; }
-.vd-opens { display: flex; gap: 12px; width: 100%; max-width: 380px; padding-bottom: 5px; }
-#hud .vd-opens .kb { flex: 1 1 0; min-height: 60px; padding-inline: 8px; }
+.vd-opens { display: flex; gap: 10px; width: 100%; padding-bottom: 4px; }
+#hud .vd-opens .kb { flex: 1 1 0; min-height: 56px; padding-inline: 8px; }
 #hud .vd-opens .is-wood { --edge: #3a1c0b; background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0) 32%), linear-gradient(180deg, #9a5a2a, #6f3a18); color: #fff; text-shadow: var(--outline-sm); }
 #hud .vd-opens .kb[hidden] { display: none; }
-.vd-opens .kb-line { flex-wrap: wrap; gap: 0 8px; }
+.vd-opens .kb-line { flex-direction: column; gap: 1px; }
 .vd-opens .kb-price { font: 800 13px/1.2 var(--body); }
-.vd-facts { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 380px; padding: 10px 14px; border-radius: 16px; background: rgba(38, 16, 6, 0.86); box-shadow: inset 0 1px 0 rgba(255, 224, 170, 0.2); }
+.vd-facts { display: flex; flex-direction: column; gap: 5px; width: 100%; padding: 8px 12px 6px; border-radius: 12px; background: rgba(16, 3, 8, 0.55); box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 224, 170, 0.16); }
 .vd-facts > [hidden] { display: none; }
 .vd-wanted { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; color: inherit; text-align: left; }
 .vd-wanted img:first-child { width: 38px; height: 38px; object-fit: contain; }
@@ -237,7 +298,7 @@
 .vd-wanted > span .ico { width: 22px; height: 22px; }
 .vd-goal b { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
 .vd-goal .ico { width: 20px; height: 20px; }
-.vd-quiet { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 4px; }
+.vd-quiet { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 4px; margin: -4px 0; }
 #hud .vd-quiet .kb { padding-inline: 10px; }
 
 /* a card that asks lies over the head as well */
@@ -423,6 +484,8 @@
   .vk-list > .r-primordial .vk-name { height: 26px; line-height: 13px; white-space: normal; }
   .vk-head { margin-inline: -10px !important; }
   #hud .vd-quiet .kb { padding-inline: 6px; font-size: 13px; }
+  .vd-wanted p b { font-size: 14px; }
+  .vd-facts { padding-inline: 9px; }
 }
 /* low phones: the stage keeps the name, the stars and the buttons */
 @container vault (max-height: 700px) {
@@ -434,8 +497,12 @@
   .vk-stage.is-missing .vk-line { display: none; }
   .vk-words h2.is-long { font-size: 16px; }
   .vk-stars .st { width: 15px; height: 15px; }
-  .vp-open { justify-content: flex-start; gap: 8px; }
-  .vd-facts { order: 1; } /* the odds are in sight without scrolling */
+  .vp-open { --tall: calc(100cqh - 48px); --rest: calc(300px + env(safe-area-inset-bottom, 0px)); }
+  .vp-open.has-goal { --rest: calc(340px + env(safe-area-inset-bottom, 0px)); }
+  .vd-desk { gap: 5px; padding: 19px 20px calc(15px + env(safe-area-inset-bottom, 0px)); }
+  .vd-desk::before { border-width: 30px; border-image-width: 30px; }
+  .vd-rack { height: 48px; }
+  #hud .vd-opens .kb { min-height: 50px; }
 }
 /* very low phones: the skins come first, the stage is a strip with the name, the stars and the buttons */
 @container vault (max-height: 620px) and (max-aspect-ratio: 23 / 20) {
@@ -447,7 +514,6 @@
 }
 /* a wide screen: the stage on the left, the cabinet on the right */
 @container vault (min-aspect-ratio: 23 / 20) {
-  .vs-tabs { position: absolute; left: 32%; top: 2px; width: 36%; height: 44px; background: none; box-shadow: none; }
   .vault-screen[data-tab='skins'] .vp-skins { display: grid; grid-template-columns: minmax(0, 42fr) minmax(0, 58fr); grid-template-rows: 48px minmax(0, 1fr) auto; }
   .vk-stage { grid-area: 1 / 1 / 3 / 2; height: auto; box-shadow: inset -2px 0 0 var(--brass-lo); }
   .vk-foot { grid-area: 3 / 1; }
@@ -460,9 +526,11 @@
   .vq h3 { break-after: avoid; }
   .vq li { break-inside: avoid; }
   .vk-stage .vk-line, .vk-stage.is-missing .vk-line { display: block; font-size: 13px; line-height: 1.22; }
-  .vault-screen[data-tab='open'] .vp-open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-rows: max-content; align-content: center; justify-items: center; gap: 8px 20px; }
-  .vd { --d: min(100cqh - 90px, 40cqw, 460px); grid-column: 1; grid-row: 1 / span 5; align-self: center; }
-  .vp-open > :not(.vd) { grid-column: 2; }
+  /* the chamber on the left, the desk on the right; the room itself goes on behind both */
+  .vp-open, .vp-open.has-goal { --D: clamp(112px, min(26cqw, var(--tall) / 1.62), 430px); --cx: 27cqw; --cy: calc(var(--tall) * 0.53); }
+  .vault-screen[data-tab='open'] .vp-open { display: block; }
+  .vp-open > .vd-stage { position: absolute; left: 0; top: 0; width: 54cqw; height: var(--tall); min-height: 0; padding: 0 10px 18px; }
+  .vp-open > .vd-desk { justify-content: center; width: min(43cqw, 460px); min-height: min(100%, 520px); margin: max(0px, (var(--tall) - 520px) / 2) 2cqw 0 auto; }
 }
 /* stars: copies owned, never bought */
 .st { flex: none; width: 20px; height: 20px; overflow: visible; }
@@ -546,6 +614,6 @@
   .vi-card:has(> .vi-art) > .vi-later { grid-column: 3; min-width: 84px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .vault-btn.is-ready .vb-face, .vault-btn.is-rich .vb-warm, .vi-rays, .vi, .vd-wheel, .vd-seam, .vd-dust, .vk-card .vc-bg::after, .vk-card .vc-bg::before { animation: none; }
+  .vault-btn.is-ready .vb-face, .vault-btn.is-rich .vb-warm, .vi-rays, .vi, .vk-card .vc-bg::after, .vk-card .vc-bg::before { animation: none; }
   .vk-words, .vk-niche { transition: none; }
 }
