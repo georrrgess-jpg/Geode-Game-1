@@ -48,8 +48,8 @@ export function renderRecap(ui: UiContext, v: DigView, tally: Readonly<DigTally>
   const best = v.save.bestFloor;
   const record = tally.best >= 0 && best > tally.best;
 
-  // fallen on a floor beyond the record: "Floor 3" over "Best: floor 2" would read as a mistake
-  const words = record ? (best < run.floor ? `New record: floor ${best}` : 'New deepest floor!') : best >= run.floor ? `Best: floor ${best}` : best ? `Deepest cleared: floor ${best}` : 'No floor cleared yet';
+  // fallen on a floor beyond the record: two floor numbers would read as a mistake, so one is reached and the others are cleared
+  const words = record ? (best < run.floor ? `New record: ${many(best, 'floor')} cleared` : 'New deepest floor!') : best >= run.floor ? `Best: floor ${best}` : best ? `Best: ${many(best, 'floor')} cleared` : 'No floor cleared yet';
 
   // ---- what came up, as things rather than as a list
   // banked: the cart at the mouth of the mine. A cave-in: down where it happened, on the rocks that fell
@@ -79,7 +79,7 @@ export function renderRecap(ui: UiContext, v: DigView, tally: Readonly<DigTally>
   const again = kitButton({ kind: 'go', label: 'Dig again', price: `${lanternIcon()}1`, testid: 'dig-again', onClick: on.again });
   again.setAttribute('aria-label', 'Dig again for 1 lantern');
   const frame = rewardFrame({
-    kicker: fell ? 'Cave-in' : 'Banked', title: `Floor ${run.floor}`, picture, lines,
+    kicker: fell ? 'Cave-in' : 'Banked', title: `${fell ? 'Reached floor' : 'Floor'} ${run.floor}`, picture, lines,
     buttons: v.save.lanterns > 0 ? [again, camp] : [camp], cls: `dg-end${fell ? ' is-fallen' : ''}`, testid: 'dig-summary',
   });
 
