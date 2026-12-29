@@ -139,6 +139,75 @@ const module: BuddyModule = {
       beam.addColorStop(0, 'rgba(255,250,214,0.9)');
       beam.addColorStop(0.5, 'rgba(255,226,130,0.38)');
       beam.addColorStop(1, 'rgba(255,200,90,0)');
+      // the land the morning finds: peaks far off, a sea of cloud, and three dunes, each with the light on its back
+      const tone = (y0: number, y1: number, a: string, b: string): CanvasGradient => {
+        const g = ctx.createLinearGradient(0, y0, 0, y1);
+        g.addColorStop(0, a);
+        g.addColorStop(1, b);
+        return g;
+      };
+      const peaks = tone(-92, -34, '#6E4CA8', '#E88AA6');
+      const cloud = tone(-52, -22, '#FFF0DC', '#F39AA0');
+      const dunes = [tone(-36, 0, '#E8787C', '#A8487C'), tone(-24, 20, '#B8507C', '#5C2C70'), tone(-8, low, '#7A3A78', '#25154A')] as const;
+      const country = (t: number, bright: number): void => {
+        const was = ctx.globalAlpha;
+        const up = 26 * (1 - bright);
+        ctx.save();
+        ctx.translate(0, up);
+        ctx.globalAlpha = was * bright;
+        ctx.fillStyle = peaks;
+        ctx.beginPath();
+        ctx.moveTo(-half, -20);
+        for (let i = 0; i <= 12; i++) {
+          const n = Math.abs(Math.sin(i * 12.9898 + 4.1) * 43.7) % 1;
+          ctx.lineTo(-half + (half * 2 * i) / 12, i % 2 ? -52 - 34 * n : -44 - 8 * n);
+        }
+        ctx.lineTo(half, -20);
+        ctx.fill();
+        ctx.fillStyle = cloud;
+        ctx.globalAlpha = was * bright * 0.92;
+        ctx.beginPath();
+        for (let i = 0; i < 15; i++) {
+          const x = -half - 12 + ((half * 2 + 24) * i) / 14 + 4 * Math.sin(t * 0.4 + i * 2);
+          const q = 11 + 6 * Math.abs(Math.sin(i * 2.3));
+          ctx.moveTo(x + q, -30);
+          ctx.ellipse(x, -30, q, q * 0.72, 0, 0, TAU);
+        }
+        ctx.fill();
+        ctx.globalAlpha = was * bright;
+        for (let j = 0; j < 3; j++) {
+          ctx.beginPath();
+          ctx.moveTo(-half, low + 30);
+          for (let i = 0; i <= 30; i++) {
+            const x = -half + (half * 2 * i) / 30;
+            ctx.lineTo(x, [-25, -14, -3][j]! + [6, 6, 3][j]! * Math.sin(x * 0.024 + j * 2.4 + 0.6) + 1.6 * Math.sin(x * 0.07 + j));
+          }
+          ctx.lineTo(half, low + 30);
+          ctx.closePath();
+          ctx.fillStyle = dunes[j]!;
+          ctx.fill();
+          ctx.strokeStyle = j === 2 ? '#FFC47A' : '#FFD9A8';
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+        }
+        // ripples in the sand before her
+        ctx.strokeStyle = '#FFB070';
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        for (let j = 0; j < 5; j++) {
+          const y = 14 + j * j * 2.4 + j * 6;
+          for (let i = 0; i <= 24; i++) {
+            const x = -half + (half * 2 * i) / 24;
+            const v = y + 2.4 * Math.sin(x * 0.05 + j * 1.9) + Math.sin(x * 0.13 + j);
+            if (i) ctx.lineTo(x, v);
+            else ctx.moveTo(x, v);
+          }
+        }
+        ctx.globalAlpha = was * bright * 0.28;
+        ctx.stroke();
+        ctx.restore();
+        ctx.globalAlpha = was;
+      };
       const stars = Array.from({ length: 46 }, (_, i) => {
         const a = Math.sin(i * 127.1 + 3.7) * 43758.5453;
         const b = Math.sin(i * 311.7 + 1.3) * 24634.6345;
@@ -250,6 +319,8 @@ const module: BuddyModule = {
             }
             ctx.fill();
             ctx.restore();
+            ctx.globalAlpha = was;
+            country(t, bright);
           }
           ctx.globalAlpha = was;
 
