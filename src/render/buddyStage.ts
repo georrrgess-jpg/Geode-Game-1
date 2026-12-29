@@ -10,14 +10,14 @@ import { MASTERY_AT } from '../buddy/mastery';
 import { OLD_FORMS } from '../buddy/roster';
 import { lookOf, wearerOf, wornLook } from '../buddy/skins';
 import { STRIKE_TIME } from '../buddy/skins/types';
-import { Actor, company, masteryLook, TOSS_TIME, TRICK_FROM } from '../buddy/stage';
+import { Actor, company, DROP_TIME, masteryLook, TOSS_TIME, TRICK_FROM } from '../buddy/stage';
 import { POSES } from '../buddy/types';
 import { BASE, type Stage } from '../shared/layout';
 import type { RenderView } from '../shared/types';
 import { APPROACH, drawBuddy, NEVER, PATIENCE, YAWN_TIME, type BuddyMood } from './buddyArt';
 import { drawProp, PROPS, prop } from './buddyProps';
 import { bakeWords, calm, drawWords, IdleBaker, type Words } from './fxGold';
-import { clamp, easeInOut, easeOutBack, easeOutCubic, type Ctx } from './fxMath';
+import { clamp, easeInOut, easeOutBack, easeOutCubic, sparkle, type Ctx } from './fxMath';
 import { glowSprite } from './fxSprites';
 import { dprOf, SpriteCache } from './geodeUtil';
 import { addLayer } from './layers';
@@ -25,7 +25,11 @@ import { rehearse } from './rehearse';
 import { sprite } from './sprites';
 
 /** Seconds without a tap before he yawns; he is asleep a yawn later. */
-const QUIET = 38.8;
+const QUIET = 18.4;
+/** What he does to pass the time until then: his trick, or the habit of the look he wears. */
+const PASTIME = [6.5, 12.5] as const;
+/** How long they are glad about a find, in seconds: an Epic, a Mythic. */
+const FETE = [0, 1.5, 3.1] as const;
 const CLAP_TIME = 0.42;
 const METER_TIME = 1.7;
 /** The Spotter comes with the second buddy: his flag stands for this long on every new rock. */
@@ -51,6 +55,9 @@ let clapDue = false;
 let count = 0;
 let paid = 0;
 let clock = 0;
+/** The feast for a find: its age (below zero until the shell has given) and how great it is, 1 Epic or 2 Mythic. */
+let fete = NEVER;
+let great: 0 | 1 | 2 = 0;
 let ask: (() => boolean) | null = null;
 
 /** What each mastery step brings, in one word: MASTERY_GIFTS in buddy/mastery.ts. */
@@ -78,6 +85,8 @@ export function takeClap(): boolean {
   clapDue = false;
   return due;
 }
+
+const feasting = (): boolean => fete >= 0 && fete < FETE[great]!;
 
 export const buddyMood = (slot: number): BuddyMood => moods[slot] ?? moods[0]!;
 
@@ -293,6 +302,14 @@ function drawHelpers(ctx: Ctx, view: RenderView, stage: Stage): void {
     const shut = m.doze > 0.3 || (m.wince >= 0 && m.wince < 0.4) || (!still && (clock + i * 1.7) % (3.9 + i) < 0.11);
     const h = at.size * SHADE.h * breath;
     ctx.drawImage(shut && b.shut ? b.shut : b.open, at.x - (at.size * SHADE.w) / 2, at.y - at.size * SHADE.foot * breath - hop, at.size * SHADE.w, h);
+    // (small, one at a time, for the lead has his own)
+    if (m.doze > 0.4) {
+      const p = still ? 0.5 : (clock * 0.3 + i * 0.5) % 1;
+      ctx.save();
+      ctx.globalAlpha *= Math.min(1, p * 5, (1 - p) * 3) * clamp((m.doze - 0.4) * 2.5, 0, 1);
+      drawProp(ctx, 'snore', at.x + at.size * (0.2 + p * 0.22), at.y - at.size * (0.9 + p * 0.4), ((0.55 + p * 0.5) * at.size) / 60);
+      ctx.restore();
+    }
   }
 }
 
@@ -429,6 +446,9 @@ function meet(view: RenderView): void {
   praise = cheering = 0;
 }
 
+/** Has he something to show? What a look can do needs no mastery. */
+const able = (): boolean => !!lead.module?.trick && (worn >= TRICK_FROM || (here[0] !== null && wearerOf(here[0]) !== here[0]));
+
 function perform(dt: number, view: RenderView, resting: boolean): void {
   const m = moods[0]!;
   // (while his hand is up he keeps still for it, and does his trick after)
@@ -438,6 +458,16 @@ function perform(dt: number, view: RenderView, resting: boolean): void {
     else cheering = 0.75;
   }
   cheering = Math.max(0, cheering - dt);
+  // a Mythic: he jumps for joy, and ends with what he does best
+  const bow = FETE[2] - 0.9;
+  if (great === 2 && fete < bow + dt && fete >= bow && able()) lead.trick = 0;
+  if (resting && !offering && grown === 0 && party > PARTY_TIME) {
+    for (const at of PASTIME) {
+      if (quiet < at || quiet - dt >= at) continue;
+      if (able()) lead.trick = 0;
+      else cheering = 0.7;
+    }
+  }
   party = Math.min(NEVER, party + dt);
   // he waits with his good news until the find is gone and the next rock lies there
   if (grown > 0 && resting && view.time - view.geode.spawnedAt > 0.5 && lead.blow > 0.5) {
@@ -459,9 +489,9 @@ function perform(dt: number, view: RenderView, resting: boolean): void {
     gilded = gild(lead.module!);
   }
 
-  const glad = m.glad === true || m.hand > 0.05 || (m.joy >= 0 && m.joy < 1) || cheering > 0 || (party >= (throws ? CATCH : CROUCH) && party < PARTY_TIME);
+  const glad = m.glad === true || m.hand > 0.05 || (m.joy >= 0 && m.joy < 1) || (feasting() && !(great === 2 && fete > FETE[2] - 0.9)) || cheering > 0 || (party >= (throws ? CATCH : CROUCH) && party < PARTY_TIME);
   const tired = m.doze > 0.3 || (m.yawn < YAWN_TIME * 0.8 && m.yawn > YAWN_TIME * 0.12) || (m.wince >= 0 && m.wince < 0.4);
-  const staring = (m.gasp >= 0 && m.gasp < 1.2) || (lead.dropped >= 0 && lead.dropped < 2.6) || (throws && party < CATCH);
+  const staring = !feasting() && ((m.gasp >= 0 && m.gasp < 1.2) || (lead.dropped >= 0 && lead.dropped < 2.6) || (throws && party < CATCH));
   // the engine holds its count at zero once the rock is full
   const soon = resting && view.chiselProgress > 0 && view.time - view.geode.spawnedAt > 0.5 ? (1 - view.chiselProgress) * view.chiselInterval : NEVER;
   lead.step(dt, staring ? 'still' : !throws && party < CROUCH ? 'crouch' : glad ? 'glad' : tired ? 'shut' : 'awake', soon, calm());
@@ -484,6 +514,56 @@ function drawParty(ctx: Ctx, stage: Stage): void {
   }
   ctx.globalAlpha = Math.min(1, party * 8) * (1 - gone);
   if (word) drawWords(ctx, word, Math.max(word.w / 2 + 4, b.x), b.y + 2, calm() ? 1 : 0.6 + 0.4 * come);
+  ctx.restore();
+}
+
+/** How high he is in his jumps for joy, 0 to 1; they get lower, and he stands for his trick. */
+function feastHop(): number {
+  if (!feasting() || lead.blow < 0.5) return 0;
+  const long = great === 2 ? 2.2 : 1.2;
+  if (fete > long) return 0;
+  const n = great === 2 ? 4 : 2;
+  const u = (fete / long) * n;
+  return 4 * (u % 1) * (1 - (u % 1)) * (1 - 0.16 * Math.floor(u));
+}
+
+const CONFETTI = ['#FFD24A', '#FF7AB8', '#7CF0C8', '#8FD0FF', '#FFFFFF'] as const;
+/** Stars that burst from him, and for a Mythic paper that rains on all three. Drawn from the clock alone, nothing is kept. */
+function drawFeast(ctx: Ctx, stage: Stage): void {
+  if (!feasting() || calm()) return;
+  const b = stage.buddies[0]!;
+  const top = b.y - b.size * 0.62;
+  ctx.save();
+  // a ring of stars with every landing of the first two jumps
+  for (let k = 0; k < great; k++) {
+    const p = (fete - k * 0.55) / 0.75;
+    if (p <= 0 || p >= 1) continue;
+    const far = b.size * (0.35 + 0.75 * easeOutCubic(p));
+    for (let i = 0; i < 7; i++) {
+      const a = -Math.PI * (0.04 + (i + (k % 2) * 0.5) * 0.15);
+      sparkle(ctx, b.x + Math.cos(a) * far, top + Math.sin(a) * far * 0.8 + p * p * 14, b.size * 0.13 * Math.sin(Math.min(1, p * 1.15) * Math.PI), CONFETTI[(i + k) % 3]!, p * 3 + i);
+    }
+  }
+  if (great === 2) {
+    const n = 3;
+    for (let who = 0; who < n; who++) {
+      const at = who === 0 ? b : stage.helpers[who - 1];
+      if (!at || (who > 0 && !behind[who - 1]!.open)) continue;
+      const pieces = who === 0 ? 14 : 7;
+      for (let i = 0; i < pieces; i++) {
+        const t = fete - 0.05 - (i % 7) * 0.09 - who * 0.2 - (i >= 7 ? 0.75 : 0);
+        if (t <= 0 || t > 1.3) continue;
+        const side = Math.sin(i * 12.9 + who * 4.1);
+        const up = 1.7 + 0.7 * Math.sin(i * 7.3 + who);
+        const x = at.x + side * at.size * (0.34 + 0.95 * easeOutCubic(Math.min(1, t / 0.9))) + Math.sin(t * 6 + i) * 2;
+        const y = at.y - at.size * (0.95 + up * t - 1.75 * t * t);
+        ctx.globalAlpha = clamp((1.3 - t) * 4, 0, 1);
+        ctx.fillStyle = CONFETTI[i % 5]!;
+        const wide = 7.2 * Math.abs(Math.cos(t * 9 + i * 1.7)) + 0.8;
+        ctx.fillRect(x - wide / 2, y - 2.8, wide, 5.6);
+      }
+    }
+  }
   ctx.restore();
 }
 
@@ -526,6 +606,10 @@ addLayer({
         if (e.grade === 'MISS' && !e.isAuto) moods.forEach((m, i) => (m.wince = -0.08 - i * 0.05));
         break;
       case 'split':
+        if (e.result.grade !== 'MISS' && (e.result.rarity === 'EPIC' || e.result.rarity === 'MYTHIC')) {
+          great = e.result.rarity === 'MYTHIC' ? 2 : 1;
+          fete = great === 2 ? -1.9 : -0.75; // (first the find has its moment)
+        }
         if (e.result.rarity === 'MYTHIC' && e.result.grade !== 'MISS') {
           moods.forEach((m, i) => (m.gasp = -0.62 - i * 0.07));
           if (lead.canThrow) lead.dropped = -0.68;
@@ -557,7 +641,7 @@ addLayer({
         quiet = 0;
         lead.rest();
         praise = grown = 0;
-        party = NEVER;
+        party = fete = NEVER;
         for (const m of moods) Object.assign(m, { hand: 0, doze: 0, yawn: NEVER, woke: NEVER, wince: NEVER, gasp: NEVER, joy: NEVER });
         break;
       default:
@@ -570,6 +654,15 @@ addLayer({
     meet(view);
     five = Math.min(NEVER, five + dt);
     clap = Math.min(NEVER, clap + dt);
+    const before = fete;
+    fete = Math.min(NEVER, fete + dt);
+    if (before < -0.2 && fete >= -0.2 && fete < 1 && lead.dropped < DROP_TIME - 0.2) lead.dropped = DROP_TIME - 0.2; // (he takes up his tool first)
+    // the two at the back jump in turn: once for an Epic, all through the feast of a Mythic
+    for (let i = 0; i < hops.length; i++) {
+      const every = great === 2 ? 0.52 : NEVER;
+      const from = 0.12 + i * 0.26;
+      if (fete >= from && fete < FETE[great]! - 0.4 && (before < from || Math.floor((fete - from) / every) > Math.floor((before - from) / every))) hops[i] = 0;
+    }
     for (let i = 0; i < hops.length; i++) hops[i] = Math.min(NEVER, hops[i]! + dt);
     const resting = view.phase === 'IDLE' && !view.frenzy && !view.recutOffer && !view.swing && !view.split;
     const was = quiet;
@@ -597,7 +690,7 @@ addLayer({
     const leap = (lead.blow + APPROACH) / LEAP_TIME;
     const jump = lead.canThrow ? 0 : (party - CROUCH) / JUMP_TIME;
     moods[0]!.lift = calm() ? 0 : leap > 0 && leap < 1 ? Math.sin(leap * Math.PI) * stage.geode.r * 0.4
-      : jump > 0 && jump < 1 ? 4 * jump * (1 - jump) * stage.buddies[0]!.size * (stage.side.tight ? 0.2 : 0.5) : 0; // (on a low stage a dish hangs just over him)
+      : jump > 0 && jump < 1 ? 4 * jump * (1 - jump) * stage.buddies[0]!.size * (stage.side.tight ? 0.2 : 0.5) : feastHop() * stage.buddies[0]!.size * (stage.side.tight ? 0.14 : 0.3); // (on a low stage a dish hangs just over him)
     moods[0]!.wave = calm() ? 0 : Math.sin(clock * 17) * 0.13;
     baker.tick(resting && view.time - view.geode.spawnedAt > 0.7);
   },
@@ -614,6 +707,7 @@ addLayer({
     drawFlag(ctx, view, stage);
     drawChipPips(ctx, view, stage);
     drawParty(ctx, stage);
+    drawFeast(ctx, stage);
     if (isUp()) drawCall(ctx, stage);
     if (clap < CLAP_TIME) drawClap(ctx, stage);
     drawMeter(ctx);
