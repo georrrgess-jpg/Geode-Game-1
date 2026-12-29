@@ -556,8 +556,389 @@ def hatch_voidfox(which):
         ball(1.4, fc.spark, at=(s * 15 + 3.6, -6.2, -4), detail=3)
 
 
-CAST = {'phoenixpup': phoenixpup, 'voidfox': voidfox}
-HATCH = {'phoenixpup': (hatch_phoenixpup, ('ash', 'ember', 'wing', 'fire'), 8), 'voidfox': (hatch_voidfox, ('eyes',))}
+# ---------------------------------------------------------------- the floating isle
+SEAS = ('#0A1E6E', '#1448B8', '#1E86E0', '#2EB4EC', '#9CF0FF')
+BLOSSOM = ('#E8488E', '#FF7CB4', '#FFB0D2', '#FFE0EE')
+
+
+def shell_centres():
+    out = []
+    for el, n, k in ((20, 13, 0.5), (47, 10, 0), (74, 6, 0.5)):
+        for i in range(n):
+            a, e = math.tau * (i + k) / n - math.pi / 2, math.radians(el)
+            out.append((math.cos(e) * math.cos(a), math.cos(e) * math.sin(a), math.sin(e)))
+    return np.array(out)
+
+
+def carapace():
+    """Every plate a sea, set in gold: rings of light from the deep to the shore."""
+    pts = shell_centres()
+    cols = [rig.linear(c) for c in SEAS]
+    goldc, dark = rig.linear('#FFC23A'), rig.linear('#7A3A08')
+
+    def fn(u, v):
+        a, e = math.tau * v, math.radians(-6 + 94 * u)
+        d = np.array((math.cos(e) * math.cos(a), math.cos(e) * math.sin(a), math.sin(e)))
+        q = np.sort(np.arccos(np.clip(pts @ d, -1, 1)))
+        edge = q[1] - q[0]
+        up = min(1, max(0, (edge - 0.035) / 0.10))
+        up = up * up * (3 - 2 * up)
+        ring = 0.5 + 0.5 * math.cos(edge * 34)
+        k = 1 + 0.075 * up + 0.012 * ring * up
+        p = (55 * k * d[0], 12 + 38 * k * d[1], 46 + 37 * k * d[2])
+        if edge < 0.045:
+            return p, Q.mix3(goldc, dark, 0.0 if edge > 0.012 else 0.35)
+        x = min(3.999, max(0, (edge - 0.045) / 0.42 * 4))
+        c = Q.mix3(cols[int(x)], cols[int(x) + 1], x % 1)
+        return p, Q.mix3(c, cols[4], 0.45 * ring ** 6 * min(1, edge * 6))
+    K.surface(80, 300, fn, K.vcol(rough=0.12, metal_=0.35, coat=1.0, emit=0.22, rim='#BFF4FF'))
+
+
+def isle_edge(a, seed=0.0):
+    return 1 + 0.07 * math.sin(3 * a + 1 + seed) + 0.05 * math.sin(5 * a + 0.4 + seed * 2) + 0.03 * math.sin(9 * a + seed)
+
+
+def land(cx, cy, z, rx, ry, high, deep, taper, gs, seed=0.0, hill=0.0, n=110):
+    """A piece of ground: strata below, grass that hangs over the edge."""
+    tones = [rig.linear(c) for c in ('#8A4A2A', '#E0A060', '#B8683C', '#FFD8A0', '#C47C48', '#F0B878', '#7A3E2A')]
+
+    def cliff(u, v):
+        a = math.tau * v
+        rib = 0.05 * abs(math.sin(a * 11 + seed)) + 0.04 * abs(math.sin(a * 6.5 + 2))
+        k = isle_edge(a, seed) * (taper + (1 - taper) * u ** 0.6) * (0.92 + rib)
+        x = u * 7 + 0.5 * math.sin(a * 3 + seed) + 0.2 * math.sin(a * 13)
+        return (cx + rx * k * math.cos(a), cy + ry * k * math.sin(a), z - deep * (1 - u) * (1 + 0.16 * math.sin(a * 7 + seed) * (1 - u))), tones[int(x) % 7]
+    K.surface(22, n, cliff, K.vcol(rough=0.6, coat=0.25, emit=0.08))
+
+    def turf(u, v):
+        a = math.tau * v
+        hang = max(0, 1 - u * 9)
+        tongue = 2.2 + 1.7 * math.sin(a * 13 + seed) + 1.2 * math.sin(a * 21 + 2)
+        r = isle_edge(a, seed) * (1 - u) ** 0.8 * (1.05 - 0.03 * hang)
+        up = high * (1 - (1 - u) ** 2) + hill * max(0, u - 0.4) + 1.5 * min(1, u * 14)
+        bump = 0.35 * math.sin(a * 17 + u * 20) * math.sin(u * 23 + a * 5)
+        c = Q.mix3(rig.linear('#3E9A2C'), rig.linear('#B8EC54'), min(1, 0.25 + 0.5 * u + 0.25 * math.sin(a * 5 + u * 9) + (0.35 if u < 0.09 else 0)))
+        return (cx + rx * r * math.cos(a), cy + ry * r * math.sin(a), z + up + bump - max(0, tongue) * hang), c
+    K.surface(34, n * 2, turf, L.bumped(K.vcol(rough=0.75, coat=0.1, emit=0.10), 'pebble', 0.3, 0.6))
+
+
+def blossom(at, h, seed=1, tones=BLOSSOM, r=1.0):
+    x, y, z = at
+    rnd = random.Random(seed)
+    bark = worked('#3A1C14', '#7A4430', '#B8785A', rough=0.6, coat=0.2, grain='z')
+    K.loft([(x, y, z - 1), (x - 1.6, y, z + h * 0.25), (x + 1, y, z + h * 0.5), (x, y, z + h * 0.75)], [h * 0.09, h * 0.06, h * 0.05, h * 0.03], [h * 0.09, h * 0.06, h * 0.05, h * 0.03], bark, n=14, sides=12)
+    mats = [rig.material('b', c, rough=0.6, emit=c, emit_strength=0.16) for c in tones]
+    for cx, cz, cr in ((-0.30, 0.62, 0.25), (0.30, 0.66, 0.24), (0.0, 0.86, 0.27), (-0.12, 0.60, 0.22), (0.16, 0.56, 0.2)):
+        ball(cr * h * r, mats[0], at=(x + cx * h * r, y + 1, z + cz * h), scale=(1, 0.8, 0.8), detail=3)
+        for i in range(34):
+            a, e = rnd.uniform(0, math.tau), math.asin(rnd.uniform(-0.6, 1))
+            q = cr * h * 0.98
+            px, py, pz = math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)
+            t = min(3, max(0, int(1.4 + 1.6 * pz + rnd.uniform(-0.8, 0.9))))
+            ball(h * rnd.uniform(0.045, 0.075), mats[t], at=(x + cx * h * r + q * px * r, y + 1 + q * py * 0.8, z + cz * h + q * pz * 0.8), detail=2)
+
+
+def cypress(at, h, seed=1):
+    g = [worked('#123A20', c, l, l, rough=0.8, coat=0, relief='pebble', strength=0.4, wear=0.3, dirt=0.5) for c, l in (('#2A7A3E', '#6CC45A'),)][0]
+    x, y, z = at
+    K.loft([(x, y, z), (x, y, z + h * 0.18), (x, y, z + h * 0.5), (x, y, z + h)], [h * 0.07, h * 0.17, h * 0.15, 0.2], [h * 0.07, h * 0.17, h * 0.15, 0.2], g, n=26, sides=22,
+           cross=lambda u, a: (1 + 0.10 * math.sin(a * 5 + u * 22 + seed),) * 2)
+
+
+def tholos(gold, pale):
+    """A round temple of white marble with a dome of gold; its light is always on. Round 0,0,0, about 36 high."""
+    marble = worked('#8A7AB0', '#D8CCD8', '#F0E8EC', '#FFFFFF', rough=0.45, coat=0.3, wear=0.2, dirt=0.6, soot='#6A5AA0')
+    warm = L.ember_glow('#FFC24A', '#E8620E', 0.8)
+    for i, (r, z) in enumerate(((19, 0), (17, 2), (15, 4))):
+        cyl(r, 2.2, marble, at=(0, 0, z + 1.1), bevel=0.4)
+    cyl(8.2, 14, warm, at=(0, 0, 12.6))
+    for i in range(10):
+        a = math.tau * (i + 0.5) / 10 - math.pi / 2
+        x, y = 12 * math.cos(a), 12 * math.sin(a)
+        smooth_lathe([(2.1, 0), (2.2, 0.8), (1.5, 1.6), (1.55, 6), (1.3, 12), (2.0, 13), (2.3, 13.8), (2.3, 14.4)], marble, at=(x, y, 5.6))
+        torus(1.75, 0.35, pale, at=(x, y, 18.3))
+    cyl(14.6, 2.0, marble, at=(0, 0, 20.8), bevel=0.4)
+    torus(14.6, 0.75, gold, at=(0, 0, 22))
+    for i in range(14):
+        a = math.tau * i / 14
+        ball(1.0, pale, at=(14.9 * math.cos(a), 14.9 * math.sin(a), 20.6), detail=3)
+    K.surface(26, 144, lambda u, v: ((lambda a, e, k: (12.8 * k * math.cos(e) ** 0.8 * math.cos(a), 12.8 * k * math.cos(e) ** 0.8 * math.sin(a), 22 + 12.5 * math.sin(e)))
+                                     (math.tau * v, math.pi / 2 * u, 1 - 0.055 * abs(math.sin(6 * math.tau * v)) ** 0.5 * (1 - u)), None), gold)
+    for i in range(12):
+        a = math.tau * i / 12
+        tube([(13.0 * math.cos(e) ** 0.8 * math.cos(a), 13.0 * math.cos(e) ** 0.8 * math.sin(a), 22 + 12.7 * math.sin(e)) for e in (math.pi / 2 * k / 7 for k in range(8))], 0.42, pale)
+    smooth_lathe([(2.6, 0), (3.0, 1), (1.4, 2), (1.0, 3.4), (2.0, 4.6), (1.0, 5.8), (0.3, 7), (0.1, 11)], pale, at=(0, 0, 34))
+    ball(2.1, rig.gem('top', '#38E8F0', glow=0.9), at=(0, 0, 38.8), detail=3)
+
+
+def isle_skin():
+    return worked('#0C5A62', '#28B49C', '#74E8C4', '#D8FFE8', rough=0.34, coat=0.7, wear=0.35, dirt=0.35, soot='#0A3A52')
+
+
+def scales(where, seed=1):
+    """Plates of a deeper green with a pale rim: (x, y, z, radius, turn to the side)."""
+    deep = worked('#06404E', '#127C84', '#3CC4AC', '#B8FFE8', rough=0.2, coat=0.9, wear=0.5, dirt=0.3, soot='#062C3E')
+    for i, (x, y, z, r, q) in enumerate(where):
+        ball(1, deep, at=(x, y, z), scale=(r, r * 0.42, r * 0.86), rot=(0, 0, q), detail=4)
+
+
+def paw(s, at, r, skin, cream, gold, pale, hue):
+    """A stout foot with three nails, a cuff of gold above it."""
+    x, y, z = at
+    ball(1, skin, at=(x, y, z + r * 0.46), scale=(r, r * 1.12, r * 0.58), detail=5)
+    for k in (-1, 0, 1):
+        K.loft([(x + k * r * 0.52, y - r * 0.86 + abs(k) * r * 0.16, z + r * 0.40), (x + k * r * 0.60, y - r * 1.22 + abs(k) * r * 0.2, z + r * 0.12)], [r * 0.23, r * 0.12], [r * 0.22, r * 0.08], cream, n=10, sides=14)
+
+
+def worldturtle():
+    f = start(13)
+    fc = Face()
+    gold, pale = brass(0.13, 0.4), brass(0.09, 0.2)
+    skin = isle_skin()
+    cream = worked('#C88E5A', '#FFE9BE', '#FFF8E4', '#FFFFFF', rough=0.4, coat=0.5, wear=0.2, dirt=0.35, soot='#9A5A3A')
+    puffy = rig.material('cloud', '#F4F2FF', rough=0.9, emit='#B8B4F0', emit_strength=0.14)
+    sea = K.fresnel('#2A9CF0', '#D8FFFF', emit=0.45, rough=0.08, metal_=0.0, blend=0.5, mid='#6CD8FF')
+    foam = rig.material('foam', '#FFFFFF', rough=0.5, emit='#D8F6FF', emit_strength=0.45)
+    gs = None
+
+    for n in ('sunB', 'sunF', 'sunS', 'moonB', 'moonF'):
+        with f.part(n, (0, 0, 104), flat=True):
+            y = 40 if n.endswith('B') else -40
+            if n.startswith('sun'):
+                ball(6.0, rig.material('sun', '#FFE27A', rough=0.3, coat=0.6, emit='#FFC02E', emit_strength=1.0), at=(0, y, 104))
+                for i in range(12):
+                    a = math.tau * i / 12
+                    l_ = 12.6 if i % 2 == 0 else 10.2
+                    K.loft([(6.6 * math.cos(a), y, 104 + 6.6 * math.sin(a)), (l_ * math.cos(a), y, 104 + l_ * math.sin(a))], [1.7, 0.2], [1.1, 0.2], pale, n=8, sides=10)
+                torus(6.7, 0.7, gold, at=(0, y - 1, 104), rot=(90, 0, 0))
+            else:
+                m = rig.material('moon', '#E8F6FF', rough=0.25, coat=0.8, emit='#8FC8FF', emit_strength=0.7)
+                extrude(soft([(5.4 * math.cos(q), 5.4 * math.sin(q)) for q in np.linspace(0.9, math.tau - 0.9, 26)] + [(2.6 + 4.2 * math.cos(q), 4.2 * math.sin(q)) for q in np.linspace(math.tau - 1.45, 1.45, 18)], 1), 2.4, m, at=(0, y, 104), rot=(0, 24, 0), bevel=0.7)
+                ball(0.9, pale, at=(3.0, y, 104), detail=3)
+    for s, n in ((-1, 'legL'), (1, 'legR')):
+        with f.part(n, (s * 42, 14, 30)):
+            K.loft([(s * 38, 14, 34), (s * 45, 12, 20), (s * 47, 9, 6)], [12, 11.5, 10.5], [12, 11, 10], skin, n=20, sides=24)
+            paw(s, (s * 47.4, 5, 0), 11.6, skin, cream, gold, pale, 0)
+    with f.part('body', (0, 6, 20)):
+        # belly, shell, and the great ring with the stones of the places
+        ball(1, cream, at=(0, 6, 31), scale=(43, 30, 20))
+        for z, k in ((22, 0.92), (29, 1.0)):
+            tube([(43.4 * k * math.sin(q), 6 - 30.4 * k * math.cos(q), z) for q in np.linspace(-1.3, 1.3, 26)], 0.7, gold)
+        carapace()
+
+        def rim_at(q, k=1.0, z=0.0):
+            return (61 * k * math.sin(q), 12 - 43.5 * k * math.cos(q), 45.5 + z + 2.4 * math.cos(q * 9) * 0.35)
+        K.surface(120, 26, lambda u, v: ((lambda q, b: (lambda p: (p[0], p[1], p[2] + 5.6 * math.sin(b)))(rim_at(q, 1 + 0.062 * math.cos(b) + 0.004 * math.cos(q * 36))))(math.tau * u, math.tau * v), None), gold)
+        for z in (5.4, -5.2):
+            tube([rim_at(q, 1.012, z) for q in np.linspace(-math.pi, math.pi, 120)], 0.95, pale)
+        for i, q in enumerate((-84, -66, -49, -33, 33, 49, 66, 84)):
+            r = math.radians(q)
+            stone_(4.0, 4.0, i, rim_at(r, 1.062, 0), rot=(0, 0, math.degrees(math.atan2(math.sin(r) * 43.5, math.cos(r) * 61))), bezel=pale, seed=i + 3, sides=8, height=0.7)
+        for q in np.arange(-75, 76, 17):
+            if abs(q) > 34:
+                ball(1.3, pale, at=rim_at(math.radians(q), 1.07), detail=3)
+    with f.part('isle', (0, 10, 78)):
+        land(0, 8, 84, 40, 27, 3.0, 11, 0.80, gs, hill=4)
+        # the river, from the temple's steps to the edge
+        K.loft([(10, -8, 90.6), (19, -11, 89.0), (27, -15.4, 87.6), (32.4, -19.4, 86.4)], [2.4, 3.4, 4.4, 5.4], [0.7, 0.7, 0.8, 0.9], sea, n=24, normal=(0, 0, 1))
+        for x, y, z, r in ((13, -13.6, 88.0, 2.2), (24, -8.0, 88.8, 1.9), (25.4, -20, 85.8, 2.4), (-6, -17.6, 86.8, 1.8)):
+            hewn(r * 1.4, r, r * 1.2, slate_(), at=(x, y, z), n=12, seed=int(x + 30), rough=0.06, bevel=0.5)
+        # a path of marble plates
+        for i, (x, y, z) in enumerate(((-1, -12.4, 88.6), (-4, -15.6, 87.6), (-9.4, -17.6, 86.6))):
+            ball(1, cream, at=(x, y, z), scale=(3.4 - i * 0.2, 1.8, 0.7), detail=3)
+        rnd = random.Random(7)
+        for i in range(30):
+            q = rnd.uniform(-2.7, -0.4)
+            k = rnd.uniform(0.62, 0.95)
+            x, y = 40 * k * math.cos(q), 8 + 27 * k * math.sin(q)
+            if 6 < x < 36:
+                continue
+            c = rnd.choice(('#FFFFFF', '#FFD24A', '#FF6A9C', '#FF5A4A', '#C88CFF'))
+            ball(rnd.uniform(0.8, 1.2), rig.material('fl', c, rough=0.5, emit=c, emit_strength=0.15), at=(x, y, 87.2 + 2.4 * (1 - k)), detail=2)
+        cypress((28, 10, 87), 23, 2)
+        cypress((21, 15, 88), 29, 5)
+        cypress((-17, 16, 88), 26, 3)
+        ball(1, worked('#1E4A20', '#4C9A34', '#A4DC54', rough=0.8, coat=0, relief='pebble', strength=0.4), at=(34, -2, 88.4), scale=(5, 4.4, 4.4), detail=4)
+    with f.part('temple', (1, 2, 90)):
+        g = L.group(L.collect(lambda: tholos(gold, pale)), at=(1, 3, 89))
+        g.scale = (1.0,) * 3
+    with f.part('tree', (-25, -4, 86)):
+        blossom((-26, -6, 86), 25, 3)
+    with f.part('fall', (34, -30, 84), flat=False):
+        # over the edge, over the ring, down into the clouds
+        path = [(31, -19, 86.6), (36.4, -23.0, 85.8), (41.4, -28, 79), (44.0, -33.4, 63), (45.6, -36.0, 46), (46.4, -37, 26), (46.8, -37, 9)]
+        K.loft(path, [4.6, 4.9, 4.6, 4.5, 5.0, 5.5, 6.2], [0.8, 1.2, 1.6, 1.7, 1.8, 1.9, 2.0], sea, n=60, sides=40, cross=lambda u, a: (1 + 0.06 * math.sin(a * 7 + u * 9),) * 2)
+        rnd = random.Random(5)
+        for i in range(17):
+            # threads of white water, each of its own length
+            x, a, b = rnd.uniform(-4.4, 4.4), rnd.uniform(0, 4.4), rnd.uniform(1.0, 2.6)
+            pts = [tuple(q) for q in K.spline(path, 61)][int(a * 10):int(min(6, a + b) * 10) + 1:3]
+            if len(pts) > 2:
+                tube([(px + x * (0.95 + 0.08 * k / 6) + 0.3 * math.sin(k * 1.3 + i), py - 1.9 + abs(x) * 0.12, pz) for k, (px, py, pz) in enumerate(pts)], rnd.uniform(0.35, 0.8), foam,
+                     radii=[0.2] + [1.0] * (len(pts) - 2) + [0.2])
+        for i in range(16):
+            # it breaks on the ring
+            a = math.tau * i / 16
+            ball(rnd.uniform(0.9, 1.9), foam, at=(44.8 + 7.0 * math.cos(a), -37.6, 50.6 + 1.8 * math.sin(a)), detail=2)
+    with f.part('spray', (50, -40, 8), flat=False):
+        Q.cloud(puffy, ((40, -36, 5, 3.6), (45, -39, 7.4, 5), (52, -39, 7.6, 5.4), (59, -36, 6, 4.6), (65, -34, 4.4, 3.2), (50, -42, 4, 4.4)))
+    for s, n in ((-1, 'armL'), (1, 'armR')):
+        with f.part(n, (s * 29, -14, 34)):
+            K.loft([(s * 24, -10, 38), (s * 30, -19, 26), (s * 32, -25, 8)], [13, 12.5, 11.5], [13, 12, 11], skin, n=24, sides=28)
+            paw(s, (s * 32.4, -29, 0), 13, skin, cream, gold, pale, 0)
+            torus(1, 0.13, gold, at=(s * 31.4, -23.8, 14.4), rot=(-10, s * -6, 0), scale=(13.2, 12.6, 14))
+            for z in (12.6, 16.2):
+                torus(1, 0.06, pale, at=(s * 31.6 - s * (z - 14) * 0.12, -24 + (z - 14) * 0.3, z), rot=(-10, s * -6, 0), scale=(13.4, 12.8, 14))
+            stone_(3.2, 3.8, 4 if s < 0 else 2, (s * 32.0, -37.4, 13.6), bezel=pale, seed=9 + s)
+            scales([(s * 24.5, -31.0, 27.0, 3.2, s * -14), (s * 38.4, -28.0, 24.4, 3.0, s * 40), (s * 41.4, -22.0, 29.6, 3.0, s * 56), (s * 39.6, -28.6, 18.6 + 1, 2.2, s * 40)], 5 + s)
+            for x, z, r in ((-5, 24.5, 2.2), (0.5, 26.4, 2.8), (6, 25, 2.0)):
+                ball(1, pale, at=(s * 30 + x, -30.4 + abs(x) * 0.3, z), scale=(r, 0.9, r * 0.8), detail=3)
+    H = dict(at=(1, -31, 45), rot=(3, 0, 0))
+
+    def head():
+        iris = K.fresnel('#0A6AD8', '#B8FFF0', emit=0.6, rough=0.05, metal_=0.0, blend=0.6, mid='#22C4E8')
+        ball(1, skin, at=(0, 2, 2), scale=(28.5, 22, 21.5))
+        ball(1, skin, at=(0, -2, -7), scale=(27, 20, 13.5))
+        # a broad, pale beak
+        ball(1, cream, at=(0, -8.4, -9.6), scale=(19.5, 15, 9.6))
+        for s in (-1, 1):
+            ball(1, cream, at=(s * 9, -9.6, -7.4), scale=(9.4, 13, 7.6))
+            ball(1, fc.ink, at=(s * 2.6, -24.0, -3.4), scale=(0.95, 0.7, 0.7), detail=3)
+        fc.smile(0, -23.4, -10.2, 7.4, 1.35)
+        for s in (-1, 1):
+            x, y, z, rx, rz = s * 13.4, -17.6, 3.4, 8.8, 10.4
+            for o in (ball(1, fc.ink, at=(x, y + 1.6, z), scale=(rx + 1.1, 4, rz + 1.1), rot=(0, s * 6, 0)), ball(1, fc.white, at=(x, y + 0.5, z), scale=(rx, 4, rz), rot=(0, s * 6, 0)),
+                      ball(1, iris, at=(x - s * 0.8, y - 1.8, z - 0.2), scale=(rx * 0.88, 2.6, rz * 0.9)), ball(1, rig.material('pupil', '#06203E', rough=0.05, coat=1), at=(x - s * 0.8, y - 3.5, z), scale=(rx * 0.54, 1.9, rz * 0.6)),
+                      ball(rx * 0.29, fc.spark, at=(x - s * 0.8 - rx * 0.3, y - 5.8, z + rz * 0.36), detail=3), ball(rx * 0.13, fc.spark, at=(x - s * 0.8 + rx * 0.3, y - 5.4, z - rz * 0.32), detail=3)):
+                o['open'] = True
+            # brows of gold, a blush, three golden scales on each temple
+            K.loft([(s * 5.6, -18.6, 15.2), (s * 13, -18.0, 17.8), (s * 21.4, -12.4, 15.6)], [1.0, 2.2, 0.5], [0.8, 1.3, 0.5], pale, n=20, sides=14, normal=(0, -1, 0))
+            ball(1, rig.material('blush', '#FF7A7A', rough=0.6, emit='#FF6A6A', emit_strength=0.25), at=(s * 21.6, -13.6, -6.4), scale=(4.0, 1.8, 2.5), rot=(0, 0, s * 38), detail=4)
+            for x_, y_, z_, r in ((25.6, -9.4, 6.4, 1.7), (27.0, -6.6, 1.6, 1.4), (24.8, -8.4, 11.2, 1.4)):
+                ball(1, pale, at=(s * x_, y_, z_), scale=(r, 1.0, r), detail=3)
+        for s in (-1, 1):
+            scales([(s * 10.6, -10.4, 20.6, 3.4, s * 22), (s * 17.2, -8.0, 18.2, 2.8, s * 40), (s * 7.4, -4.0, 23.6, 3.0, s * 12), (s * 14.4, -2.0, 21.8, 3.0, s * 30), (s * 27.6, -3.0, -4.4, 2.6, s * 70), (s * 26.0, -7.4, -9.0, 2.0, s * 60)], 20 + s)
+        # the ninth place, on his brow
+        for i in range(7):
+            q = math.radians(-66 + 22 * i)
+            l_ = 8.6 - abs(i - 3) * 1.3
+            K.loft([(3.4 * math.sin(q), -17.0, 18.0 + 3.4 * math.cos(q)), ((3 + l_) * math.sin(q), -14.0 + 1.3 * abs(i - 3) * 0.5, 18.0 + (3 + l_) * math.cos(q))], [1.9, 0.3], [1.0, 0.4], pale, n=12, sides=12)
+        stone_(4.6, 5.2, 8, (0, -18.4, 17.0), rot=(-32, 0, 0), bezel=pale, seed=12, sides=9, height=0.7)
+    with f.part('head', (1, -14, 36)):
+        L.group(L.collect(head), **H)
+    with f.part('lids', (1, -46, 62)):
+        L.group(L.collect(lambda: [fc.lid(s * 13.4, -17.6, 3.4, 8.8, 10.4, skin, fc.ink, w=1.9) for s in (-1, 1)]), **H)
+    with f.part('grin', (1, -56, 34)):
+        L.group(L.collect(lambda: fc.grin(0, -23.8, -11.0, 7.2, 6.0)), **H)
+    for n, x, z, seed in (('isleA', -63, 95, 1.0), ('isleB', 64, 107, 2.4)):
+        with f.part(n, (x, 0, z), flat=True):
+            land(x, 0, z, 10.5, 9, 1.4, 14, 0.12, gs, seed=seed, n=44)
+            if n == 'isleA':
+                cypress((x + 3, 1, z + 1.6), 13, 2)
+                cypress((x - 3.6, 0, z + 1.4), 9, 4)
+            else:
+                blossom((x, 0, z + 1), 14, 6)
+    with f.part('cloudB', (-60, -20, 8), flat=False):
+        Q.cloud(puffy, ((-72, -20, 4.6, 3.4), (-66, -20, 6.4, 5), (-58, -22, 7.4, 5.8), (-50, -22, 6, 4.8)))
+    with f.part('outfit', (0, -20, 30)):
+        silk = enamel('#D83A5A', '#6A0E2A', '#FF9AA8', 0.24)
+        K.loft([(-27, -14, 40), (-22, -34, 27), (1, -42, 22), (24, -34, 27), (29, -14, 40)], [2, 3.4, 3.8, 3.4, 2], [1.4, 2.2, 2.4, 2.2, 1.4], silk, n=44, normal=(0, 0, 1), cross=lambda u, a: (1 + 0.12 * math.sin(a * 3 + u * 26),) * 2)
+        stone_(3.6, 3.6, 2, (1, -45, 21.6), bezel=pale, seed=3)
+    for i, q in enumerate((-84, -66, -49, -33, 33, 49, 66, 84)):
+        r = math.radians(q)
+        f.point(f'g{i + 1 if i < 4 else i + 2}', (64.8 * math.sin(r), 12 - 46.2 * math.cos(r), 46))
+    f.point('g5', (1, -50, 63))
+    f.point('tip', (72, 0, 28), flat=True)
+    return f
+
+
+def slate_():
+    return worked('#6A7088', '#B0B8CC', '#E8EEF8', '#FFFFFF', rough=0.5, coat=0.3, wear=0.6, dirt=0.5, scale=0.6)
+
+
+def hatch_worldturtle(which):
+    if which == 'sea':
+        puffy = rig.material('cloud', '#8F9AE0', rough=0.95, emit='#7A6AD8', emit_strength=0.10)
+        rnd = random.Random(3)
+        for row_, (z, r0) in enumerate(((9, 9), (0, 10), (-9, 9))):
+            for i in range(9):
+                x = -60 + 15 * i + (7 if row_ == 1 else 0) + rnd.uniform(-2, 2)
+                if abs(x) < 66:
+                    k = 1 - 0.45 * (abs(x) / 66) ** 3
+                    ball(r0 * k * rnd.uniform(0.85, 1.2), puffy, at=(x, -8 * row_, z * k + rnd.uniform(-1.5, 1.5)), scale=(1.25, 0.9, 0.9), detail=4)
+        return
+    # two eyes, each as large as a lake, under the clouds
+    fc = Face()
+    iris = K.fresnel('#0A9AE8', '#D8FFF0', emit=1.0, rough=0.05, metal_=0.0, blend=0.6, mid='#3CE8E0')
+    for s in (-1, 1):
+        ball(1, fc.white, at=(s * 21, 0, 0), scale=(13.4, 4, 15.6), rot=(0, s * 6, 0))
+        ball(1, iris, at=(s * 21 - s, -2.6, -0.2), scale=(12.0, 2.6, 14.2))
+        ball(1, rig.material('pupil', '#06203E', rough=0.05, coat=1), at=(s * 21 - s, -4.4, 0), scale=(7.2, 1.9, 9.4))
+        ball(3.8, fc.spark, at=(s * 21 - 4.6, -7, 5.6), detail=3)
+        ball(1.7, fc.spark, at=(s * 21 + 3.6, -6.6, -5), detail=3)
+
+
+def worldturtle_effects():
+    # dawn behind him: gold in the middle, rose, then the blue of the morning, with broad beams
+    n = 340
+    y, x = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1
+    rr, aa = np.hypot(x, y), np.arctan2(y, x)
+    beam = (0.5 + 0.5 * np.cos(aa * 18)) ** 1.5
+    k = np.clip(1 - rr, 0, 1) ** 1.05 * (0.62 + 0.55 * beam * np.clip(rr * 2.2, 0, 1))
+    m1, m2 = np.clip(rr / 0.45, 0, 1)[..., None], np.clip((rr - 0.42) / 0.4, 0, 1)[..., None]
+    col = (rgb('#FFF0A8') * (1 - m1) + rgb('#FFB45A') * m1) * (1 - m2) + rgb('#FF7AA8') * m2
+    B.painted('worldturtle_halo', Image.fromarray(np.dstack([col, np.clip(k * 1.15, 0, 1) * 215]).astype('uint8'), 'RGBA'), Q.about(0, -74, 196, 196), (0, -74), 70)
+    # a rainbow from one side of the isle to the other
+    n = 380
+    y, x = np.mgrid[0:n // 2, 0:n] / (n - 1)
+    x, y = x * 2 - 1, y * 2 - 1
+    rr = np.hypot(x, y)
+    band = np.clip((rr - 0.70) / 0.26, 0, 1)
+    cs = [rgb(c) for c in ('#9A4CFF', '#3A7CFF', '#1ED8E8', '#4CE868', '#FFE84A', '#FF9A2A', '#FF3A5A')]
+    q = band * 6
+    i0 = np.clip(q.astype(int), 0, 5)
+    fr = (q - i0)[..., None]
+    fr = fr * fr * (3 - 2 * fr)
+    arr = np.array(cs)
+    col = arr[i0] * (1 - fr) + arr[i0 + 1] * fr
+    edge = np.clip((rr - 0.70) / 0.05, 0, 1) * np.clip((0.96 - rr) / 0.05, 0, 1) * np.clip(-y / 0.30, 0, 1)
+    shine = (np.exp(-((band - 0.72) / 0.07) ** 2) * 0.45)[..., None]
+    B.painted('worldturtle_glowbow', Image.fromarray(np.dstack([col * (1 - shine) + 255 * shine, edge * 225]).astype('uint8'), 'RGBA'), [-84, -146, 168, 84], (0, -62), 70)
+    B.painted('worldturtle_starsglint', Q.twinkle(96, ((0.5, 0.5, 0.5),), (255, 255, 240), (255, 206, 110)), Q.about(0, -50, 30, 30), (0, -50), 66)
+    # petals in the wind
+    from PIL import ImageDraw
+    for name, seed in (('petalsA', 3), ('petalsB', 8)):
+        rnd = random.Random(seed)
+        img = Image.new('RGBA', (480, 320))
+        for i in range(8):
+            w, h = rnd.uniform(17, 27), rnd.uniform(9, 14)
+            one = Image.new('RGBA', (80, 80))
+            d = ImageDraw.Draw(one)
+            d.ellipse((40 - w, 40 - h, 40 + w, 40 + h), fill='#C8306E')
+            d.ellipse((42 - w, 42 - h, 38 + w, 38 + h), fill=rnd.choice(BLOSSOM[1:]))
+            d.ellipse((40 - w * 0.5, 40 - h * 0.7, 40 + w * 0.5, 40 - h * 0.05), fill='#FFF0F6')
+            one = one.rotate(rnd.uniform(0, 180), Image.BICUBIC)
+            img.alpha_composite(one, (int((i + 0.5) / 8 * 400), int(rnd.uniform(0, 240))))
+        B.painted(f'worldturtle_glow{name}', img.resize((240, 160), Image.LANCZOS), Q.about(-20, -100, 60, 40), (-20, -100), 66)
+    # threads of white water that run down the fall
+    for name, xs in (('fallA', (0.25, 0.62)), ('fallB', (0.45, 0.8))):
+        y, x = np.mgrid[0:110, 0:44] / np.array([109, 43])[:, None, None]
+        k = sum(np.exp(-((x - c) / (0.10 - 0.03 * i)) ** 2) * np.clip(np.sin(np.clip((y - 0.18 * i) / 0.82, 0, 1) * math.pi), 0, 1) ** 0.8 for i, c in enumerate(xs))
+        B.painted(f'worldturtle_{name}', Image.fromarray(np.dstack([x * 0 + 255, x * 0 + 255, x * 0 + 255, np.clip(k, 0, 1) * 235]).astype('uint8'), 'RGBA'), Q.about(53.9, -55, 9, 24), (53.9, -55), 66)
+    # rings of water, for the unlock scene and the blow
+    n = 260
+    y, x = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1
+    rr, aa = np.hypot(x, y), np.arctan2(y, x)
+    crest = 0.80 + 0.03 * np.sin(aa * 9) + 0.02 * np.sin(aa * 14 + 1)
+    d = rr - crest
+    k = np.where(d > 0, np.clip(1 - d / 0.07, 0, 1), np.clip(1 + d / 0.22, 0, 1) ** 1.6)
+    w = np.clip(1 - np.abs(d) / 0.05, 0, 1)[..., None]
+    col = rgb('#38B8F8') * (1 - w) + 255 * w
+    B.painted('worldturtle_glowwave', Image.fromarray(np.dstack([col, k * 240]).astype('uint8'), 'RGBA'), Q.about(0, -20, 100, 100), (0, -20), 66)
+
+
+CAST = {'phoenixpup': phoenixpup, 'voidfox': voidfox, 'worldturtle': worldturtle}
+HATCH = {'phoenixpup': (hatch_phoenixpup, ('ash', 'ember', 'wing', 'fire'), 8), 'voidfox': (hatch_voidfox, ('eyes',)), 'worldturtle': (hatch_worldturtle, ('sea', 'eyes'))}
 
 
 def rays(n, rgb, count, inner=0.3, seed=1, top=200):
@@ -672,6 +1053,8 @@ def effects():
     which = sys.argv[2]
     if which == 'voidfox':
         voidfox_effects()
+    if which == 'worldturtle':
+        worldturtle_effects()
     if which == 'phoenixpup':
         alone('phoenixpup_plume', lambda: feather([(-13, 0, -5), (-3, -1, -3), (6, -1, 1), (14, 0, 8)], 4.8, EMBER, K.vcol(rough=0.34, coat=0.5, emit=0.45, rim='#FFE9A0'), brass(0.1, 0.2), n=70, m=21, point=0.8, edge='#FFE27A'), px=5, at=(0, -60), joint=(0, -60))
         B.painted('phoenixpup_halo', rays(260, ((255, 226, 130), (255, 96, 20)), 9, inner=0.45, top=205), Q.about(-2, -62, 184, 184), (0, -54), 62)
@@ -731,7 +1114,7 @@ def pack(who, budget):
 
 if __name__ == '__main__':
     first_save, B.save = B.save, master
-    B.EXTRA |= {'tongue'} if sys.argv[1] == 'still' else set()
+    B.EXTRA |= {'tongue', 'sunF', 'sunS', 'moonF', 'fallA', 'fallB'} if sys.argv[1] == 'still' else set()
     B.FACE.update(phoenixpup='head', voidfox='head', worldturtle='head', crystalmole='head', snowglobesprocket='head')
     was = B.start
 
