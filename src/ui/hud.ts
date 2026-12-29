@@ -19,6 +19,8 @@ import {
 import { FLIGHT_TIME } from '../game/find';
 import { waitingCounts } from '../game/waiting';
 import { spriteUrl } from '../render/sprites';
+import { levelWeight } from './scenes/level';
+import { rankSprite } from './sheetRoad';
 import { type Box, computeStage, notch, stageRects, type Stage } from '../shared/layout';
 import { formatNum } from '../shared/theme';
 import type { Engine, GameEvent, HammerId, Hud, Point, RenderView, Reward, SoundSystem } from '../shared/types';
@@ -150,6 +152,8 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
 
   const settingsBtn = button('icon-btn settings-btn', gearIcon('spin'), 'settings-btn', (ev) => open('settings', {}, ev.detail === 0));
   settingsBtn.setAttribute('aria-label', 'Settings');
+  // the wave of light when a payout is home (chrome.css, .pill-lit)
+  for (const pill of [coinPill, gemPill]) pill.append(el('i', 'pill-lit', '<i></i>'));
   topbar.append(artisan, coinPill, gemPill, settingsBtn);
 
   // ------------------------------------------------------------ stage overlays
@@ -684,6 +688,7 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
   };
   let seenLook = engine.state().hammerLevel;
   let lastBump = 0;
+  const lastLit = { coin: -1e9, gem: -1e9 };
 
   function syncStage(view: RenderView): void {
     const s = engine.state();
@@ -1033,6 +1038,16 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       }
       case 'level-up': {
         celebrations.push({ kind: 'level', level: e.level });
+        // the tens and the new titles have a scene of their own (celebrate.ts); every other level gets its ribbon
+        if (levelWeight(e.level) === 'small' && !covered()) {
+          toast('level', '<i class="lvl-rays"></i><i class="lvl-tail"></i><i class="lvl-tail is-right"></i>' +
+            `<span class="lvl-seal"><img src="${spriteUrl(rankSprite(e.level)) ?? ''}" alt=""></span>`, 'Level up!', `Level ${e.level}`, {
+            shown: () => {
+              const at = centreIn(root, toastHost);
+              burst(fxLayer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#FF8A5C'], 18, 96);
+            },
+          }, 2.1);
+        }
         pop(artisan, 1.3, 500);
         const at = centreIn(root, artisan);
         burst(fxLayer, at.x, at.y, ['#FFD23F', '#FFF4DC', '#2FE6C8'], 16, 52);
@@ -1202,6 +1217,16 @@ export function createHud(root: HTMLElement, engine: Engine, sound: SoundSystem)
       aloft.age = 0;
       if (!aloft[at]) (at === 'coins' ? coins : gems).shown = Math.max(0, engine.state()[at] - goalNews[at] - (at === 'gems' ? fromCard : 0));
       const now = performance.now();
+      if (left <= 0 && now - lastLit[kind] > 500) {
+        // the last one is home: light runs over the counter and a few sparks leave it
+        lastLit[kind] = now;
+        const pill = kind === 'coin' ? coinPill : gemPill;
+        const lit = pill.querySelector('.pill-lit')!;
+        animate(lit, [{ opacity: 0 }, { opacity: 1, offset: 0.18 }, { opacity: 1, offset: 0.55 }, { opacity: 0 }], { duration: 620, easing: 'ease-out' });
+        animate(lit.firstElementChild!, [{ transform: 'translateX(-70%)' }, { transform: 'translateX(70%)' }], { duration: 520, easing: 'cubic-bezier(.3,.1,.4,1)' });
+        const at = centreIn(root, kind === 'coin' ? coinIco : gemIco);
+        burst(fxLayer, at.x, at.y, kind === 'coin' ? ['#FFD23F', '#FFF4DC', '#FFB347'] : ['#7CF7FF', '#FFFFFF', '#4CC3FF'], 8, 34);
+      }
       if (now - lastBump < 45) return;
       lastBump = now;
       pop(kind === 'coin' ? coinPill : gemPill, 1.12, 220);

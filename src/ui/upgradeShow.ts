@@ -11,7 +11,7 @@ import { hasSprite } from '../render/sprites';
 import { ANSWER_GAP, ANSWER_WAIT, ownerSpot } from '../render/upgradeAnswer';
 import { formatNum } from '../shared/theme';
 import type { Engine, UpgradeKind } from '../shared/types';
-import { animate, centreIn, el, pop, reducedMotion, setClass, setText } from './dom';
+import { animate, burst, centreIn, el, pop, reducedMotion, setClass, setText } from './dom';
 import { coinIcon, gemIcon } from './icons';
 import { atLimit, growsAt, bonusText, coinsPerCrack, UPGRADE_LOOK, upgradeLevel } from './text';
 
@@ -238,6 +238,13 @@ export function createUpgradeShow(o: {
   const chains: Record<UpgradeKind, Chain> = { hammer: chain(), luck: chain(), chisel: chain() };
   const sparks = flock(fx, 'up-spark', '', 3);
   const star = el('i', 'up-star');
+  // the gold that runs over a card as its coins arrive: one for each, made once
+  const golds = {} as Record<UpgradeKind, Element>;
+  for (const kind of Object.keys(cards) as UpgradeKind[]) {
+    const gold = el('i', 'up-gold', '<i></i>');
+    cards[kind].node.append(gold);
+    golds[kind] = gold.firstElementChild!;
+  }
   let stars = engine.state().fortuneStar;
 
   /** From the card to the owner in 160 ms, with a tail that points back the way it came. */
@@ -287,6 +294,14 @@ export function createUpgradeShow(o: {
       payCoins(fx, centreIn(root, o.coin), centreIn(root, card.buy), quick);
       const text = worthText(engine, kind, level);
       if (!quick) {
+        // the coins are in: a ring and sparks round the price, and gold over the whole card
+        window.setTimeout(() => {
+          if (!card.buy.isConnected || root.querySelector('.reveal')) return;
+          const at = centreIn(root, card.buy);
+          burst(fx, at.x, at.y, ['#FFE07A', '#FFFFFF', UPGRADE_LOOK[kind].hue], 14, 62);
+        }, 150);
+        animate(card.buy, [{ scale: 1 }, { scale: 0.93, offset: 0.25 }, { scale: 1.07, offset: 0.6 }, { scale: 1 }], { duration: 340, delay: 110, easing: 'ease-out' });
+        animate(golds[kind], [{ transform: 'translateX(-130%) skewX(-16deg)', opacity: 1 }, { transform: 'translateX(230%) skewX(-16deg)', opacity: 1 }], { duration: 560, delay: 170, easing: 'cubic-bezier(.35,.1,.5,1)' });
         const [body, pic, light] = MOVES[kind];
         animate(card.node, body, { duration: 420, delay: 90, easing: 'ease-out' });
         animate(card.pic, pic, { duration: 520, delay: 110, easing: 'ease-out' });
