@@ -388,6 +388,214 @@ def clockprince():
     return f
 
 
+# ---------------------------------------------------------------- the rose queen (sprite)
+def rose_gold(rough=0.14):
+    return worked('#7A2A1C', '#F2A078', '#FFCBA8', '#FFF4E8', metal=1, rough=rough, coat=0.5, wear=0.85, dirt=0.6, soot='#4A0F10')
+
+
+def quartz(k=0):
+    """Rose quartz, cut: from the dark heart to the pale tip of one wing, lit from behind."""
+    rows = (('#8E0A4C', '#4A0228', '#E8307E'), ('#C41462', '#74043A', '#FF6CA6'), ('#EE3E88', '#A80E54', '#FFB4D2'), ('#FF7FB2', '#DE2E7C', '#FFE0EC'),
+            ('#FFB2D0', '#F4609C', '#FFFFFF'), ('#FFDDE8', '#FF9CC2', '#FFFFFF'))
+    return [cut_gem(c, d, e, 0.34 + 0.05 * i + k, ior=1.55, rough=0.02) for i, (c, d, e) in enumerate(rows)]
+
+
+def graded(obj, mats, far, seed=1, wild=1.5):
+    """Facets go from the first glass at the root to the last at the tip, and no two neighbours are quite alike."""
+    rnd = random.Random(seed)
+    obj.data.materials.clear()
+    for m in mats:
+        obj.data.materials.append(m)
+    for p in obj.data.polygons:
+        d = math.hypot(p.center.x, p.center.z) / U / far
+        p.material_index = max(0, min(len(mats) - 1, int(d * len(mats) - 0.35 + rnd.uniform(-wild, wild) * 0.75)))
+    return obj
+
+
+def petal(base, turn, length, width, mat, lean=0.5, flare=0.5, cup=0.35, droop=0.0, up=True, at=(0, 0, 0), n=15, roll=0.0, thick=0.7):
+    """One petal from a stalk at `base` from the axis: grows up (or hangs down), leans out, its lip rolls over."""
+    a0 = math.radians(turn)
+
+    def fn(u, v):
+        w = width * math.sin(math.pi * min(1, 0.10 + 0.76 * v ** 0.8)) ** 0.8 * (1 if v < 0.97 else 0.98)
+        s = (u - 0.5) * 2
+        # a soft notch and a wave along the lip
+        tip = 1 - 0.10 * abs(s) ** 2.4 * v - 0.05 * math.exp(-(s / 0.22) ** 2) * v
+        lip = max(0, v - 0.72) / 0.28
+        out = base + length * (lean * v + flare * v ** 2.6) + 0.10 * length * lip ** 2 - droop * v
+        side = s * w
+        r = out - cup * width * (s * s) * (0.35 + v) * (1 if up else -0.4)
+        z = length * v * tip * (1 - 0.14 * lip ** 2) + 0.5 * math.sin(s * 7 + turn) * lip
+        x, y = r * math.sin(a0) + side * math.cos(a0 + roll * v), -r * math.cos(a0) + side * math.sin(a0 + roll * v)
+        return (at[0] + x, at[1] + y, at[2] + (z if up else -z)), None
+    o = K.surface(n, 18, fn, mat, wrap=False)
+    m = o.modifiers.new('s', 'SOLIDIFY')
+    m.thickness = thick * U
+    m2 = o.modifiers.new('b', 'SUBSURF')
+    m2.levels = m2.render_levels = 1
+    return o
+
+
+def rose(r, mats, at, rot=(0, 0, 0), leaves=None, where=(20, 150, 260), long=1.35):
+    """A rose looking along local +Z: a tight heart, then petals that open wider and wider."""
+    def make():
+        ball(1, mats[0], at=(0, 0, r * 0.34), scale=(r * 0.2, r * 0.2, r * 0.34), detail=3)
+        for ring, (n, base, length, wide, lean, flare) in enumerate(((3, 0.10, 0.72, 0.30, 0.06, 0.05), (4, 0.18, 0.74, 0.42, 0.16, 0.12), (5, 0.26, 0.72, 0.50, 0.38, 0.28), (6, 0.32, 0.62, 0.56, 0.72, 0.5))):
+            for i in range(n):
+                petal(base * r, 360 * i / n + ring * 47, length * r, wide * r, mats[min(ring, len(mats) - 1)], lean, flare, cup=0.42, n=9, thick=0.05 * r)
+        if leaves:
+            for a in where:
+                petal(0.3 * r, a, long * r, 0.34 * r, leaves, 0.95, 0.1, cup=0.2, n=9, thick=0.05 * r, at=(0, 0, -0.1 * r))
+    return L.group(L.collect(make), at=at, rot=rot)
+
+
+def rose_mats():
+    # deep in the heart, pale at the lip
+    return [K.fresnel(d, e, emit=0.26, rough=0.2, metal_=0.0, blend=0.42, mid=m) for d, m, e in
+            (('#8E0640', '#C81860', '#FF86B4'), ('#C01258', '#EC3C80', '#FFB0CE'), ('#E23A7C', '#FF74A8', '#FFDCE8'), ('#FF7EB0', '#FFA8CA', '#FFFFFF'))]
+
+
+def rosequartz():
+    f = start(12)
+    fc = Face()
+    rg, pale = rose_gold(), worked('#A84A34', '#FFD8BE', '#FFEEDF', '#FFFFFF', metal=1, rough=0.09, coat=0.6, wear=0.5, dirt=0.3, soot='#6A1E1C')
+    petals = rose_mats()
+    rose_white = K.fresnel('#FFA0C4', '#FFFFFF', emit=0.3, rough=0.2, metal_=0.0, blend=0.42, mid='#FFD6E4')
+    skin = K.noisy(rig.material('skin', '#FFEFEA', rough=0.22, coat=0.8, emit='#FFE8EA', emit_strength=0.24), [(0.3, '#FFE2E4'), (0.55, '#FFF4F0'), (0.75, '#FFFFFF')], scale=1.0, detail=2)
+    skin.node_tree.nodes['Principled BSDF'].inputs['Subsurface Weight'].default_value = 0.0
+    emerald = tones('#12B45E', '#04562A', '#9CF4C0', 0.35)
+    green = enamel('#1C9A54', '#07401F', '#74E0A0', 0.2)
+    pink = tones('#FF3C86', '#A00646', '#FFD0E2', 0.5)
+    clear = tones('#FF9CC6', '#E8478E', '#FFFFFF', 0.42)
+    iris = rig.gem('iris', '#E0187A', glow=0.5)
+    deep = rig.material('deep', '#4A0630', rough=0.06, coat=1.0)
+    hair = K.noisy(rig.material('hair', '#D01E68', rough=0.24, coat=0.7), [(0.32, '#3E0420'), (0.47, '#7E0A40'), (0.58, '#B81658'), (0.70, '#F0508E')], scale=1.5, stretch=(5.5, 5.5, 0.7), detail=3, distort=0.5, emit=0.10, bump=0.4)
+    up = [(0, 0), (3, 16), (10, 33), (22, 48), (35, 55), (45, 52), (49, 41), (46, 28), (36, 15), (19, 3)]
+    lo = [(0, 0), (16, 1), (31, -6), (40, -17), (39, -30), (30, -38), (18, -33), (7, -16)]
+    for s, a, b in ((-1, 'wingA', 'wingC'), (1, 'wingB', 'wingD')):
+        for n, pts, ridge, z, y in ((b, lo, [(6, -5), (19, -14), (30, -25)], 38, 7), (a, up, [(8, 9), (21, 27), (36, 42)], 46, 11)):
+            with f.part(n, (s * 5, 9, z)):
+                g = quartz(0.0 if n == a else -0.05)
+                far = 66 if n == a else 50
+                graded(leaf([(s * x, q) for x, q in pts], [(s * x, q) for x, q in ridge], g[0], 7.5, at=(s * 4, y, z)), g, far, 4)
+                # a second cut lies on the first like the inside of a petal
+                k = 0.62
+                cx, cz = (8, 10) if n == a else (8, -6)
+                graded(leaf([(s * (cx + (x - cx * 0.2) * k), cz + (q - cz * 0.2) * k) for x, q in pts], [(s * (cx + (x - cx * 0.2) * k), cz + (q - cz * 0.2) * k) for x, q in ridge],
+                            g[0], 3.6, at=(s * 4, y - 6.0, z)), g[1:], far * 0.86, 7)
+                rim = [(s * (4 + x), y, z + q) for x, q in soft(pts, 1)]
+                tube(rim, 0.95, rg, closed=True)
+                for i, (r0, r1) in enumerate(zip(ridge, ridge[1:])):
+                    tube([(s * (4 + r0[0]), y - 8.0, z + r0[1]), (s * (4 + r1[0]), y - 8.2, z + r1[1])], 0.8, pale, radii=[1.1 - 0.35 * i, 0.75 - 0.35 * i])
+                # an eye of clear stone, as butterflies have them, and dew along the edge
+                ex, ez = ridge[2]
+                stone(4.6 if n == a else 3.6, 5.4 if n == a else 4.2, clear, rg, (s * (4 + ex), y - 7.4, z + ez), claws=4)
+                for i in ((3, 5, 7) if n == a else (3, 5)):
+                    x, q = pts[i]
+                    ball(1.7, pale, at=(s * (4 + x * 1.02), y - 0.5, z + q * 1.02), detail=3)
+    with f.part('outfit', (0, 6, 44)):
+        # a queen's collar: a fan of clear petals behind her head
+        for i in range(9):
+            a = math.radians(-76 + i * 19)
+            leaf([(-1.5, 0), (-7.6, 31), (-5.0, 41), (0, 46), (5.0, 41), (7.6, 31), (1.5, 0)], [(0, 8), (0, 26), (0, 38)], [petals[3], clear[0], clear[2]], 1.8, at=(0, 9 - 0.3 * abs(i - 4), 50), rot=(0, math.degrees(a), 0))
+            ball(1.9, pale, at=(47 * math.sin(a), 8, 50 + 47 * math.cos(a)), detail=3)
+            tube([(4 * math.sin(a), 6.6, 50 + 4 * math.cos(a)), (38 * math.sin(a), 6.4, 50 + 38 * math.cos(a))], 0.6, rg, radii=[1.2, 0.5])
+    with f.part('armL', (-7, -2, 38)):
+        limb(skin, [(-6, -3, 38), (-14, -8, 34), (-17, -14, 29)], 2.4)
+        rose(4.6, petals, (-7.6, -5, 38.6), (20, -50, 0))
+        torus(3.0, 0.9, rg, at=(-16.4, -12.4, 30.4), rot=(40, -30, 0))
+        mitt(skin, (-18, -16, 26.5), 4.6)
+    with f.part('body', (0, 0, 40)):
+        gown = [petals[0], petals[2], rose_white]
+        # the gown is a rose turned upside down, three rounds of petals
+        for ring, (n, z, length, wide, base, lean, flare, m) in enumerate(((9, 33, 25, 9.0, 4.6, 0.62, 0.20, 1), (8, 34.4, 19, 8.0, 4.6, 0.55, 0.26, 2), (7, 35.4, 12.5, 6.2, 4.8, 0.55, 0.32, 3))):
+            for i in range(n):
+                petal(base, 360 * i / n + ring * 23, length, wide, gown[m - 1], lean, flare, cup=0.28, up=False, at=(0, 0, z), thick=0.8)
+        rnd = random.Random(3)
+        for i in range(9):
+            a = math.radians(-74 + i * 18.5)
+            r = 15 + (i % 3) * 2.0
+            ball(0.85, clear[1], at=(r * math.sin(a), -r * math.cos(a) - 1.4, 21 - (i % 3) * 4.4), detail=3)
+        smooth_lathe([(5.4, 33), (6.0, 35.6), (7.8, 39), (7.2, 42), (4.2, 45)], petals[1])
+        for i in range(-1, 2):
+            tube([(i * 1.2, -6.6, 35), (i * 3.0, -7.9, 39), (i * 3.6, -7.0, 42.4)], 0.55, pale)
+        torus(6.3, 1.35, rg, at=(0, 0, 35.6))
+        for a in range(-90, 91, 30):
+            r = math.radians(a)
+            faceted(crystal(6.5, 2.0, emerald[0], at=(6.6 * math.sin(r), -6.6 * math.cos(r), 35.6), rot=(-32 * math.cos(r), 180 - 32 * math.sin(r), 0), tip=0.6), emerald)
+        stone(2.6, 3.0, pink, pale, (0.4, -8.0, 35.8), claws=4)
+        torus(4.6, 0.9, pale, at=(0, -0.4, 43.6))
+    with f.part('head', (0, 0, 42)):
+        # one great rose for a knot of hair
+        rose(17.5, petals, (-3, 3, 74), (10, -12, 0), green, (62, 112, 248, 300), 1.12)
+        ball(1, skin, at=(0, -1, 58), scale=(20.6, 18.5, 17.6))
+        ball(1, hair, at=(0, 3.6, 60.4), scale=(22.4, 19.4, 19.4), rot=(-6, 0, 0))
+        for s in (-1, 1):
+            # a parting, two long waves, and a curl before each ear
+            K.loft([(1.5, -15.5, 76.5), (s * 8 + 1, -18.6, 73.0), (s * 16.4, -14.6, 65.5), (s * 21.2, -8.4, 55)], [2.0, 5.2, 4.8, 1.2], [1.6, 2.6, 2.6, 1.0], hair, n=26, sides=14)
+            K.loft([(1.5, -12, 78), (s * 9, -14.6, 76.6), (s * 18.6, -9.6, 68), (s * 22.6, -3, 56)], [2.0, 5.4, 5.4, 1.4], [1.6, 2.4, 2.4, 1.0], hair, n=26, sides=14)
+            pts = []
+            for i in range(15):
+                a = i * 0.72
+                pts.append((s * (20.4 + 2.9 * math.cos(a)), -10 + 2.9 * math.sin(a), 57 - i * 1.62))
+            tube(pts, 1.75, hair, radii=[0.7 + 0.5 * math.sin(math.pi * (i + 1) / 16) for i in range(15)])
+            ball(1.5, pale, at=(s * 19.0, -13.4, 50.4), detail=3)
+            faceted(crystal(6.5, 1.8, pink[0], at=(s * 19.0, -13.4, 49.6), rot=(180, 0, 0), sides=6, tip=0.6), pink)
+        # a crown of thorns in rose gold with a clear stone
+        def tiara():
+            torus(20.2, 1.25, rg, at=(0, -1.4, 0), rot=(8, 0, 0), scale=(1.02, 1.0, 1))
+            for i in range(-4, 5):
+                a = math.radians(i * 17)
+                h = 14.5 - abs(i) * 1.8
+                x, y = 20.4 * math.sin(a), -20.2 * math.cos(a) - 1.4
+                tube([(x, y, -1.4), (x * 1.04, y * 1.04, 1 + h * 0.55), (x * 1.0, y * 1.0, 1.6 + h)], 1.35, rg, radii=[1.3, 0.9, 0.3])
+                if i % 2 == 0 and i:
+                    stone(1.7, 1.7, clear, pale, (x * 1.05, y * 1.07 - 0.6, 1.4), rot=(0, 0, math.degrees(a)), claws=0)
+            stone(3.6, 4.6, pink, pale, (0, -23.4, 2.4), claws=4)
+        fc.above(lambda: L.group(L.collect(tiara), at=(0.6, 0, 71.4), rot=(4, 0, 0)))
+        for x, s in ((-8.6, -1), (9.6, 1)):
+            fc.open(lambda: (ball(1, deep, at=(x, -17.6, 56.6), scale=(6.6, 3.4, 8.6)),
+                             ball(1, iris, at=(x, -19.4, 54), scale=(5.1, 2.4, 5.4)),
+                             ball(2.2, fc.spark, at=(x - 2.0, -22, 60.0), detail=3),
+                             ball(1.1, fc.spark, at=(x + 2.4, -22, 52.6), detail=3),
+                             [tube([(x + s * (4.6 + q * 0.5), -18.6, 61.4 - q * 2.3), (x + s * (7.4 + q), -18.0, 63.4 - q * 1.6), (x + s * (9.6 + q * 0.7), -16.8, 65.8 - q * 2.0)], 0.95, deep, radii=[1.3, 0.9, 0.35]) for q in (0, 1)]))
+        blush = rig.material('bl', '#FF7CA4', rough=0.5, emit='#FF6E9C', emit_strength=0.3)
+        for x in (-14.6, 15.8):
+            ball(1, blush, at=(x, -14.8, 49.0), scale=(3.0, 1.3, 1.8))
+        lips = rig.material('lips', '#E01E62', rough=0.2, coat=0.8, emit='#E01E62', emit_strength=0.15)
+        tube([(-2.4, -19.2, 48.2), (0.6, -19.8, 46.7), (3.6, -19.2, 48.2)], 1.05, lips, radii=[0.5, 1.15, 0.5])
+    with f.part('lids', (0, -20, 65.6)):
+        for x, s in ((-8.6, -1), (9.6, 1)):
+            fc.lid(x, -16.8, 56.6, 6.6, 8.6, skin, deep, 1.5)
+            ball(1, skin, at=(x + s * 7.0, -16.4, 62.6), scale=(4.4, 3, 4.6))['over'] = True
+            tube([(x + s * 4.6, -22.0, 54.0), (x + s * 7.2, -21.0, 53.4), (x + s * 9.0, -20.0, 54.4)], 0.9, deep, radii=[1.1, 0.8, 0.3])
+    with f.part('grin', (0.6, -20, 48.6)):
+        fc.grin(0.6, -20.2, 46.8, 4, 4)
+    blade = L.ember_glow('#FFFFFF', '#FF5C9C', 1.35)
+    with f.part('needle', (28, -18, 36)):
+        def needle():
+            crystal(49, 2.7, blade, at=(0, 0, 5), sides=4, tip=0.8)
+            for i in range(2):
+                tube([((3.1 - t * 0.09) * math.cos(t * 0.75 + i * math.pi), (3.1 - t * 0.09) * math.sin(t * 0.75 + i * math.pi), 7 + t * 1.55) for t in range(18)], 0.55, rg, radii=[1.2 - t * 0.045 for t in range(18)])
+            rose(6.4, petals, (0, 0, 3.6), (0, 0, 0), green)
+            lathe([(1.4, -9), (1.7, -4), (1.5, 2)], rg)
+            faceted(crystal(6, 2.4, pink[0], at=(0, 0, -8), rot=(180, 0, 0), sides=6, tip=0.6), pink)
+        L.group(L.collect(needle), at=(28, -18, 36), rot=(0, 38, 0))
+    with f.part('armR', (7, -2, 38)):
+        limb(skin, [(6, -3, 38), (16, -10, 34), (26, -16, 35)], 2.4)
+        rose(4.6, petals, (7.6, -5.4, 38.6), (20, 40, 0))
+        torus(3.0, 0.9, rg, at=(23, -14.4, 34.6), rot=(0, 70, 0))
+    with f.part('hand', (28, -18, 36)):
+        mitt(skin, (28, -19, 35.5), 4.7, -1)
+    # petals that never quite leave her
+    for n, (x, z, t) in (('petalA', (-38, 14, 30)), ('petalB', (40, 12, -40)), ('petalC', (-30, 84, 70))):
+        with f.part(n, (x, -26, z), flat=True):
+            g = L.collect(lambda: petal(0.4, 0, 9.5, 4.6, petals[{'petalA': 3, 'petalB': 2, 'petalC': 3}[n]], 0.35, 0.5, cup=0.5, at=(0, 0, -4.6), thick=0.7))
+            L.group(g, at=(x, -26, z), rot=(24, t, t))
+    f.point('tip', (28 + 54 * math.sin(math.radians(38)), -18, 36 + 54 * math.cos(math.radians(38))))
+    return f
+
+
 # ---------------------------------------------------------------- lights, painted
 def hexed(c):
     return tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
@@ -490,14 +698,87 @@ def scene_clockprince(which):
         extrude([(-1.4, 7.4), (1.4, 7.4), (0, 12.4 if i % 2 else 10.6)], 1.2, au, at=(15, -2, -15), rot=(0, math.degrees(a), 0), bevel=0.2)
 
 
-CAST = {'clockprince': clockprince}
-FX = {'clockprince': fx_clockprince}
-SCENE = {'clockprince': (scene_clockprince, ('xdial', 'xhand'), 3.0)}
+def fx_rosequartz():
+    def window(d, m, k):
+        # a rose window: petals laid over one another, a ring of small lights
+        for n, r, w in ((8, 47, 1.1), (8, 36, 1.0), (5, 22, 1.0)):
+            for i in range(n):
+                a = math.tau * (i + (0.5 if r == 36 else 0)) / n - math.pi / 2
+                half = math.pi / n * 1.18
+                pts = []
+                for j in range(41):
+                    t = j / 40 * 2 - 1
+                    b = a + half * math.sin(t * math.pi / 2)
+                    q = r * (0.34 + 0.66 * math.cos(t * math.pi / 2) ** 0.55)
+                    pts.append((m + q * k * math.cos(b), m + q * k * math.sin(b)))
+                d.line(pts, fill=255 if r > 30 else 215, width=max(1, int(w * k)), joint='curve')
+                if r > 30:
+                    d.line([(m + r * 0.42 * k * math.cos(a), m + r * 0.42 * k * math.sin(a)), (m + r * 0.86 * k * math.cos(a), m + r * 0.86 * k * math.sin(a))], fill=150, width=max(1, int(0.5 * k)))
+        for i in range(16):
+            a = math.tau * i / 16
+            d.ellipse([m + 50.5 * k * math.cos(a) - 1.1 * k, m + 50.5 * k * math.sin(a) - 1.1 * k, m + 50.5 * k * math.cos(a) + 1.1 * k, m + 50.5 * k * math.sin(a) + 1.1 * k], fill=255)
+    light_ring('rosequartz_halo', (0, -52), 55, window, '#FF6CA8', 1.7)
+
+    def glint(d, m, k):
+        for r, w, q in ((9, 1.0, 0), (9, 1.0, math.pi / 2), (4.6, 0.8, math.pi / 4), (4.6, 0.8, 3 * math.pi / 4)):
+            c, s_ = math.cos(q), math.sin(q)
+            d.polygon([(m + r * k * c, m + r * k * s_), (m - w * k * s_, m + w * k * c), (m - r * k * c, m - r * k * s_), (m + w * k * s_, m - w * k * c)], fill=255)
+    light_ring('rosequartz_glint', (0, -52), 12, glint, '#FF8CC0', 2.4)
+
+
+def scene_rosequartz(which):
+    petals = rose_mats()
+    rg = rose_gold()
+    green = enamel('#1C9A54', '#07401F', '#74E0A0', 0.2)
+    if which == 'xpetal':
+        m = K.vcol(rough=0.2, coat=0.9, emit=0.22, rim='#FFE6F0', rim_strength=0.7)
+        tint = ['#6E0232', '#B80E58', '#EC3E84', '#FF7EB2', '#FFB6D2', '#FFE4EE']
+
+        def fn(u, v):
+            x = (u - 0.5) * 2
+            w = 21 * math.sin(math.pi * min(1, 0.07 + 0.72 * v ** 0.85)) ** 0.85
+            z = 48 * v * (1 - 0.11 * abs(x) ** 2.4 * v - 0.05 * math.exp(-(x / 0.2) ** 2) * v)
+            lip = max(0, v - 0.75) / 0.25
+            y = 7 * x * x * (0.4 + v) - 6 * lip ** 2 - 5 * v + 0.5 * math.sin(x * 9) * v
+            c = min(1, max(0, v * 0.96 + 0.05 * math.sin(x * 16) * (1 - v) - 0.10 * (1 - abs(x)) * (1 - v)))
+            i = min(4, int(c * 5))
+            a, b = K.lin(tint[i]), K.lin(tint[i + 1])
+            q = c * 5 - i
+            return (x * w, y, z), tuple(a[j] * (1 - q) + b[j] * q for j in range(3)) + (1.0,)
+        o = K.surface(41, 40, fn, m, wrap=False)
+        o.modifiers.new('s', 'SOLIDIFY').thickness = 1.0 * U
+        for x0 in (-0.5, 0, 0.5):
+            tube([(fn(0.5 + x0 * (0.2 + 0.7 * v) / 2, v)[0][0], fn(0.5 + x0 * (0.2 + 0.7 * v) / 2, v)[0][1] - 0.5, fn(0.5 + x0 * (0.2 + 0.7 * v) / 2, v)[0][2]) for v in (0.08, 0.3, 0.5, 0.74)], 0.5, rg, radii=[1.4, 1.0, 0.7, 0.2])
+        return
+    if which == 'xbud':
+        for ring, (n, base, length, wide, lean, flare) in enumerate(((3, 1.2, 33, 9, 0.06, -0.10), (4, 3.0, 31, 11.5, 0.20, -0.22), (4, 4.6, 26, 12.5, 0.30, -0.16))):
+            for i in range(n):
+                petal(base, 360 * i / n + ring * 40 + 20, length, wide, petals[ring], lean, flare, cup=0.45, thick=0.9, at=(0, 0, 2))
+        for i in range(5):
+            petal(2.4, 72 * i + 10, 19, 4.6, green, 0.42, 0.24, cup=0.25, thick=0.8, at=(0, 0, -1))
+        ball(1, green, at=(0, 0, 0), scale=(5.4, 5.4, 4.4))
+        torus(4.0, 1.1, rg, at=(0, 0, -3.6))
+        return
+    path = [(0, 0, 0), (-7, 0, 14), (-4, 0, 28), (6, 0, 41), (4, 0, 53), (0, 0, 62)]
+    tube(path, 2.1, green, radii=[1.5, 1.25, 1.1, 1.0, 0.95, 1.0])
+    for i, p in enumerate(K.spline(path, 13)):
+        if 0 < i < 12:
+            x = 1 if i % 2 else -1
+            crystal(5.4, 1.5, rg, at=(p[0], p[1] - 0.6, p[2]), rot=(0, x * 66, 0), sides=6, tip=0.85)
+    tube([(q[0] + 2.7 * math.cos(i * 0.9), 2.7 * math.sin(i * 0.9), q[2]) for i, q in enumerate(K.spline(path, 46))], 0.55, rg)
+    for x, z, a, l in ((-6, 16, -62, 25), (2, 34, 64, 27), (5, 48, -50, 17)):
+        L.group(L.collect(lambda: (petal(0.5, 0, l, l * 0.34, green, 0.12, 0.3, cup=0.3, thick=0.8), tube([(0, -1.2, 1), (0, -4 - l * 0.02, l * 0.5), (0, -8.0, l * 0.86)], 0.55, rg, radii=[1.3, 0.9, 0.2]))), at=(x, -1, z), rot=(0, a, 0))
+
+
+CAST = {'clockprince': clockprince, 'rosequartz': rosequartz}
+FX = {'clockprince': fx_clockprince, 'rosequartz': fx_rosequartz}
+SCENE = {'clockprince': (scene_clockprince, ('xdial', 'xhand'), 3.0),
+         'rosequartz': (scene_rosequartz, ('xpetal', 'xbud', 'xstem'), 3.6)}
 # what is seen small, behind others or for a moment may be coarser: 230 KB for a skin
-QUALITY = {'clockprince_wheel': 66, 'clockprince_xdial': 62, 'clockprince_cape': 76, 'clockprince_outfit': 70}
+QUALITY = {'rosequartz_outfit': 74, 'clockprince_wheel': 66, 'clockprince_xdial': 62, 'clockprince_cape': 76, 'clockprince_outfit': 70}
 old_save = B.save
 B.save = lambda img, name, quality=82: old_save(img, name, QUALITY.get(name.split('/')[-1], quality))
-B.FACE.update({'clockprince': 'body'})
+B.FACE.update({'clockprince': 'body', 'rosequartz': 'head'})
 B.EXTRA |= {'outfit', 'lids', 'grin'}
 
 
@@ -539,4 +820,6 @@ if __name__ == '__main__':
     elif what == 'look':
         look(args[0], float(os.environ.get('LOOK', 2.6)))
     else:
+        # sharper where the 230 KB allow it: a skin is seen large when it is won
+        B.PX = {'rosequartz': 5.4}.get(args[0] if args else '', 4.48)
         R.run('buddyskin_a', '../skins/_boxesA', CAST, {}, None)
