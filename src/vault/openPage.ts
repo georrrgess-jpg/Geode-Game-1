@@ -119,7 +119,8 @@ export function createOpenPage(
     // (from now on never one by one: a page that opens again shows them in its first frame)
     for (const pic of here) pic.decoding = 'sync';
     setClass(room, cls, true);
-    if (node.offsetParent && !reducedMotion()) for (const pic of here) animate(pic, [{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
+    // (the wall fades in; the door is there whole, or its layers would show through each other)
+    if (cls === 'is-built' && node.offsetParent && !reducedMotion()) for (const pic of here) animate(pic, [{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
   };
   for (const pack of ['vault-room9', 'vault-desk9', DOOR_PACK]) {
     void loadPack(pack).then(() => {
