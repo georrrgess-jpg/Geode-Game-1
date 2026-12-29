@@ -76,6 +76,8 @@
 /* how thick the leaf is: seen when it stands open */
 .vo-edge { position: absolute; inset: 0; border: calc(9 * var(--u)) solid #6b4418; border-radius: 50%; background: #140a08; }
 .vo-edge:nth-child(odd) { border-color: #d59a3c; }
+/* the front of the leaf, should its pictures be missing */
+.vo-edge:nth-child(7) { background: radial-gradient(circle, #ffd361 0 9%, #5b2f10 10% 30%, #c98a2c 31% 34%, #1c5a48 35% 78%, #c98a2c 79%); }
 .vo-lock { transform: translateZ(calc(17 * var(--u))); }
 .vo-shade { position: absolute; inset: -1%; border-radius: 50%; background: #0b0402; opacity: 0; transform: translateZ(calc(18 * var(--u))); }
 /* the light that waits behind the leaf, and what it throws on the wall */
