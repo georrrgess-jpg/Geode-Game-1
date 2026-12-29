@@ -241,7 +241,7 @@ export function createUpgradeShow(o: {
   // the gold that runs over a card as its coins arrive: one for each, made once
   const golds = {} as Record<UpgradeKind, Element>;
   for (const kind of Object.keys(cards) as UpgradeKind[]) {
-    const gold = el('i', 'up-gold', '<i></i>');
+    const gold = el('i', 'up-gold', '<i class="up-sheen"></i>');
     cards[kind].node.append(gold);
     golds[kind] = gold.firstElementChild!;
   }
