@@ -303,7 +303,7 @@ def edge(img, line, shade=0.0, drop=0.0):
 def lit(img, gain):
     """Brighter, and warm where it is brightest: what lies in the light behind the door."""
     a = img.getchannel('A')
-    hot = [img.getchannel(c).point(lambda v, k=k: min(255, int(255 * (v / 255) ** 0.8 * gain * k))) for c, k in (('R', 1.0), ('G', 0.95), ('B', 0.8))]
+    hot = [img.getchannel(c).point(lambda v, k=k: min(255, int(255 * (v / 255) ** 0.8 * gain * k))) for c, k in (('R', 1.0), ('G', 0.82), ('B', 0.66))]
     return L.bloom(Image.merge('RGBA', (*hot, a)), 0.7, 0.03, 200)
 
 
