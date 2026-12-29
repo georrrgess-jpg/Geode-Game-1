@@ -7,7 +7,6 @@
 import { clamp, hash, TAU, type Ctx } from '../render/fxMath';
 import { drawElementBack, drawElementFront, drawForceBands } from '../render/hammerElement';
 import { drawHammer, drawHammerFire, hammerDesign, type HammerPose } from '../render/hammerRenderer';
-import { setTrailVisual } from '../render/hammerSwing';
 import { hasSprite, loadPack, spriteUrl } from '../render/sprites';
 import type { HammerVisual, HitGrade } from '../shared/types';
 import { additive, bolt, drawTrail, rays, ring, soft, starBurst, starHalo, starReach, starShimmer, starTrail, twinkle, dropFields, underBlast, withFields } from './skinFx';
@@ -133,7 +132,6 @@ export function drawStageHammer(
     drawHammer(ctx, visual, pose, time);
     return;
   }
-  setTrailVisual(visual);
   const s = pose.length / UNIT;
   if (!(s > 0)) return;
   const still = calm();
