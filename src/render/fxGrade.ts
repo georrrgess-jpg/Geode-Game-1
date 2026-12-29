@@ -16,12 +16,16 @@ interface Look {
   fill: readonly [string, string, string];
 }
 
-const LOOKS: Record<Exclude<HitGrade, 'GOOD'>, Look> = {
+type Word = Exclude<HitGrade, 'GOOD'> | 'FINE' | 'GOLD';
+const LOOKS: Record<Word, Look> = {
+  // every day: a smaller word. The big ones are for the steps of a streak
+  FINE: { text: 'Perfect!', size: 21, fill: ['#C8FFD8', '#3FF08C', '#0AA04C'] },
+  GOLD: { text: 'Jackpot!', size: 26, fill: ['#FFF7A0', '#FFC62A', '#F2800C'] },
   MISS: { text: 'MISS', size: 24, fill: ['#FFB095', '#FF7A55', '#D23A22'] },
   PERFECT: { text: 'PERFECT', size: 30, fill: ['#C8FFD8', '#3FF08C', '#0AA04C'] },
   JACKPOT: { text: 'JACKPOT', size: 34, fill: ['#FFF7A0', '#FFB62A', '#F2500C'] },
 };
-const ORDER = ['PERFECT', 'JACKPOT', 'MISS'] as const;
+const ORDER = ['FINE', 'GOLD', 'PERFECT', 'JACKPOT', 'MISS'] as const;
 const OUTLINE = 4.5;
 /** It pops in this fast, and is gone this long after the blow. */
 const POP = 0.13;
@@ -81,6 +85,7 @@ const SUB_H = 24;
 /** The verdict on the last blow, with a short line under the rock when there is more to say. */
 export class GradeWord {
   private grade: HitGrade | null = null;
+  private word: Word = 'MISS';
   private age = 9;
   private sub = '';
   private subLife = 0;
@@ -91,8 +96,9 @@ export class GradeWord {
   private readonly box = { text: '', x: 0, y: 0, w: 0, h: 0 };
 
   /** `needle` is where the hand stood (stage px); the line under the rock is gone after `subLife`, when the sum takes its place. */
-  say(grade: HitGrade, sub: string, needle: number, subLife = 0.62): void {
+  say(grade: HitGrade, sub: string, needle: number, subLife = 0.62, milestone = false): void {
     this.grade = grade;
+    if (grade !== 'GOOD') this.word = grade === 'MISS' || milestone ? grade : grade === 'JACKPOT' ? 'GOLD' : 'FINE';
     this.sub = sub;
     this.subLife = subLife;
     this.needle = needle;
@@ -101,6 +107,14 @@ export class GradeWord {
 
   clear(): void {
     this.grade = null;
+  }
+
+  /** Where the word stands: it ends at the middle of the rock, so the hammer never lies on it. */
+  private place(img: HTMLCanvasElement, stage: Stage, band: { x: number; maxWidth: number }, dpr: number): { x: number; s: number } {
+    const right = stage.geode.x + 4;
+    const room = Math.max(60, right - (band.x - band.maxWidth / 2));
+    const s = Math.min(1, (Math.min(WIDEST, room) * dpr) / img.width);
+    return { x: right - (img.width * s) / dpr / 2, s };
   }
 
   /** The band of news is taken. */
@@ -159,13 +173,14 @@ export class GradeWord {
     ctx.save();
     if (this.grade === 'GOOD') this.tick(ctx, stage, age, out, calm);
     else {
-      const img = wordOf(this.grade, dpr);
+      const img = wordOf(this.word, dpr);
+      const at = this.place(img, stage, band, dpr);
       const k = clamp(age / POP, 0, 1);
       const good = this.grade !== 'MISS';
-      const s = Math.min(1, (Math.min(WIDEST, band.maxWidth) * dpr) / img.width) * (calm ? 1 : 0.4 + 0.6 * easeOutBack(k, good ? 3.6 : 2.2));
+      const s = at.s * (calm ? 1 : 0.4 + 0.6 * easeOutBack(k, good ? 3.6 : 2.2));
       const shudder = this.grade === 'MISS' && !calm ? Math.sin(age * 50) * 4 * Math.max(0, 1 - age * 4) : 0;
       ctx.globalAlpha *= clamp(0.3 + age / 0.05, 0, 1) * (1 - out);
-      ctx.translate(band.x + shudder, band.y - out * 4);
+      ctx.translate(at.x + shudder, band.y - out * 4);
       // a good word leans into its punch and straightens; for an instant it is white hot
       if (good && !calm) ctx.rotate(-0.09 * (1 - easeOutCubic(clamp(age / 0.18, 0, 1))));
       ctx.scale(s / dpr, s / dpr);
@@ -205,9 +220,11 @@ export class GradeWord {
     if (!this.grade) return;
     if (this.sub && row !== null && this.age < this.subLife) out.push({ text: this.sub, x: stage.geode.x - this.box.w / 2, y: row - SUB_H / 2, w: this.box.w, h: SUB_H });
     if (!this.up || this.grade === 'GOOD') return;
-    const img = wordOf(this.grade, this.dpr || 1);
-    const k = Math.min(1, (Math.min(WIDEST, band.maxWidth) * this.dpr) / img.width) / this.dpr;
-    out.push({ text: LOOKS[this.grade].text, x: band.x - (img.width * k) / 2, y: band.y - (img.height * k) / 2, w: img.width * k, h: img.height * k });
+    const dpr = this.dpr || 1;
+    const img = wordOf(this.word, dpr);
+    const { x, s } = this.place(img, stage, band, dpr);
+    const k = s / dpr;
+    out.push({ text: LOOKS[this.word].text, x: x - (img.width * k) / 2, y: band.y - (img.height * k) / 2, w: img.width * k, h: img.height * k });
   }
 }
 
