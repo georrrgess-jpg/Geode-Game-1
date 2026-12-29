@@ -329,6 +329,7 @@ export const shelfSheet: SheetFactory = (ctx) => {
     node.className = `cb-row${full ? ' is-full' : ''}${away ? ' is-away' : ''}`;
     node.dataset.testid = `shelf-row-${tier}`;
     node.dataset.tier = String(tier);
+    node.style.setProperty('--place', place.accent);
     const head = el('header', 'cb-head', `<h3>${place.place}</h3>`);
     head.appendChild(full && claimed(tier) ? el('p', 'cb-plate', `${percent(SHELF_BONUS)}<small>coins</small>`) : el('p', 'cb-next', away ? 'Next' : ''));
     const bay = el('div', 'cb-bay');
