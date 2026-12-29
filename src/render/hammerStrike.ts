@@ -435,7 +435,7 @@ function sprays(ctx: Ctx, x: number, y: number, r: number, t: number, n: number,
 
 /** Dust that rolls away to both sides, low over the stone. */
 function dust(ctx: Ctx, x: number, y: number, r: number, t: number, n: number, color: string, one = 0): void {
-  const life = 0.5;
+  const life = 0.34; // gone before the rock opens
   if (t >= life) return;
   const img = puffSprite(color);
   for (let i = 0; i < n; i++) {
@@ -787,7 +787,7 @@ function drawContact(ctx: Ctx, x: number, y: number, r: number, t: number): void
     }
     return;
   }
-  dust(ctx, x, y + r * 0.04, r * force, t, fine ? 6 : 4, SMOKE);
+  dust(ctx, x, y + r * 0.04, r * force, t, fine ? 5 : 4, SMOKE);
   // the ring runs out over the shoulder of the rock, tilted with it
   const out = easeOutCubic(clamp(t / 0.26, 0, 1));
   if (t < 0.26) {
