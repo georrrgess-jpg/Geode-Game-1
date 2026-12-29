@@ -728,8 +728,293 @@ def moonballerina_extra(only):
         turning('moonballerina', lambda a: moonballerina(14 + a, True), [i * 45 for i in range(8)])
 
 
-CAST = {'dragonsmith': dragonsmith, 'moonballerina': moonballerina}
-EXTRAS = {'dragonsmith': dragonsmith_extra, 'moonballerina': moonballerina_extra}
+# ---------------------------------------------------------------- the night writer: quill, all ink and starlight
+def nightly(rim='#7CE0FF', glow_=0.5, seed=1.0):
+    """Ink with a night sky in it: dark clouds, a few stars, and an edge that holds the light."""
+    m = K.mat('#120E38', metal=0.2, rough=0.24, coat=0.9)
+    nodes, links, p = K._nodes(m)
+    co = L._coords(nodes, links, (1, 1, 1))
+    tex = nodes.new('ShaderNodeTexNoise')
+    tex.inputs['Scale'].default_value = 1.5 * seed
+    tex.inputs['Detail'].default_value = 5
+    tex.inputs['Distortion'].default_value = 1.1
+    links.new(co, tex.inputs['Vector'])
+    sky = K._ramp_node(nodes, [(0.34, '#0A0826'), (0.5, '#231A6C'), (0.62, '#5232BE'), (0.74, '#2E9CC8')])
+    links.new(tex.outputs['Fac'], sky.inputs['Fac'])
+    lw = nodes.new('ShaderNodeLayerWeight')
+    lw.inputs['Blend'].default_value = 0.32
+    edge = K._ramp_node(nodes, [(0.3, '#000000'), (0.95, rim)])
+    links.new(lw.outputs['Facing'], edge.inputs['Fac'])
+    st = nodes.new('ShaderNodeTexVoronoi')
+    st.inputs['Scale'].default_value = 5.5
+    links.new(co, st.inputs['Vector'])
+    dots = K._ramp_node(nodes, [(0.0, '#FFFFFF'), (0.13, '#E8F4FF'), (0.19, '#000000')])
+    links.new(st.outputs['Distance'], dots.inputs['Fac'])
+    a = L._mix(nodes, links, sky.outputs['Color'], edge.outputs['Color'], 1.0, 'ADD')
+    b = L._mix(nodes, links, a, dots.outputs['Color'], 1.0, 'ADD')
+    links.new(a, p.inputs['Base Color'])
+    links.new(b, p.inputs['Emission Color'])
+    p.inputs['Emission Strength'].default_value = glow_
+    return m
+
+
+INKY = ['#0C0A2C', '#1A1458', '#3A28A0', '#5A50E0', '#6CC4FF', '#E4FBFF']
+
+
+def nfeather(path, w, mat, colors=INKY, thick=0.3, spine=None, n=34):
+    """A feather whose tip is already light."""
+    K.loft(path, [w * k for k in (0.25, 0.8, 1.0, 0.98, 0.78, 0.08)], [w * thick * k for k in (0.4, 0.9, 1.0, 0.9, 0.7, 0.1)], mat, n=n, sides=16, power=1.25, colors=colors,
+           cross=lambda u, a: (1 + 0.045 * math.sin(u * 62), 1))
+    if spine:
+        q = K.spline(path, 12)
+        tube([(p.x, p.y - w * thick * 0.96, p.z) for p in q[1:]], 0.55, spine, radii=[1.4 - i * 0.1 for i in range(11)], res=3)
+
+
+def script(seed, long, m, h=7.0, r=1.0):
+    """One line of a hand nobody can read, and everybody thinks he nearly can."""
+    rnd = random.Random(seed)
+    pts, x = [], 0.0
+    while x < long:
+        kind, k = rnd.randrange(4), rnd.uniform(0.8, 1.15)
+        tall = h * (k * (1.5 if kind == 1 else 0.8))
+        low = -h * 0.75 if kind == 2 else 0
+        w = rnd.uniform(3.6, 5.4)
+        pts += [(x, 0, 0.4), (x + w * 0.75, 0, tall * 0.65), (x + w * 0.42, 0, tall), (x + w * 0.2, 0, tall * 0.5), (x + w * 0.5, 0, low), (x + w * 0.9, 0, 0.2)]
+        x += w
+    pts.append((x + 6, 0, 2.6))
+    return tube(pts, r, m, radii=[0.55 + 0.6 * abs(math.sin(i * 1.7)) for i in range(len(pts))], res=5)
+
+
+def nib(m_, dark):
+    """The golden nib at the origin, point down."""
+    leaf([(0, -15), (2.0, -9), (3.4, -2), (2.6, 3), (-2.6, 3), (-3.4, -2), (-2.0, -9)], [(0, 1), (0, -7)], m_, 1.7)
+    ball(1, dark, at=(0, -1.9, -2.6), scale=(0.9, 0.5, 0.9), detail=3)
+    tube([(0, -1.9, -3), (0, -0.6, -13)], 0.35, dark)
+
+
+def phantomquill():
+    f = start(26)
+    fc = Face()
+    fc.blush = rig.material('blush', '#B08CFF', rough=0.6, emit='#9C70FF', emit_strength=0.3)
+    sky, sky2 = nightly(), nightly('#C49CFF', 0.6, 1.4)
+    fe = K.vcol(rough=0.28, metal_=0.15, coat=0.7, emit=0.42)
+    lit = K.vcol(rough=0.3, coat=0.4, emit=0.8)
+    silver = worked('#505A84', '#CBD6F0', '#F4F8FF', '#FFFFFF', metal=1, rough=0.13, coat=0.5, wear=0.7, dirt=0.75, soot='#0C0A2C')
+    gold = worked('#7A4410', '#F6BC50', '#FFDE8A', '#FFF8DC', metal=1, rough=0.14, coat=0.4, wear=0.8, dirt=0.55)
+    pale = worked('#9488C8', '#EAE4FF', '#FFFFFF', '#FFFFFF', rough=0.5, coat=0.35, wear=0.1, dirt=0.5, soot='#1C1450')
+    satin = worked('#3A0E5C', '#8A34C4', '#C678F4', '#F4D0FF', rough=0.3, coat=0.6, relief='fine', strength=0.12, wear=0.3, dirt=0.7, soot='#12041E')
+    beak = worked('#8A5614', '#FFC95A', '#FFE59A', '#FFFBE0', metal=0.35, rough=0.15, coat=0.9, wear=0.4, dirt=0.4)
+    iris = rig.gem('iris', '#22C4F4', glow=1.0)
+    star = glow('#E8F8FF', 1.5)
+    halo = K.fresnel('#5CB4F4', '#FFFFFF', emit=0.5, rough=0.1, metal_=0.2, blend=0.4, mid='#B4E8FF')
+    HEAD = dict(at=(1, 0, 72), rot=(-3, 0, 10))
+    for n, a, ln, y in (('tailsC', 118, 66, 20), ('tailsB', 146, 62, 18), ('tails', 132, 80, 16)):
+        with f.part(n, (-8, 14, 35), flat=True):
+            r = math.radians(a)
+            c, s_ = math.cos(r), math.sin(r)
+            bend = lambda k, q: (-6 + ln * k * c - q * s_, y, 34 + ln * k * s_ * 0.98 + q * c)  # noqa: E731
+            nfeather([bend(0, 0), bend(0.3, 1.5), bend(0.55, 0.6), bend(0.8, -2.5), bend(0.93, -5), bend(1.05, -9)], 8.6, fe, spine=silver)
+            p = bend(0.78, -2.2)
+            crescent(4.6, 0, 1.8, glow('#FFF0B8', 0.9), gold, at=(p[0], p[1] - 3.4, p[2]), rot=(0, 90 - a, 0), thick=1.2)
+    # a cloak cut from the night, its hem already going up in ink; what hangs before him is a part of its own
+    def hem(v):
+        return 3 + 5.5 * abs(math.sin(v * math.pi * 4.5)) + 3 * math.sin(v * 9)
+
+    def cl(u, v):
+        a = math.radians(-147 + 294 * v) + math.pi / 2       # open to the front
+        wave = math.sin(v * math.pi * 9) * 2.6 * u
+        rx, ry = 13 + 21 * u ** 0.85 + wave, 11 + 14 * u ** 0.85 + wave
+        return (rx * math.cos(a), 3 + ry * math.sin(a), 58 - (58 - hem(v)) * u), None
+
+    def cloth(v0, v1, edges):
+        at_ = lambda u, v: cl(u, v0 + (v1 - v0) * v)  # noqa: E731
+        ob = K.surface(26, 90, at_, sky, wrap=False)
+        so = ob.modifiers.new('s', 'SOLIDIFY')
+        so.thickness = 1.0 * U
+        K.surface(26, 90, lambda u, v: ((lambda p: (p[0] * 0.955, p[1] * 0.93 + 0.2, p[2]))(at_(u, v)[0]), None), satin, wrap=False)
+        tube([at_(1, i / 50)[0] for i in range(51)], 0.9, silver, res=3)
+        for v in edges:
+            tube([cl(u / 12, v)[0] for u in range(13)], 1.3, silver, res=3)
+    with f.part('cloak', (0, 6, 54)):
+        cloth(0.1, 0.9, ())
+    with f.part('collar', (0, 8, 56)):
+        def co_(u, v):
+            a = math.radians(-122 + 244 * v) + math.pi / 2
+            pts = 0.5 + 0.5 * abs(math.cos(v * math.pi)) ** 0.7
+            r_ = 14 + 21 * u ** 1.3
+            return (r_ * math.cos(a) * 1.08, 4 + r_ * 0.8 * math.sin(a), 53 + 25 * u * pts), None
+        ob = K.surface(14, 60, co_, satin, wrap=False)
+        so = ob.modifiers.new('s', 'SOLIDIFY')
+        so.thickness = 1.2 * U
+        tube([co_(1, i / 40)[0] for i in range(41)], 1.1, silver, res=3)
+    with f.part('wispB', (0, 6, 14)):
+        for pts, w in (([(-8, 6, 20), (-24, 8, 10), (-40, 8, 9), (-50, 8, 18), (-46, 7, 27), (-39, 7, 24)], 6), ([(8, 8, 18), (24, 8, 9), (38, 6, 7), (47, 5, 13), (45, 5, 20)], 5)):
+            K.loft(pts, [w, w, w * 0.8, w * 0.55, w * 0.35, 0.2], [w * 0.8, w * 0.8, w * 0.6, w * 0.45, w * 0.3, 0.2], lit, n=44, sides=16,
+                   colors=['#100C38', '#241A70', '#4A3CC8', '#5CA8F8', '#C8F4FF'])
+    with f.part('wispA', (0, 0, 26)):
+        # where feet would be there is ink, and it writes on the bench as it goes
+        K.loft([(0, 0, 32), (-3, -1, 20), (3, -2, 10), (12, -5, 4.4), (24, -9, 4), (30, -11, 9), (25, -11, 13), (21, -11, 10)], [16, 14, 10, 7, 5, 3.6, 2.4, 0.4], [14, 12, 9, 5.4, 3.8, 3, 2, 0.4],
+               lit, n=70, sides=26, colors=['#0E0A30', '#161048', '#2A1E84', '#4A40CC', '#5C9CF4', '#8CDCFF', '#E0FAFF'])
+        K.loft([(-4, -4, 18), (-14, -8, 9), (-26, -11, 5), (-34, -12, 9), (-31, -12, 15), (-26, -12, 13)], [6, 6.4, 5, 3.4, 2.2, 0.3], [5, 5.4, 4, 3, 2, 0.3], lit, n=44, sides=18,
+               colors=['#161048', '#2A1E84', '#4A40CC', '#64B0F8', '#D0F6FF'])
+        rnd = random.Random(8)
+        for i in range(9):
+            ball(rnd.uniform(0.6, 1.2), star, at=(rnd.uniform(-10, 12), -15 + 0.3 * i, rnd.uniform(9, 28)), detail=2)
+    with f.part('body', (0, 0, 26), under=('head',)):
+        ball(1, sky, at=(0, 1, 38), scale=(19, 17.6, 19.5))
+        for z, n in ((47, 9), (40, 11), (33, 11), (26, 9)):
+            q = math.sqrt(max(0.05, 1 - ((z - 38) / 19.5) ** 2))
+            for i in range(n):
+                a_ = math.radians(-80 + 160 * (i + 0.5 * (z % 2)) / n)
+                ball(1, sky2, at=(19.4 * q * math.sin(a_), 1 - 18 * q * math.cos(a_), z), scale=(3.8, 1.3, 5.4), rot=(9 - 50 * (z - 38) / 19.5, 0, math.degrees(a_)), detail=4)
+        # a poet's shirt front, three frills deep
+        for i, (z, w, y) in enumerate(((27, 9.0, -14.0), (34, 10.0, -15.6), (41, 10.4, -15.4), (47.6, 9.4, -13.6))):
+            K.surface(6, 40, lambda u, v, z=z, w=w, y=y: ((w * (2 * v - 1) * (0.55 + 0.45 * u), y - 1.0 - 3.0 * u + 7.5 * (2 * v - 1) ** 2 + 1.5 * u * math.sin(v * math.pi * 7), z + 3 - 8.4 * u - 1.6 * u * abs(2 * v - 1) ** 2), None), pale, wrap=False).modifiers.new('s', 'SOLIDIFY').thickness = 0.9 * U
+        # the clasp of the cloak: a moon and its star on a chain
+        tube([(-14, -8, 50), (-7, -16.4, 47.6), (0, -19.4, 46.6), (7, -16.4, 47.6), (14, -8, 50)], 1.1, silver)
+        crescent(6.2, 0, 2.5, moonstuff(), gold, at=(-0.4, -20.6, 46), rot=(0, 24, 0), thick=1.8)
+        star5(2.6, rig.gem('st', '#7CE8FF', glow=1.0), (1.6, -21.6, 46.4), thick=1.4)
+    with f.part('cloakF', (0, -4, 56), under=('head',)):
+        cloth(0.0, 0.21, (0.0,))
+        cloth(0.79, 1.0, (1.0,))
+    with f.part('wingL', (-15, -2, 49)):
+        def back_wing():
+            for a, ln in ((-126, 34), (-108, 38), (-90, 35), (-72, 28)):
+                r = math.radians(a)
+                nfeather([(k * ln * math.cos(r), 0.02 * a, k * ln * math.sin(r) + 3 * k * k) for k in (0, 0.25, 0.5, 0.75, 0.9, 1)], 5.8, fe)
+            ball(1, sky2, at=(0, -1, -4), scale=(7.4, 5, 9))
+        turned(back_wing, at=(-17, -4, 49), rot=(0, 26, 0))
+    with f.part('jaw', (8, -18, 64)):
+        turned(lambda: (tube([(0, -13, -11.6), (0, -25, -13.4), (0, -35, -14.4)], 4.2, beak, radii=[1.1, 0.85, 0.12]),
+                        tube([(0, -15, -9.8), (0, -29, -11.2)], 3.0, fc.tongue, radii=[1, 0.2])), **HEAD)
+    with f.part('head', (0, 0, 55)):
+        def head():
+            ball(1, sky, scale=(21.4, 19.4, 19.4))
+            # crest: five plumes thrown back, light at their ends
+            for x, a, ln in ((-13, 152, 19), (-8, 136, 27), (-1, 120, 33), (6, 104, 27), (11, 88, 19)):
+                r = math.radians(a)
+                nfeather([(x + k * ln * math.cos(r), 3, 13 - abs(x) * 0.3 + k * ln * math.sin(r) - 6 * k * k) for k in (0, 0.25, 0.5, 0.75, 0.9, 1)], 4.6, fe, thick=0.5)
+            for s in (-1, 1):
+                ball(1, pale, at=(s * 8.6, -9.0, -4.0), scale=(9.0, 9.4, 8.6))
+                ball(1, fc.blush, at=(s * 14.8, -14.4, -5.4), scale=(3.0, 1.6, 2.2), rot=(0, 0, s * 38))
+            tube([(0, -13, -7.0), (0, -23, -6.6), (0, -33, -9.2), (0, -41, -15.4)], 6.0, beak, radii=[1.14, 0.98, 0.64, 0.05])
+            for s in (-1, 1):
+                ball(1, fc.ink, at=(s * 4.0, -20.6, -4.0), scale=(0.9, 1.5, 0.7), detail=3)
+            fc.eye(-9.4, -14.4, 5.0, 7.6, 9.8, iris, look=0.24)
+            tube([(-17.4, -11.4, 16.4), (-10, -16.6, 18.6), (-3.4, -17.6, 15.2)], 1.7, sky2, radii=[0.4, 1.2, 0.6])
+
+            def mask():
+                # half a mask of silver: a moon round the eye, wings of filigree, a star at its corner
+                fc.eye(0, 0.2, 0, 7.9, 9.4, iris, look=0.1)
+                ring = K.ring_plate([(12.6 * math.cos(math.tau * i / 48) * 1.0, 13.8 * math.sin(math.tau * i / 48)) for i in range(48)],
+                                    [(8.6 * math.cos(math.tau * i / 48), 10.0 * math.sin(math.tau * i / 48)) for i in range(48)], 2.6, silver, at=(0, -1.6, 0))
+                assert ring
+                for a, r_ in ((24, 21), (48, 24), (72, 20)):
+                    q = math.radians(a)
+                    turned(lambda r_=r_: leaf([(0, r_ - 11), (2.6, 4), (1.8, 0), (-1.8, 0), (-2.6, 4)], [(0, 5)], halo, 1.4), at=(11.4 * math.cos(q), -1.6, 12.4 * math.sin(q)), rot=(0, 90 - a, 0))
+                for a in range(150, 330, 30):
+                    q = math.radians(a)
+                    ball(1.1, rig.gem('dot', '#7CE8FF', glow=0.9), at=(10.6 * math.cos(q), -3.4, 11.9 * math.sin(q)), detail=3)
+                star5(3.6, gold, (9.4, -4.4, 11.0), rot=(0, 14, 0), thick=1.6)
+            turned(mask, at=(10.8, -14.6, 5.6), rot=(0, 0, 16))
+        turned(head, **HEAD)
+    with f.part('lids', (-6, -16, 85)):
+        turned(lambda: (fc.lid(-9.4, -14.4, 5.0, 7.6, 9.8, sky, glow('#BDEBFF', 0.9), 1.4),
+                        turned(lambda: fc.lid(0, 0.2, 0, 7.9, 9.4, sky, glow('#BDEBFF', 0.9), 1.5), at=(10.8, -14.6, 5.6), rot=(0, 0, 16))), **HEAD)
+    moonf = K.vcol(rough=0.35, coat=0.4, emit=0.22)
+    PEN = dict(at=(45, -20, 42), rot=(0, -9, 0))
+    with f.part('pen', (45, -20, 42)):
+        # the pen: one feather of the moon, and a nib of gold
+        def pen():
+            tube([(0, 0, -12), (0, 0, 8)], 1.7, silver, radii=[1.0, 0.8])
+            torus(2.4, 0.9, gold, at=(0, 0, -11))
+            torus(2.2, 0.8, gold, at=(0, 0, 6))
+            turned(lambda: nib(gold, rig.material('ink', '#14103C', rough=0.2)), at=(0, 0, -15))
+            path = [(0, 0, 6), (-2.5, 0, 17), (-2.6, 0, 30), (2, 0, 43), (7, 0, 50), (15, 0, 55)]
+            K.loft(path, [1.2, 6.4, 8.2, 8.4, 6.8, 0.5], [0.8, 1.8, 2, 1.9, 1.5, 0.2], moonf, n=70, sides=18, power=1.3, colors=['#5A5CE0', '#8CA8F4', '#D8E4FF', '#F4F8FF', '#A8E4FF', '#FFFFFF'],
+                   cross=lambda u, a: (1 + 0.07 * math.sin(u * 88) + (-0.3 if 0.42 < u < 0.46 and math.cos(a) > 0 else 0), 1))
+            q = K.spline(path, 12)
+            tube([(p.x, p.y - 1.9, p.z) for p in q[:11]], 0.7, silver, radii=[1.4 - i * 0.1 for i in range(11)], res=3)
+        turned(pen, **PEN)
+    with f.part('wingR', (16, -4, 50)):
+        def front_wing():
+            for a, ln, w in ((-50, 27, 5.0), (-32, 31, 5.2), (-14, 31, 5.2), (4, 26, 4.6)):
+                r = math.radians(a)
+                nfeather([(k * ln * math.cos(r), a * 0.02 - 1, k * ln * math.sin(r) + 5 * k * k) for k in (0, 0.25, 0.5, 0.75, 0.9, 1)], w, fe, spine=silver)
+            for i, a in enumerate((-52, -34, -16, 2, 20)):
+                q = math.radians(a)
+                ball(1, sky2, at=(11 * math.cos(q), -1.8, 11 * math.sin(q) - 1), scale=(5.4, 2.6, 3.6), rot=(0, -a, 0), detail=4)
+            ball(1, sky2, at=(0, -3, 0), scale=(8.6, 4.6, 8))
+        turned(front_wing, at=(15, -9, 49), rot=(0, 0, 14))
+    a = math.radians(-9)
+    f.point('tip', (45 - 30 * math.sin(a), -20, 42 - 30 * math.cos(a)))
+    return f
+
+
+def phantomquill_extra(only):
+    want = lambda n: not only or n in only  # noqa: E731
+    ink = lambda c='#9CE8FF', e=1.7: glow(c, e)  # noqa: E731
+
+    def book():
+        # the book he comes out of: it lies open and leans to the reader, and its middle is lit from below
+        cover = worked('#1A0E48', '#3A2490', '#6448D0', '#B8A4FF', rough=0.35, coat=0.6, relief='fine', strength=0.2, wear=0.5, dirt=0.6, soot='#060418')
+        gold = worked('#7A4410', '#F6BC50', '#FFDE8A', '#FFF8DC', metal=1, rough=0.14, coat=0.4, wear=0.8, dirt=0.55)
+        leafy = K.noisy(K.mat('#FFF2D2', rough=0.7), [(0.3, '#F0D8A4'), (0.6, '#FFF6E0')], scale=1.4, detail=5, emit=0.1)
+        edge = worked('#A8824C', '#E8CC94', '#FFE8BC', '#FFF6DC', rough=0.6, relief='brushed', strength=0.5, dirt=0.4)
+        dark, lit = rig.material('dk', '#2C1C74', rough=0.4), ink('#6CD4FF', 1.3)
+
+        def flat_():
+            box(132, 80, 4, cover, at=(0, 0, 2), bevel=2)
+            for sx in (-1, 1):
+                for sy in (-1, 1):
+                    box(15, 14, 5.4, gold, at=(sx * 60, sy * 34.6, 2.2), bevel=1.8)
+
+                def page(u, v, sx=sx, top=0.0):
+                    return (sx * (1.2 + 60 * u), -36 + 72 * v, 5 + 9 * math.sin(min(1, u * 1.25) * math.pi * 0.5) * (1 - 0.55 * u * u) + top), None
+                K.surface(30, 8, page, leafy, wrap=False)
+                for q in range(5):   # the leaves below it, seen at the edge
+                    tube([page(i / 20, 0, top=-1.1 * q - 0.6)[0] for i in range(21)], 0.62, edge, res=2)
+                    tube([(sx * 61.2, y, 9.0 - 1.1 * q - 0.6) for y in (-36, 36)], 0.62, edge, res=2)
+                for k in range(6):
+                    y = 26 - k * 10
+                    rnd = random.Random(k * 7 + sx)
+                    x, end = 9.0, 54 - (14 if k == 5 else rnd.uniform(0, 7))
+                    pts = []
+                    while x < end:
+                        up = 2.6 * (1 if len(pts) % 2 else -1) * rnd.uniform(0.5, 1.2)
+                        u = (x if sx > 0 else 61 - x) / 60
+                        pp = page(max(0.05, min(0.97, u)), (y + up + 36) / 72)[0]
+                        pts.append((pp[0], pp[1], pp[2] + 0.5))
+                        x += 1.9
+                    tube(pts, 0.75, lit if k in (1, 4) else dark, res=3)
+            tube([(0, -37, 5.4), (0, 37, 5.4)], 2.2, ink('#D8F6FF', 2.2))
+            K.loft([(0, -36, 6), (1, -44, 3), (-2, -50, -5), (1, -53, -13)], [2.6, 2.6, 2.8, 3.2], [0.5] * 4, worked('#5A1486', '#B050F0', '#DC98FF', '#FFFFFF', rough=0.3, coat=0.5), n=30, sides=8)
+        turned(flat_, at=(0, 0, 24), rot=(33, 0, 0))
+
+    def page_():
+        m = K.vcol(rough=0.6, emit=0.35)
+        K.loft([(-15, 0, 44), (-8, 3, 49), (2, 0, 50), (10, -3, 48), (17, 0, 53)], [20, 21, 21, 21, 20], [0.5] * 5, m, n=40, sides=12, power=6, normal=(0, 1, 0), colors=['#C8B4F0', '#FFF2D4', '#FFFAEC', '#F4E2F4', '#B8D8FF'])
+        for k in range(4):
+            turned(lambda k=k: script(20 + k, 20, rig.material('i', '#3A20A0', rough=0.4), 2.6, 0.5), at=(-11, -3.2, 60 - k * 7), rot=(0, -4, 0))
+    LINES = {'scriptA': (4, 34, '#8CE4FF'), 'scriptB': (11, 28, '#C8A8FF'), 'scriptC': (23, 24, '#FFE6A0')}
+    if want('book'):
+        shot_('phantomquill', 'book', book, px=2.9)
+    if want('page'):
+        shot_('phantomquill', 'page', page_, px=3, line=0.8)
+    for n, (seed, long, c) in LINES.items():
+        if want(n):
+            shot_('phantomquill', n, lambda: turned(lambda: script(seed, long, ink(c, 1.05), 8.4, 0.72), at=(0, 0, 60)), px=3.4, line=0, joint=(0, -60))
+
+    def spark():
+        extrude(B.star_points(7, 1.1, 4), 1.4, ink('#FFFFFF', 1.6), at=(0, 0, 60), bevel=0.3)
+        ball(1.9, ink('#BFE8FF', 1.4), at=(0, 0, 60), detail=3)
+    for n in ('starA', 'starB'):
+        if want(n):
+            shot_('phantomquill', n, spark, px=4, line=0, joint=(0, -60))
+
+
+CAST = {'dragonsmith': dragonsmith, 'moonballerina': moonballerina, 'phantomquill': phantomquill}
+EXTRAS = {'dragonsmith': dragonsmith_extra, 'moonballerina': moonballerina_extra, 'phantomquill': phantomquill_extra}
 
 
 SOFT = {'moonballerina_head': 76, 'moonballerina_moon': 60, 'moonballerina_mirror': 60}
