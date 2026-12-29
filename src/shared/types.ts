@@ -963,6 +963,8 @@ export interface GeodeDebug {
   grantLook(id: string, wear?: boolean): void;
   /** So many opens go into the buddy capsule: 5 fill the first one. */
   grantCapsule(opens?: number): void;
+  /** The full capsule opens now. */
+  openCapsule?(): void;
   listLooks(): Array<{ id: string; buddy: BuddyId; rarity: string; owned: boolean; worn: boolean }>;
   listBuddies(): Array<{ id: BuddyId; owned: boolean; rocks: number; module: boolean }>;
 }
