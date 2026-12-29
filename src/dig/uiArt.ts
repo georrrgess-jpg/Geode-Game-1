@@ -51,6 +51,11 @@ const RELIC_ART: Record<string, string> = {
   flint: 'bolt', echo: 'star', resin: 'drop', gemnose: 'gem', wind: 'feather', lens: 'eye', powder: 'bomb',
   lodestone: 'magnet', fang: 'skull', daredevil: 'clover', vein: 'crown',
 };
+/** The name of a relic's picture, for the canvas. */
+export const relicArt = (id: RelicId): string => {
+  const name = `relic-${RELIC_ART[id] ?? 'gem'}`;
+  return SAME[name] ?? `dig/${name}`;
+};
 export const relicImg = (id: RelicId, cls = 'ico'): string => digImg(`relic-${RELIC_ART[id] ?? 'gem'}`, cls);
 
 const GEAR_ART: Record<Exclude<GearId, 'lamp'>, string> = { picks: 'pick', satchel: 'satchel', rope: 'relic-rope', assay: 'relic-scales' };

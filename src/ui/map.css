@@ -1,11 +1,14 @@
 /* The Journey, tab Places: islands on a winding path up one mountain, and the card of the one that was tapped.
-   Then the Prestige page. Two things move at most: the island you are on and the next one. */
+   Then the Prestige page. What moves is moved by transform and opacity alone: the island you are on
+   and the next one, the pin, a light on the way, the clouds. */
 .jp { background: #5fb2de; }
 .jp-scroll { flex: 1 1 0; scrollbar-width: none; }
 .jp-scroll::-webkit-scrollbar { display: none; }
 /* the sky of the summit picture, paler down to the valley; far clouds drift in it on both sides of the mountain */
 .jp-world { position: relative; overflow: hidden; overflow: clip; background: linear-gradient(180deg, #5fb2de 0, #a5d6e8 15%, #74bfe6 34%, #8fd0ec 60%, #c6ecee 84%, #dff3d4 100%); }
 .jp-far { position: absolute; width: 190px; height: 95px; background: var(--cloud) center / contain no-repeat; opacity: 0.5; }
+.jp-world > .jp-far { animation: jp-drift 26s ease-in-out infinite alternate; }
+@keyframes jp-drift { from { translate: -14px 0; } to { translate: 14px 0; } }
 .jp-hill { position: absolute; top: 0; left: 0; width: 390px; height: 100%; background: center / 100% 100% no-repeat; transform-origin: 0 0; }
 /* a belt of the mountain: its land from above, in the shade at both flanks and under the belt above */
 .jp-belt { position: absolute; left: 0; width: 390px; }
@@ -13,6 +16,8 @@
 .jp-belt::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255, 250, 225, 0.3) 0, rgba(255, 250, 225, 0) 34px, rgba(30, 14, 30, 0) 60%, rgba(30, 14, 30, 0.42)), linear-gradient(90deg, rgba(255, 246, 214, 0.12), rgba(30, 14, 30, 0) 30%, rgba(30, 14, 30, 0) 62%, rgba(30, 14, 30, 0.5)); }
 .jp-rim { position: absolute; width: 75px; transform-origin: 0 0; background: var(--cliff, none) 0 0 / 75px 300px repeat-y, color-mix(in srgb, var(--land) 62%, #fff); background-blend-mode: multiply; -webkit-mask: var(--rim, linear-gradient(transparent, transparent)) 0 0 / 75px 300px repeat-y; mask: var(--rim, linear-gradient(transparent, transparent)) 0 0 / 75px 300px repeat-y; }
 .jp-cloud { position: absolute; height: 78px; background: var(--strip1, radial-gradient(closest-side, #f4ead8 60%, transparent)) center / 100% 100% no-repeat; }
+.jp-cloud { animation: jp-drift 19s ease-in-out infinite alternate; }
+.jp-cloud.k1 { animation-duration: 23s; animation-direction: alternate-reverse; }
 .jp-cloud.k1 { background-image: var(--strip2, radial-gradient(closest-side, #f4ead8 60%, transparent)); }
 .jp-way, .jp-isles { position: absolute; top: 0; left: 0; }
 .jp-isles { right: 0; }
@@ -21,6 +26,10 @@
 .jp-way .w-kerb { stroke: #d79a3a; stroke-width: 20; }
 .jp-way .w-bed { stroke: #ddcfb2; stroke-width: 14; }
 .jp-way .w-lit { stroke: #ffb62e; stroke-width: 14; }
+.jp-way .w-glow { stroke: rgba(255, 214, 90, 0.4); stroke-width: 42; }
+.jp-way .w-shine { stroke: #fff3b4; stroke-width: 4; opacity: 0.9; }
+.jp-lane { position: absolute; top: 0; left: 0; pointer-events: none; }
+.jp-light { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; background: radial-gradient(closest-side, #fff 14%, rgba(255, 246, 190, 0.95) 28%, rgba(255, 214, 90, 0.55) 52%, transparent); opacity: 0; }
 .jp-way .w-dots { stroke: rgba(90, 48, 14, 0.35); stroke-width: 12; stroke-dasharray: 2 13; stroke-linecap: butt; }
 
 /* ---------------------------------------------------------------- an island */
@@ -35,11 +44,19 @@
 .jp-label { left: 50%; bottom: -5px; display: flex; flex-direction: column; align-items: center; gap: 0; width: max-content; max-width: 158px; translate: -50% 0; padding: 2px 10px 3px; border-radius: 10px; background: rgba(42, 21, 10, 0.86); box-shadow: 0 1px 0 rgba(255, 224, 170, 0.28), 0 2px 5px rgba(20, 8, 2, 0.35); }
 .jp-label b { font-family: var(--display); font-weight: 400; font-size: var(--t13); line-height: 1.2; white-space: nowrap; }
 .jp-isle.is-picked .jp-label { background: var(--parchment); color: var(--parchment-ink); }
+.jp-isle.is-here .jp-label, .jp-isle.is-here.is-picked .jp-label { background: linear-gradient(180deg, #ffe7a4, #e3a83c 60%, #b9771d); box-shadow: inset 0 0 0 1px rgba(120, 66, 8, 0.65), 0 0 0 1.5px var(--line), 0 3px 5px rgba(20, 8, 2, 0.5); color: #2b1409; }
+.jp-price { display: flex; align-items: center; gap: 3px; margin: 1px 0 1px; padding: 1px 8px 2px 5px; border-radius: 6px; background: linear-gradient(180deg, #ffe7a4, #e3a83c 60%, #b9771d); box-shadow: inset 0 0 0 1px rgba(120, 66, 8, 0.65); color: #2b1409; font: 400 var(--t13)/1.1 var(--display); white-space: nowrap; }
+.jp-price .ico { width: 13px; height: 13px; }
 .jp-stars { display: flex; }
 .jp-stars .ico { width: 14px; height: 14px; }
 .jp-isle.is-here { z-index: 3; }
 .jp-isle.is-next { z-index: 2; }
 .jp-pin { position: absolute; left: 50%; top: -12px; width: 34px; margin-left: -17px; filter: drop-shadow(0 4px 2px rgba(20, 8, 2, 0.45)); }
+.jp-pin { animation: jp-bob 1.9s ease-in-out infinite; }
+.jp-pin::before { content: ''; position: absolute; left: 50%; top: 35%; width: 104px; height: 104px; margin: -52px 0 0 -52px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 240, 170, 1) 26%, rgba(255, 190, 70, 0.75) 52%, rgba(255, 150, 60, 0)); animation: jp-glow 1.9s ease-in-out infinite; }
+@keyframes jp-bob { 50% { transform: translateY(-7px); } }
+@keyframes jp-glow { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+.jp-pin svg { position: relative; }
 .jp-pin svg { display: block; width: 100%; }
 /* they stand on the ground, so they breathe from the foot instead of hovering */
 .jp-art { transform-origin: 50% 86%; }
@@ -55,14 +72,14 @@
 .jp-ring svg { display: block; width: 100%; height: 100%; }
 .jp-ring ellipse { fill: none; stroke: rgba(42, 16, 6, 0.6); stroke-width: 6; }
 .jp-ring .r-fill { stroke: #ffc83d; stroke-width: 4.5; stroke-linecap: round; stroke-dasharray: 0 200; }
-.jp-isle.is-next .jp-pic { filter: saturate(0.85); }
 /* beyond it: mist, and the dark shape of the one new thing */
-.jp-isle.is-far .jp-pic { opacity: 0; }
+.jp-isle.is-far .jp-pic { filter: brightness(0.3) saturate(0.55); }
+.jp-isle.is-next .jp-pic { filter: brightness(0.72) saturate(0.8); }
 .jp-mist { inset: 6px -14px 16px; }
-.jp-mist i { position: absolute; width: 120px; height: 60px; background: var(--cloud) center / contain no-repeat; opacity: 0.86; }
+.jp-mist i { position: absolute; width: 120px; height: 60px; background: var(--cloud) center / contain no-repeat; opacity: 0.6; }
 .jp-mist i:first-child { left: -6px; bottom: 16px; }
-.jp-mist i:nth-child(2) { right: -8px; bottom: 34px; scale: -0.9 0.9; opacity: 0.7; }
-.jp-mist em { position: absolute; left: 50%; top: 26px; width: 58px; height: 58px; margin-left: -29px; filter: brightness(0) opacity(0.72) drop-shadow(0 0 5px rgba(255, 246, 214, 0.9)); }
+.jp-mist i:nth-child(2) { right: -8px; bottom: 34px; scale: -0.9 0.9; opacity: 0.45; }
+.jp-mist em { position: absolute; left: 50%; top: 26px; width: 58px; height: 58px; margin-left: -29px; filter: brightness(0) invert(0.96) sepia(0.35) opacity(0.92) drop-shadow(0 0 4px rgba(255, 200, 90, 0.9)); }
 .jp-mist em > * { width: 100%; height: 100%; object-fit: contain; }
 .jp-isle.is-far .jp-label { background: rgba(42, 21, 10, 0.86); }
 .jp-isle.is-far .jp-label b { color: var(--cream); }
@@ -83,8 +100,10 @@ img.jp-peak-pic ~ .jp-peak-words { bottom: 17px; translate: calc(-50% + 26px) 0;
 
 /* ---------------------------------------------------------------- the card at the foot: always the same height */
 .jp-card { position: relative; z-index: 4; flex: none; display: grid; min-height: calc(176px + env(safe-area-inset-bottom, 0px)); padding: 0 12px calc(12px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, #5c2f17, #3a1c0d); box-shadow: 0 -2px 0 var(--brass-mid), 0 -8px 18px rgba(20, 8, 2, 0.4); }
-.jp-card-in { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; box-sizing: border-box; width: 100%; max-width: 440px; margin: 0 auto; padding: 12px 14px 0; transform-origin: 50% 100%; }
-.jp-card-in { color: var(--cream); }
+/* the frame of the Vault's desk (art/vault9.py) laid over the card, felt in it */
+.jp-card::before { content: ''; position: absolute; inset: 1px 2px calc(2px + env(safe-area-inset-bottom, 0px)); border: 21px solid transparent; border-image: var(--panel, none) 76 fill / 21px stretch; pointer-events: none; }
+.jp-card-in { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; box-sizing: border-box; width: 100%; max-width: 440px; margin: 0 auto; padding: 14px 10px 5px; transform-origin: 50% 100%; }
+.jp-card-in { position: relative; color: var(--cream); }
 .jp-card-head { display: flex; align-items: flex-start; gap: 10px; min-height: 46px; }
 .jp-card-head > div { flex: 1; min-width: 0; }
 .jp-card h3 { font-family: var(--display); font-weight: 400; font-size: var(--t20); line-height: 1.1; }
@@ -97,13 +116,15 @@ img.jp-peak-pic ~ .jp-peak-words { bottom: 17px; translate: calc(-50% + 26px) 0;
 .jp-why > span > * { width: 100%; height: 100%; object-fit: contain; }
 .jp-why > b { min-width: 0; }
 .jp-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; }
+/* the five ticks lie on green felt in a tray of brass */
+#hud .jp-ticks::before { content: ''; position: absolute; inset: -3px; border: 11px solid transparent; border-image: var(--tray, none) 28 fill / 11px stretch; pointer-events: none; }
 #hud .jp-card-foot .kb { flex: 1; min-height: 52px; padding-inline: 10px; }
 #hud .jp-card-foot.has-two { gap: 8px; }
 #hud .jp-card-foot.has-two .kb { min-width: 0; padding-inline: 6px; }
 .jp-card-foot .kit-state { flex: 1; }
 .jp-far { display: flex; align-items: center; gap: 7px; font-size: var(--t13); font-weight: 800; color: #ffe7bd; }
 .jp-far .ico { width: 22px; height: 22px; }
-#hud .jp-ticks { display: flex; flex: none; align-items: center; gap: 5px; height: 44px; padding: 0 9px; border-radius: 12px; background: rgba(24, 9, 2, 0.5); box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 224, 170, 0.18); }
+#hud .jp-ticks { position: relative; display: flex; flex: none; align-items: center; gap: 5px; height: 44px; padding: 0 9px; border-radius: 12px; background: rgba(24, 9, 2, 0.5); box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 224, 170, 0.18); }
 .jp-ticks > i { position: relative; display: grid; place-items: center; width: 24px; height: 24px; opacity: 0.42; filter: grayscale(0.85); }
 .jp-ticks > i > * { width: 24px; height: 24px; }
 .jp-ticks > i > em { position: absolute; right: -2px; bottom: -3px; width: auto; height: auto; padding: 0 2px; border-radius: 4px; background: var(--line); color: #ffe7bd; font-family: var(--display); font-size: 11px; font-style: normal; line-height: 1.1; }
@@ -147,7 +168,7 @@ img.jp-peak-pic ~ .jp-peak-words { bottom: 17px; translate: calc(-50% + 26px) 0;
 /* ---------------------------------------------------------------- small phones, and a phone on its side */
 @container shell (max-width: 344px) {
   .jp-card { padding-inline: 6px; }
-  .jp-card-in { padding-inline: 8px; }
+  .jp-card-in { padding-inline: 11px; }
   #hud .jp-ticks { gap: 3px; padding: 0 6px; }
   .jp-card-foot { gap: 8px; }
   #hud .jp-card-foot .kb { padding-inline: 6px; font-size: var(--t16); }
@@ -158,7 +179,7 @@ img.jp-peak-pic ~ .jp-peak-words { bottom: 17px; translate: calc(-50% + 26px) 0;
   .jp-card { width: 330px; height: auto; padding-top: 6px; box-shadow: -2px 0 0 var(--brass-mid), -8px 0 18px rgba(20, 8, 2, 0.4); }
   .jp-panel { left: 10px; right: 342px; bottom: 10px; width: auto; max-height: calc(100% - 20px); margin: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .jp-isle.is-here .jp-art, .jp-isle.is-next .jp-art { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .jp-light { display: none; } .jp-isle.is-here .jp-art, .jp-isle.is-next .jp-art, .jp-pin, .jp-pin::before, .jp-cloud, .jp-world > .jp-far { animation: none; } }
 
 /* ====================================================================== prestige */
 .sheet-prestige .sheet-body { display: flex; flex-direction: column; gap: 12px; }

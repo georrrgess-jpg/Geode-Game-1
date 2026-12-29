@@ -248,7 +248,10 @@
 .dg-bosshp { position: relative; flex: none; height: 12px; overflow: hidden; border-radius: 6px; background: rgba(20, 8, 2, 0.9); box-shadow: 0 0 0 1.5px rgba(255, 197, 63, 0.75); }
 .dg-bosshp i { position: absolute; inset: 0; transform-origin: left; }
 .dg-bosshp .is-fill { background: linear-gradient(#ffb08a, #f0402c 42%, #b01018); transition: transform 0.12s ease-out; }
-.dg-bosshp .is-ghost { background: #fff0c8; transition: transform 0.5s ease-in 0.28s; }
+.dg-bosshp .is-fill::after { content: ''; position: absolute; inset: 1.5px 0 auto; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.42); }
+/* what was just lost stays behind for a moment, glowing, then drains after it */
+.dg-bosshp .is-ghost { background: linear-gradient(#fffbe6, #ffd060 60%, #ff9a30); transition: transform 0.7s cubic-bezier(.5, 0, .3, 1) 0.4s; }
+.dg-bosshp .is-edge { inset: 0 auto 0 0; width: 10px; margin-left: -5px; border-radius: 5px; background: #fff; box-shadow: 0 0 10px 4px #ffd890; transform-origin: 50%; opacity: 0; }
 .dg-bosshp u { position: absolute; top: 0; bottom: 0; left: 33.33%; width: 3px; margin-left: -1.5px; background: var(--ink); }
 .dg-bosshp u + u { left: 66.66%; }
 
@@ -291,6 +294,7 @@
 .dg-cell.is-deep.sh-t.sh-l .dg-dim { background: linear-gradient(rgba(10, 3, 0, 0.88), rgba(10, 3, 0, 0.5) 20%, transparent 46%), linear-gradient(90deg, rgba(10, 3, 0, 0.72), rgba(10, 3, 0, 0.3) 16%, transparent 34%); }
 .dg-cell .dg-peek { z-index: 3; inset: 9%; width: 82%; height: 82%; }
 .dg-crack { z-index: 1; }
+.dg-cell .dg-crack.is-fine { opacity: 0.72; }
 .dg-dim { z-index: 2; border-radius: inherit; }
 .dg-cell.is-shut .dg-dim { background: rgba(30, 12, 4, 0.5); }
 .dg-cell.is-shut .dg-peek { opacity: 0.82; }
@@ -449,9 +453,32 @@
 .dg-payday .is-bed img { left: 4px; bottom: 0; width: 146px; height: 146px; margin-bottom: -124px; transition: transform 0.14s ease-out; }
 @keyframes dg-urge { 50% { scale: 1.025; } }
 
-.dg-ride { position: absolute; display: flex; flex-direction: column; align-items: center; white-space: nowrap; opacity: 0; }
-.dg-ride b { font: 400 clamp(40px, 14cqw, 58px)/1 var(--display); text-shadow: var(--outline); }
-.dg-ride small { font-size: 13px; color: var(--glow, #ffd23f); text-shadow: 0 1px 3px #000, 0 0 5px #000; }
+.dg-shaft { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.dg-ride { position: absolute; opacity: 0; white-space: nowrap; transform-origin: 50% -120%; }
+/* a plate of mine timber in a brass rim, on two chains */
+.dg-ride > div {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 212px;
+  padding: 12px 24px 14px;
+  border-radius: 14px;
+  background: radial-gradient(circle at 12px 50%, #ffe7a8 0 2.5px, #6a3a10 3px 4.5px, transparent 5px), radial-gradient(circle at calc(100% - 12px) 50%, #ffe7a8 0 2.5px, #6a3a10 3px 4.5px, transparent 5px),
+    linear-gradient(rgba(255, 214, 150, 0.2), rgba(40, 16, 4, 0.42)), var(--kit-img-wood, linear-gradient(#8a5024, #8a5024)) 0 0 / 256px 128px, #7a4420;
+  box-shadow: inset 0 0 0 2px var(--ink), 0 0 0 4px var(--brass-mid), 0 -1px 0 4.5px var(--brass-hi), 0 0 0 6px var(--ink), 0 12px 22px 4px rgba(0, 0, 0, 0.5);
+}
+.dg-ride > div::before {
+  content: '';
+  position: absolute;
+  inset: auto 34px 100%;
+  height: 60vh;
+  margin-bottom: 4px;
+  background: repeating-linear-gradient(#e9b64c 0 7px, #5a3210 7px 9px, #a8742a 9px 12px, #5a3210 12px 14px) 0 0 / 5px 100% no-repeat, repeating-linear-gradient(#e9b64c 0 7px, #5a3210 7px 9px, #a8742a 9px 12px, #5a3210 12px 14px) 100% 0 / 5px 100% no-repeat;
+}
+.dg-ride b { font: 400 clamp(38px, 12cqw, 52px)/1 var(--display); text-shadow: var(--outline); }
+.dg-ride small { font-size: 14px; font-weight: 800; line-height: 1; color: var(--glow, #ffd23f); text-shadow: 0 1px 3px #000, 0 0 5px #000; }
 .dg-ride.is-boss b { color: #ff9a6a; }
 
 .layer-dig { z-index: 6; }
@@ -476,7 +503,7 @@
 /* a worn block: the heat of the last blow stands in its cracks */
 .dg-heat { opacity: 0; border-radius: 17%; background: radial-gradient(closest-side, #fff0b0, var(--glow, #ffb04a) 34%, transparent 88%); }
 .dg-cell.is-worn .dg-heat { opacity: 0.22; }
-.dg-cell.is-near .dg-heat { opacity: 0.38; }
+.dg-cell.is-near .dg-heat { opacity: 0.55; }
 .dg-hush { position: absolute; z-index: 2; inset: -5px; border-radius: 12px; background: #0c0402; opacity: 0; pointer-events: none; }
 .dg-cell.is-star { z-index: 3; }
 .dg-gloom { position: absolute; z-index: 2; inset: -5px; border-radius: 14px; background: radial-gradient(70% 60% at 50% 58%, rgba(40, 6, 4, 0.5), #0a0302 90%); opacity: 0; pointer-events: none; transition: opacity 0.4s; }

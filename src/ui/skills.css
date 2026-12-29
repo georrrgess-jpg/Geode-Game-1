@@ -48,15 +48,22 @@
 .sg-dots b { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, var(--lite) 35%, var(--hue) 80%); opacity: 0; }
 .sg-dots b.on { opacity: 1; }
 
+/* the socket: a brass ring round a dark well, lit from inside in the colour of the stone once a point lies in it */
+.sg-gem { perspective: 420px; }
+.sg-gem::before { content: ''; position: absolute; inset: -5%; border: 5px solid transparent; border-radius: 50%; background: radial-gradient(circle at 50% 62%, color-mix(in srgb, var(--hue) 34%, #0c0403), #0c0403 72%) padding-box, linear-gradient(145deg, #fff3bd, #ffc53f 22%, #a8620c 50%, #6d3c08 68%, #ffd873) border-box; box-shadow: 0 0 0 1.5px rgba(20, 8, 2, 0.85), 0 4px 6px 1px rgba(10, 4, 0, 0.6), inset 0 5px 8px rgba(0, 0, 0, 0.75); }
+.sg-stone.is-locked .sg-gem::before { background: radial-gradient(circle at 50% 60%, #22120b, #0c0403 75%) padding-box, linear-gradient(145deg, #a8937c, #6b5747 40%, #3a2c25 65%, #8d7864) border-box; }
+.sg-stone.is-full .sg-gem::before { opacity: 0; }
+.sg-cut { scale: 0.84; }
+
 /* four states: rock with a window (locked), the gem at full colour (open), the same gem alight (learned: its light
    and its halo grow with the ranks), and that on a gold mount (mastered) */
-.sg-halo { transform: scale(1.5); border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--hue) 55%, #fff) 45%, color-mix(in srgb, var(--hue) 55%, transparent) 68%, transparent); opacity: 0; }
+.sg-halo { transform: scale(1.5); border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--hue) 45%, #fff) 30%, var(--hue) 64%, transparent 65.5% 74%, color-mix(in srgb, var(--hue) 60%, transparent) 75%, transparent); opacity: 0; }
 .sg-pic, .sg-light { display: block; object-fit: contain; }
 .sg-fire { opacity: 0; }
 .sg-fire > * { width: 100%; height: 100%; }
 .sg-rough, .sg-mount { object-fit: contain; opacity: 0; }
 /* (a locked row is lower, for its ribbon: the rock uses the room there is up to the ribbon and the name) */
-.sg-stone.is-locked .sg-rough { opacity: 1; scale: 1.1; }
+.sg-stone.is-locked .sg-rough { opacity: 1; scale: 0.9; }
 .sg-stone.is-locked .sg-cut { opacity: 0; }
 .sg-mount { scale: 0.8; }
 .sg-stone.is-full .sg-mount { opacity: 1; scale: 1.14; }
@@ -66,7 +73,7 @@
 .sg-stone.is-full .sg-mount { transition: scale 320ms cubic-bezier(0.2, 1.2, 0.4, 1), opacity 120ms; }
 .sg-stone.is-full .sg-cut { transition: scale 240ms ease-out; }
 .sg-flash { border-radius: 50%; background: radial-gradient(closest-side, #fff, rgba(255, 255, 255, 0.85) 55%, transparent); opacity: 0; }
-.sg-ring { inset: -3px !important; width: auto !important; height: auto !important; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(42, 19, 12, 0.7), inset 0 0 0 1.5px rgba(42, 19, 12, 0.5); opacity: 0; }
+.sg-ring { inset: -6% !important; width: auto !important; height: auto !important; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(42, 19, 12, 0.7), inset 0 0 0 1.5px rgba(42, 19, 12, 0.5); opacity: 0; }
 .sg-stone.is-picked .sg-ring { opacity: 1; }
 .sg-stone.is-full .sg-ring { inset: -6px !important; }
 .sg-stone.is-picked .sg-name { color: #fff; }
@@ -99,8 +106,8 @@ span.sg-mount { border-radius: 50%; background: radial-gradient(circle at 36% 28
 .sg-chip { position: absolute; z-index: 7; left: -11px; top: -11px; width: 22px; height: 22px; background: radial-gradient(circle at 40% 35%, #fff, #ffe48a 40%, #ffb92e); clip-path: polygon(50% 0, 63% 34%, 100% 38%, 72% 62%, 81% 100%, 50% 79%, 19% 100%, 28% 62%, 0 38%, 37% 34%); opacity: 0; pointer-events: none; }
 
 /* ---------------------------------------------------------------- the card */
-.sg-card { position: relative; flex: none; height: 200px; margin: 0 16px; border-radius: var(--r-card); background: linear-gradient(180deg, #fffaec, #fbe8c2); box-shadow: 0 0 0 2px var(--line), 0 4px 0 2px #a8620c, 0 9px 12px 2px rgba(20, 8, 2, 0.35); color: var(--parchment-ink); }
-.sg-face { display: grid; height: 100%; padding: 18px 14px 14px; grid-template: 'art words more' 58px 'num num num' minmax(0, 1fr) 'act act act' 60px / 58px minmax(0, 1fr) auto; column-gap: 12px; }
+.sg-card { position: relative; flex: none; height: 200px; margin: 0 16px; border-radius: var(--r-card); border: 3px solid transparent; background: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 3px) padding-box, radial-gradient(100% 120% at 25% 0%, color-mix(in srgb, var(--velvet) 92%, #fff), var(--night)) padding-box, linear-gradient(135deg, #fff3bd, #ffc94f 14%, #a8620c 38%, #7a430a 55%, #e9a937 78%, #fff0b4) border-box; box-shadow: inset 0 0 0 1.5px rgba(20, 8, 2, 0.65), inset 0 5px 10px rgba(0, 0, 0, 0.4), 0 0 0 2px var(--line), 0 9px 12px 2px rgba(20, 8, 2, 0.45); color: var(--cream); }
+.sg-face { display: grid; height: 100%; padding: 15px 11px 11px; grid-template: 'art words more' 58px 'num num num' minmax(0, 1fr) 'act act act' 60px / 58px minmax(0, 1fr) auto; column-gap: 12px; }
 .sg-art { position: relative; grid-area: art; width: 58px; height: 58px; }
 .sg-art > span, .sg-art .sg-pic { position: relative; display: block; width: 100%; height: 100%; }
 .sg-art .sg-fire { position: absolute; inset: 0; }
@@ -111,17 +118,17 @@ span.sg-mount { border-radius: 50%; background: radial-gradient(circle at 36% 28
 .sg-art .is-full :is(.sg-pic, .sg-fire) { scale: 0.865; }
 .sg-words { grid-area: words; align-self: center; min-width: 0; }
 .sg-title { font-family: var(--display); font-weight: 400; font-size: var(--t20); line-height: 1.15; }
-.sg-verb { font-size: var(--t13); font-weight: 800; line-height: 1.25; color: #5b3a26; }
+.sg-verb { font-size: var(--t13); font-weight: 800; line-height: 1.25; color: #ffe7bd; }
 #hud .sg-more { grid-area: more; display: none; align-items: center; justify-content: center; gap: 4px; width: 44px; height: 44px; margin: -6px -8px 0 0; }
 #hud .sg-card.has-spent .sg-more { display: flex; }
-.sg-more i { width: 5px; height: 5px; border-radius: 50%; background: #7a4a22; }
+.sg-more i { width: 5px; height: 5px; border-radius: 50%; background: #ffe7bd; }
 .sg-numbers { grid-area: num; display: flex; align-items: center; justify-content: center; gap: 14px; font-family: var(--display); font-size: var(--t26); line-height: 1; white-space: nowrap; }
 .sg-numbers b { font-weight: 400; font-variant-numeric: tabular-nums; }
-.sg-now { color: #7b5c48; }
-.sg-next { color: #07843f; }
-.sg-to { display: grid; width: 24px; height: 24px; color: #a8620c; }
+.sg-now { color: #e6cfae; }
+.sg-next { color: #8dffb9; }
+.sg-to { display: grid; width: 24px; height: 24px; color: #ffc53f; }
 .sg-to .ico { width: 100%; height: 100%; }
-.sg-card.is-done .sg-now { color: #a05a04; }
+.sg-card.is-done .sg-now { color: #ffd873; }
 .sg-card.is-done:not(.is-busy) .sg-numbers { grid-row: 2 / 4; }
 .sg-card.is-done:not(.is-busy) .sg-act { display: none; }
 .sg-card.is-done :is(.sg-to, .sg-next) { display: none; }
@@ -130,17 +137,17 @@ span.sg-mount { border-radius: 50%; background: radial-gradient(circle at 36% 28
 #hud .sg-act .kb { width: 100%; height: 56px; min-height: 0; touch-action: none; }
 #hud .sg-card .kb[hidden], .sg-locked[hidden] { display: none; }
 .sg-locked { align-self: center; justify-self: center; font-size: var(--t16); font-weight: 800; line-height: 1.25; text-align: center; text-wrap: balance; }
-.sg-flag { position: absolute; z-index: 1; left: 12px; top: -12px; height: 22px; padding: 0 10px; border-radius: 11px; background: linear-gradient(180deg, #ffe08a, #ffb92e); box-shadow: 0 0 0 2px var(--line); font-family: var(--display); font-size: var(--t13); line-height: 22px; opacity: 0; }
+.sg-flag { position: absolute; z-index: 1; left: 12px; top: -12px; height: 22px; padding: 0 10px; border-radius: 11px; background: linear-gradient(180deg, #ffe08a, #ffb92e); box-shadow: 0 0 0 2px var(--line); font-family: var(--display); font-size: var(--t13); line-height: 22px; color: var(--parchment-ink); opacity: 0; }
 .sg-card.is-guided:not(.is-asking) .sg-flag { opacity: 1; }
 
 /* starting over: it lies on the card, and covers it */
-.sg-over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px 14px; border-radius: var(--r-card); background: linear-gradient(180deg, #fffaec, #fbe8c2); text-align: center; opacity: 0; visibility: hidden; transform: translateY(8px); transition: transform 160ms ease-in, opacity 120ms, visibility 0s 160ms; }
+.sg-over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px 14px; border-radius: calc(var(--r-card) - 3px); background: linear-gradient(180deg, var(--velvet), var(--night)); text-align: center; opacity: 0; visibility: hidden; transform: translateY(8px); transition: transform 160ms ease-in, opacity 120ms, visibility 0s 160ms; }
 .sg-card.is-asking .sg-over { opacity: 1; visibility: visible; transform: none; transition: transform var(--ms-in) var(--ease-page), opacity 120ms; }
 .sg-over h3 { font-family: var(--display); font-weight: 400; font-size: var(--t20); }
 .sg-over p { font-size: var(--t13); font-weight: 800; }
 .sg-over-acts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; width: 100%; margin-top: 6px; }
 #hud .sg-over .kb { padding-inline: 10px; font-size: var(--t16); }
-#hud .sg-over .kb-quiet { color: var(--parchment-ink); }
+#hud .sg-over .kb-quiet { color: var(--cream); }
 
 /* ---------------------------------------------------------------- smaller and wider screens */
 @container shell (max-height: 599px) {
