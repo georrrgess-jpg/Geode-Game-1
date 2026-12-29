@@ -85,6 +85,8 @@
 .bd-room { overflow: hidden; }
 .bd-room img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 86%; }
 .bd-room .bd-pedestal { inset: auto; object-fit: cover; object-position: 50% 0; }
+/* he may stand out of his stage at the top: into the empty middle of the title's plank */
+.bd-stage > .bd-canvas { top: -40px; height: calc(100% + 40px); }
 .is-missing .bd-pedestal { visibility: hidden; }
 .bd-room::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20, 6, 8, 0.72), rgba(20, 6, 8, 0.15) 34%, transparent 60%, rgba(16, 6, 4, 0.82)); }
 .bd-rays { display: none; overflow: hidden; -webkit-mask: radial-gradient(closest-side at 50% 52%, #000 30%, transparent 96%); mask: radial-gradient(closest-side at 50% 52%, #000 30%, transparent 96%); }
@@ -100,7 +102,7 @@
 #hud .bd-shape .bd-pic { width: auto !important; height: 88% !important; aspect-ratio: 1; }
 #hud .bd-shape .bd-pic.is-egg { height: 66% !important; }
 .is-missing .bd-canvas { display: none; }
-.bd-blurb { position: absolute; left: 14px; right: 14px; top: 9px; font-size: var(--t13); font-weight: 800; line-height: 1.25; text-align: center; color: #ffe7bd; text-wrap: balance; text-shadow: 0 1px 2px var(--line); pointer-events: none; }
+.bd-blurb { position: absolute; left: 11px; top: 11px; width: 80px; font-size: 11px; font-weight: 800; line-height: 1.22; color: #ffe7bd; text-wrap: balance; text-shadow: 0 1px 2px var(--line), 0 0 5px var(--line); pointer-events: none; }
 .bd-blurb:empty { display: none; }
 .bd-name { position: absolute; left: 50%; bottom: 8px; display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 150px); translate: -50% 0; pointer-events: none; }
 .bd-name { flex-direction: column; gap: 3px; bottom: 6px; }
@@ -126,9 +128,9 @@
 .bd-act.is-left { left: 10px; }
 .bd-act.is-right { right: 10px; }
 .bd-act .ico { width: 25px; height: 25px; }
-#hud .bd-again { position: absolute; right: 4px; top: 32px; display: grid; justify-items: center; gap: 1px; width: 62px; min-height: 48px; align-content: center; color: #ffe7bd; font-size: 11px; font-weight: 900; line-height: 1.1; text-shadow: 0 1px 2px var(--line); }
+#hud .bd-again { position: absolute; right: 2px; top: 24px; display: grid; justify-items: center; gap: 0; width: 52px; min-height: 46px; align-content: center; color: #ffe7bd; font-size: 11px; font-weight: 900; line-height: 1.1; text-shadow: 0 1px 2px var(--line); }
 #hud .bd-again[hidden] { display: none; }
-.bd-again .ico { width: 24px; height: 24px; }
+.bd-again .ico { width: 19px; height: 19px; }
 
 /* ---------- what lies under the stage, one thing at a time */
 #hud .bd-tabs { margin: 14px 0 0; }
@@ -139,26 +141,32 @@
 .bd-lower { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; margin-top: 12px; }
 .bd-part { grid-area: 2 / 1; min-width: 0; min-height: 0; visibility: hidden; opacity: 0; }
 .bd-part.is-here { visibility: visible; opacity: 1; }
-.bd-part.is-looks { grid-area: 1 / 1 / 3 / 2; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.bd-part.is-looks { grid-area: 1 / 1 / 3 / 2; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); contain: size; }
 .bd-part.is-mastery { display: grid; align-content: center; gap: 14px; }
 .bd-lower > .bd-fact { grid-area: 1 / 1; }
 [data-part='looks'] .bd-fact { visibility: hidden; }
 
-/* his looks: the figure steps out of its frame, and what is not his yet is a dark shape before its own light */
-.bd-rack { display: flex; justify-content: center; align-items: stretch; gap: 18px; min-height: 0; padding: 0 2px; }
-#hud .bd-look { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; align-items: stretch; flex: 1 1 0; min-width: 0; max-width: 150px; height: 100%; padding: 0 0 8px; border-radius: 16px; color: var(--cream); text-align: center; }
-.bd-look-back { position: absolute; inset: 30px 0 0; border-radius: 16px; background: radial-gradient(74% 46% at 50% 38%, var(--hue-light), var(--hue) 46%, transparent), linear-gradient(180deg, var(--hue), var(--hue-dark) 62%); box-shadow: inset 0 0 0 2.5px var(--hue-light), inset 0 -34px 30px rgba(10, 4, 8, 0.5), 0 0 0 1.5px var(--line), 0 4px 0 1.5px rgba(20, 8, 2, 0.5); }
-.bd-look:is([data-rarity='LEGENDARY'], [data-rarity='CELESTIAL'], [data-rarity='PRIMORDIAL']) .bd-look-back { box-shadow: inset 0 0 0 2.5px var(--hue-light), inset 0 -34px 30px rgba(10, 4, 8, 0.5), 0 0 0 1.5px var(--line), 0 0 0 4px var(--brass-mid), 0 0 0 5.5px var(--line), 0 5px 0 5.5px rgba(20, 8, 2, 0.4); }
-.bd-look:not(.is-owned) .bd-look-back { background: radial-gradient(66% 42% at 50% 40%, var(--hue-light), var(--hue) 40%, color-mix(in srgb, var(--hue) 30%, transparent) 76%, transparent), linear-gradient(180deg, #3a1c22, #180a10); }
-#hud .bd-look.is-at::before { content: ''; position: absolute; inset: 25px -5px -5px; border: 3px solid #fff; border-radius: 20px; }
-.bd-look-pic { position: relative; display: block; min-height: 0; }
-#hud .bd-look-pic .bd-pic { position: absolute; inset: -2px -15px -4px; width: auto !important; height: auto !important; --carved: #ffe9b8; }
-.bd-look-pic .bd-pic img { object-position: 50% 100%; }
-.bd-look-pic .bd-pic.is-shade img { filter: grayscale(1) contrast(1.2) brightness(0.17) sepia(0.6) drop-shadow(-1px -1px 0 var(--hue-light)) drop-shadow(1px 0 0 var(--hue)); }
-.bd-look b { position: relative; padding: 0 6px; font-family: var(--display); font-size: var(--t16); font-weight: 400; line-height: 1.05; text-shadow: var(--outline-sm); text-wrap: balance; }
-.bd-look small { position: relative; display: flex; align-items: center; justify-content: center; gap: 3px; margin: 4px 8px 0; padding: 2px 4px 3px; border-radius: 9px; background: rgba(24, 9, 2, 0.72); font-size: var(--t13); font-weight: 900; line-height: 1.2; color: #ffe7bd; white-space: nowrap; }
-.bd-look.is-worn small { background: linear-gradient(180deg, #1fae66, #067a40); color: #fff; }
-.bd-look small .ico { width: 15px; height: 15px; }
+/* every look there is: the collector cards of the hammers (armory.css), each figure larger than its frame */
+.bd-rack { min-height: 0; margin: 0 -14px; overflow-x: clip; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; overflow-anchor: none; scrollbar-width: none; background: linear-gradient(180deg, rgba(14, 4, 1, 0.5), transparent 16px), rgba(24, 9, 2, 0.4); outline: none; }
+.bd-rack::-webkit-scrollbar { display: none; }
+.bd-looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 17px; padding: 14px 18px 16px; overflow-x: clip; }
+.bd-look .ar-pic { left: 50%; top: auto; bottom: 14.5%; width: 114%; height: auto; aspect-ratio: 1; margin-left: -57%; pointer-events: none; }
+.bd-look:is(.r-legendary, .r-celestial, .r-primordial) .ar-pic { width: 122%; margin-left: -61%; }
+#hud .bd-look .ar-pic .bd-pic { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
+.bd-look .ar-plate { min-height: 24%; left: 5%; right: 5%; bottom: 4%; padding-bottom: 3px; }
+.bd-look .ar-plate b { font-size: clamp(11px, 11.5cqw, 17px); text-wrap: balance; }
+.bd-look .ar-plate small .ico { width: 11px; height: 11px; }
+/* not his yet: a dark shape before the full light of its scene */
+#hud .bd-look.is-locked .ar-back { filter: brightness(0.95); }
+#hud .bd-look.is-locked .ar-frame { filter: brightness(0.75) saturate(0.85); }
+#hud .bd-look.is-locked .ar-pic { filter: brightness(0.12) drop-shadow(0 0 1px var(--lite)) drop-shadow(0 0 1px var(--lite)) drop-shadow(0 0 5px var(--rar)); }
+.bd-star { position: absolute; right: -7px; top: -7px; z-index: 3; display: none; width: 25px; height: 25px; filter: drop-shadow(0 1px 1px rgba(20, 8, 2, 0.8)); pointer-events: none; }
+.bd-star .ico { display: block; width: 100%; height: 100%; }
+:is(.bd-cell, .has-new) > .bd-star { display: block; }
+.bd-tabs .bd-star { right: 2px; top: -9px; }
+.bd-next.is-looks { justify-content: flex-start; gap: 8px; height: 32px; margin: -4px 0 4px; }
+.bd-next.is-looks b { font: 400 18px/1 var(--display); color: var(--cream); }
+.bd-next.is-looks span { margin-left: auto; font-size: var(--t13); font-weight: 800; white-space: nowrap; }
 
 /* five steps on one brass rail */
 .bd-track { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: 48px auto; grid-auto-flow: column; }
@@ -263,10 +271,9 @@
   #hud .bd-tabs .kit-tab { min-height: 34px; }
   #hud .bd-tabs .kit-tab::before { inset: -5px 0; }
   .bd-tabs .kit-tab .ico { display: none; }
-  .bd-look-back { inset-block-start: 24px; }
-  #hud .bd-look.is-at::before { top: 19px; }
-  .bd-look b { font-size: var(--t13); }
-  #hud .bd-look { padding-bottom: 6px; }
+  .bd-rack { margin-inline: -12px; }
+  .bd-looks { gap: 14px 15px; padding-inline: 16px; }
+  .bd-next.is-looks { height: 28px; margin: -3px 0 3px; }
   #hud .bd-act { width: 50px; height: 50px; }
   .bd-act .ico { width: 21px; height: 21px; }
   .bd-blurb { display: none; }
@@ -279,7 +286,7 @@
 @container shell (max-height: 599px) {
   .bd-fact { min-height: 30px; margin: 0 0 6px; }
   .bd-grid { row-gap: 4px; }
-  .bd-next { height: 26px; margin-top: 0; }
+  .bd-next:not(.is-looks) { height: 26px; margin-top: 0; }
   .bd-foot { min-height: 46px; }
 }
 /* a phone on its side: he stands on the left, everything about him on the right */
