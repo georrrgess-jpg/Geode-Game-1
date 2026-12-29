@@ -279,8 +279,285 @@ def hatch_phoenixpup(which):
         K.loft([(x, 3, 0), (x * 1.2 - 2, 2, h * 0.35), (x * 0.9 + 3, 2, h * 0.7), (x * 0.8, 2, h)], [w * 0.8, w, w * 0.5, 0.3], [2, 3, 2, 0.3], fire, n=30, colors=['#FFFBE0', '#FFE67A', '#FFC030', '#FF8A16'])
 
 
-CAST = {'phoenixpup': phoenixpup}
-HATCH = {'phoenixpup': (hatch_phoenixpup, ('ash', 'ember', 'wing', 'fire'), 8)}
+# ---------------------------------------------------------------- voidfox: a night sky that sat down, and a thousand gems in it
+HUES = ('#FF2A4A', '#FF7A1A', '#FFC81E', '#1ED878', '#1AD6DC', '#2A78FF', '#8E46FF', '#FF46C0', '#C4DCFF')
+RICH = ('#B00828', '#C84A08', '#D08A08', '#0A8A4C', '#0A8CA0', '#1448C8', '#5A20C8', '#B81E88', '#8AA8E0')
+DEEPS = ('#4A0014', '#5A1800', '#6A3400', '#003A28', '#003A4C', '#06124E', '#1E0450', '#520038', '#2A4A7A')
+PALES = ('#FFC0B8', '#FFE0A8', '#FFF8C0', '#CFFFD8', '#D8FFFF', '#C8E8FF', '#E8D0FF', '#FFD8F4', '#FFFFFF')
+
+
+def deepcut(obj, tones, axis, seed=1, edge=0.24, sparkle=0.07):
+    """A stone whose colour comes from its depth: tones run along `axis`, each facet dark or bright by how it lies to the light,
+    and one in a few flashes. (cut() of buddies4b is for clear glass: too milky for a ruby.)"""
+    rnd = random.Random(seed)
+    me = obj.data
+    layer = me.color_attributes.new('col', 'FLOAT_COLOR', 'CORNER')
+    a, b = (Vector(v) * U for v in axis)
+    sun = Vector((-0.52, -0.55, 0.65)).normalized()
+    for poly in me.polygons:
+        v = max(0, min(1, 0.46 + 0.42 * poly.normal.dot(sun) + rnd.uniform(-0.26, 0.26)))
+        u = (poly.center - a).dot(b - a) / (b - a).length_squared
+        c = Q.along(tones, max(0, min(1, u)) * 0.82 + rnd.uniform(-0.04, 0.04))
+        k = 0.22 + 1.15 * v
+        c = (min(1, c[0] * k), min(1, c[1] * k), min(1, c[2] * k), 1.0)
+        if rnd.random() < sparkle:
+            c = Q.mix3(c, (1, 1, 1, 1), 0.6)
+        for i in poly.loop_indices:
+            layer.data[i].color = c
+    if edge:
+        line = bpy.data.objects.new('edge', me.copy())
+        L.link(line)
+        line.data.materials.clear()
+        e = Q.along(tones, 1.0)
+        line.data.materials.append(rig.material('edge', Q.mix3(e, (1, 1, 1, 1), 0.35), rough=0.2, emit='#FFFFFF', emit_strength=0.0))
+        n, l, p = K._nodes(line.data.materials[0])
+        p.inputs['Emission Color'].default_value = Q.mix3(e, (1, 1, 1, 1), 0.35)
+        p.inputs['Emission Strength'].default_value = 0.5
+        w = line.modifiers.new('w', 'WIREFRAME')
+        w.thickness, w.offset, w.use_even_offset = edge * U, 0.4, False
+        line.parent = obj
+    return obj
+
+
+def ruby():
+    return K.vcol(rough=0.03, metal_=0.1, coat=0.8, emit=0.55)
+
+
+def night(stars=9.0, rim='#A88CFF', glow_=0.75, big=0.10):
+    """Deep space behind glass: clouds of violet and blue, two sizes of stars, and a bright edge."""
+    m = K.mat('#0A0824', metal=0.15, rough=0.12, coat=1.0)
+    n, l, p = K._nodes(m)
+    tex = n.new('ShaderNodeTexNoise')
+    tex.inputs['Scale'].default_value, tex.inputs['Detail'].default_value, tex.inputs['Distortion'].default_value = 1.5, 5, 0.9
+    l.new(L._coords(n, l, (1, 1, 1)), tex.inputs['Vector'])
+    neb = K._ramp_node(n, [(0.34, '#05041A'), (0.46, '#120C44'), (0.56, '#3A1A8C'), (0.64, '#8A2EA8'), (0.72, '#2E8CC8'), (0.82, '#8CE8FF')])
+    l.new(tex.outputs['Fac'], neb.inputs['Fac'])
+    out = neb.outputs['Color']
+    for scale, thr in ((stars, big), (stars * 2.1, big * 1.2)):
+        v = n.new('ShaderNodeTexVoronoi')
+        v.inputs['Scale'].default_value = scale
+        l.new(L._coords(n, l, (1, 1, 1)), v.inputs['Vector'])
+        r = K._ramp_node(n, [(0.0, '#FFFFFF'), (thr * 0.6, '#C8D8FF'), (thr, '#000000')])
+        l.new(v.outputs['Distance'], r.inputs['Fac'])
+        out = L._mix(n, l, out, r.outputs['Color'], 1.0, 'ADD')
+    lw = n.new('ShaderNodeLayerWeight')
+    lw.inputs['Blend'].default_value = 0.32
+    pw = n.new('ShaderNodeMath')
+    pw.operation, pw.inputs[1].default_value = 'POWER', 2.0
+    l.new(lw.outputs['Facing'], pw.inputs[0])
+    out = L._mix(n, l, out, rim, pw.outputs[0])
+    l.new(out, p.inputs['Base Color'])
+    l.new(out, p.inputs['Emission Color'])
+    p.inputs['Emission Strength'].default_value = glow_
+    return m
+
+
+def stone_(rx, rz, hue, at, rot=(0, 0, 0), bezel=None, sides=8, height=0.62, seed=1, mat=None):
+    """A true cut stone: dark heart, every facet its own value, a bright edge; set in a ring of gold."""
+    o = L.jewel(rx, rz, mat or ruby(), at=at, rot=rot, sides=sides, height=height)
+    deepcut(o, (RICH[hue], HUES[hue], HUES[hue]), ((0, 0, -rz), (0, 0, rz)), seed)
+    if bezel:
+        torus(1, 0.17, bezel, at=at, rot=(rot[0] + 90, rot[1], rot[2]), scale=(rx * 1.1, rz * 1.1, max(rx, rz)))
+    return o
+
+
+def loose_gem(hue, r=6.0, seed=1, at=(0, 0, 0), rot=(0, 0, 0)):
+    """A brilliant seen from the side: table, crown, girdle, point."""
+    pts = []
+    for z, k, n_, off in ((0.62, 0.55, 8, 0), (0.24, 1.0, 8, 0.5), (0.12, 1.0, 8, 0.5), (-0.42, 0.52, 8, 0)):
+        pts += [(k * r * math.cos(math.tau * (i + off) / n_), k * r * math.sin(math.tau * (i + off) / n_), z * r) for i in range(n_)]
+    pts.append((0, 0, -r * 1.05))
+    bm = bmesh.new()
+    for q in pts:
+        bm.verts.new(Vector(q) * U)
+    bmesh.ops.convex_hull(bm, input=bm.verts)
+    o = deepcut(L.mesh_obj('gem', bm, ruby(), False), (DEEPS[hue], RICH[hue], HUES[hue], HUES[hue], PALES[hue]), ((0, 0, -r), (0, 0, r * 0.7)), seed, edge=0.2)
+    return L.place(o, at, rot)
+
+
+# nine tails: the angle each stands at (0 = straight up, right is positive), its length, and its stone
+TAILS = tuple((-84 + 18.6 * i, (70, 78, 86, 93, 98, 98, 92, 82, 68)[i], i) for i in range(9))
+
+
+def voidfox():
+    f = start(15)
+    fc = Face()
+    sky = night()
+    skyb = night(stars=11, rim='#C8B0FF', glow_=0.9)
+    gold, pale = brass(0.13, 0.4), brass(0.09, 0.2)
+    silver = worked('#8C86D8', '#E6E2FF', '#FFFFFF', '#FFFFFF', rough=0.42, coat=0.35, wear=0, dirt=0.12, soot='#5A48B0')
+    for a, reach, i in sorted(TAILS, key=lambda q: abs(q[2] - 3.8)):
+        with f.part(f'tail{i + 1}', (4, 18, 15), flat=True):
+            r = math.radians(a)
+            side = -1 if a < 0 else 1
+            depth = 26 - abs(i - 4) * 1.6
+            c0, s0 = math.cos(r), math.sin(r)
+            bend = 0.42 * side * (0.35 + abs(a) / 90)
+            at = lambda k, b: (4 + reach * k * math.sin(r + bend * b), depth, 15 + reach * k * math.cos(r + bend * b))  # noqa: E731
+            w = 13.0 if i in (0, 8) else 14.0
+            pts = K.spline([(4, depth, 15), at(0.28, 0.95), at(0.56, 0.65), at(0.80, 0.12), at(1.08, -0.42)], 41)
+            pts = [tuple(p) for p in pts]
+            k = 24   # from here on the tail is a stone
+            K.loft(pts[:k + 1:4], [3.5, 6.5, 9.6, 12.4, 13.8, 13.6, w * 0.86], [3, 5, 7, 8.6, 9, 8.4, 7], night(stars=8, rim=HUES[i], glow_=0.95), n=40, sides=30)
+            o = K.loft(pts[k - 1::4][:4] + [pts[-1]], [w * 0.88, w * 1.02, w * 0.80, w * 0.44, 0.2], [7, 8, 6, 3.6, 0.2], ruby(), n=5, sides=8, smooth=False)
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            bmesh.ops.triangulate(bm, faces=bm.faces)
+            bm.to_mesh(o.data)
+            bm.free()
+            deepcut(o, (DEEPS[i], RICH[i], HUES[i], HUES[i], PALES[i]), (pts[k - 2], pts[-1]), 200 + i)
+            # a collar of gold where night turns into stone, three small stones on it
+            a_, b_ = Vector(pts[k - 1]), Vector(pts[k + 1])
+            t = (b_ - a_).normalized()
+            lean = math.degrees(math.atan2(t.x, t.z))
+
+            def collar(i=i):
+                torus(1, 0.13, gold, at=(0, 0, 0), scale=(w * 0.92, 7.9, 9))
+                torus(1, 0.07, pale, at=(0, 0, 1.6), scale=(w * 0.94, 8.0, 9))
+                torus(1, 0.07, pale, at=(0, 0, -1.6), scale=(w * 0.94, 8.0, 9))
+                for x in (-7, 0, 7):
+                    stone_(1.7 if x else 2.4, 1.9 if x else 2.7, (i + (4 if x else 0)) % 9, (x, -8.6 + abs(x) * 0.18, 0), rot=(0, 0, x * 3), bezel=pale, seed=i + 7 + x)
+            L.group(L.collect(collar), at=pts[k], rot=(0, lean, 0))
+    line = glow('#FFE9A8', 0.9, base='#FFD25A')
+
+    def constellation(points, hues, r=2.3):
+        """Stones joined by a thread of gold."""
+        tube([p for p in points], 0.42, line, smooth=False)
+        for k, (p, h) in enumerate(zip(points, hues)):
+            ang = math.degrees(math.atan2(p[0], -p[1])) if len(p) == 3 else 0
+            stone_(r * (1.35 if k % 3 == 0 else 0.85), r * (1.6 if k % 3 == 0 else 0.95), h, (p[0], p[1] - 0.6, p[2]), rot=(0, 0, ang), bezel=pale, seed=k + 5)
+
+    with f.part('body', (0, 4, 12)):
+        for s in (-1, 1):
+            K.loft([(s * 11, 9, 32), (s * 17, 4, 21), (s * 18.5, -4, 11), (s * 17, -11, 4)], [9, 14.5, 14, 7], [9, 14, 14, 6], sky, n=30, sides=28)
+            K.loft([(s * 15, -4, 5), (s * 17.4, -15, 4.8), (s * 18.6, -23, 3.4)], [5.8, 7.2, 4.4], [4.6, 5, 3.2], skyb, n=20, sides=18)
+            for k in (-1, 0, 1):
+                K.loft([(s * 18.6 + k * 3.4, -23.6, 4), (s * 18.8 + k * 3.6, -28.2, 1.4)], [1.6, 0.3], [1.5, 0.3], pale, n=8, sides=10)
+        K.loft([(0, 11, 5), (0, 9, 20), (0, 4, 38), (1, -1, 58)], [19, 19.5, 14, 8.6], [16, 16, 12, 8.4], sky, n=34, sides=30)
+        for s in (-1, 1):
+            constellation([(s * 13, -10.8, 31), (s * 22, -11.5, 27.4), (s * 28.5, -8, 20), (s * 23.5, -16.6, 13.4), (s * 30, -9.6, 9)],
+                          (6, 2, 4, 0, 3) if s < 0 else (1, 5, 7, 2, 4))
+    for s, n in ((-1, 'legL'), (1, 'legR')):
+        with f.part(n, (s * 7, -12, 32)):
+            K.loft([(s * 7, -10, 38), (s * 7.6, -13.6, 24), (s * 7.6, -14, 11), (s * 7.8, -15.6, 5)], [7, 5.4, 4.4, 5.4], [7, 5.4, 4.6, 5.4], skyb, n=30, sides=22)
+            ball(1, skyb, at=(s * 8, -19.4, 4.2), scale=(6.6, 8, 4.4))
+            for k in (-1, 0, 1):
+                K.loft([(s * 8 + k * 3.2, -26, 4), (s * 8 + k * 3.4, -30.4, 1.2)], [1.6, 0.3], [1.5, 0.3], pale, n=8, sides=10)
+            # greaves of gold with a stone each
+            smooth_lathe([(5.0, 8.6), (5.8, 9.4), (5.3, 13), (5.5, 17), (6.9, 20.4), (6.3, 21)], gold, at=(s * 7.7, -13.9, 0))
+            for z, q in ((9.4, 5.7), (20.4, 6.8)):
+                torus(q, 0.6, pale, at=(s * 7.7, -13.9, z))
+            stone_(2.3, 3.3, 4 if s < 0 else 0, (s * 7.7, -20.2, 14.6), bezel=pale, seed=9 + s)
+    with f.part('ruff', (1, -4, 58)):
+        # a breast of long cut drops from night to rose, and on it the great diamond
+        g2 = K.vcol(rough=0.04, metal_=0.4, coat=1.0, emit=0.5, rim='#E8D0FF')
+        for z, r, l_, n_, k in ((50, 15.0, 27, 6, 0), (55.5, 13.6, 22, 5, 0.5), (61, 11.0, 17, 4, 0)):
+            for i in range(n_):
+                q = -78 + (i + k) * 156 / (n_ - 1 + 2 * k)
+                a = math.radians(q)
+                ll = l_ * (0.76 + 0.24 * math.cos(a))
+                o = B.leaf([(0, 0.2 * ll), (0.25 * ll, 0.02 * ll), (0.23 * ll, -0.42 * ll), (0, -ll), (-0.23 * ll, -0.42 * ll), (-0.25 * ll, 0.02 * ll)], [(0, 0), (0, -0.5 * ll)], g2, 4.0,
+                           at=(r * math.sin(a) + 1, -r * 0.95 * math.cos(a) + 1, z), rot=(-17, 0, q))
+                deepcut(o, ('#FF5AC8', '#B03CFF', '#4A22C0', '#140A50'), ((0, 0, -ll), (0, 0, 0.2 * ll)), 40 + i + n_)
+        torus(1, 0.14, gold, at=(1, -2, 58), rot=(12, 0, 0), scale=(13.4, 12.8, 13))
+        for q in range(-66, 67, 22):
+            a = math.radians(q)
+            if q:
+                stone_(1.9, 2.4, (q // 22 + 9) % 9, (1 + 14.4 * math.sin(a), -2 - 14.0 * math.cos(a), 58 - 3.0 * math.cos(a)), rot=(0, 0, q), bezel=pale, seed=q + 90)
+    with f.part('star', (1, -20, 42.5)):
+        for i in range(9):
+            a = math.tau * i / 9 + math.pi / 2
+            K.loft([(1 + 5.4 * math.cos(a), -21.4, 42.5 + 5.4 * math.sin(a)), (1 + 10.4 * math.cos(a), -21.6, 42.5 + 10.4 * math.sin(a))], [1.7, 0.25], [1.2, 0.3], pale, n=8)
+        stone_(6.0, 6.0, 8, (1, -22.4, 42.5), bezel=pale, sides=10, height=0.7, seed=4)
+    H = dict(at=(2, -6, 67), rot=(4, 0, -3))
+
+    def ear(s):
+        o = K.loft([(s * 13.5, 1, 10), (s * 17.6, 1, 22), (s * 21.5, 1, 35), (s * 23.5, 1, 47)], [9.6, 9.4, 6.4, 0.4], [4.4, 4, 2.6, 0.4], sky, n=30, sides=22, power=1.0)
+        del o
+        o = B.leaf([(s * x, q) for x, q in ((-3.6, 4), (6.6, 1), (8.6, 12), (7.4, 28), (2.0, 17))], [(s * 2.4, 8), (s * 5, 20)], K.vcol(rough=0.05, metal_=0.3, coat=1, emit=0.6), 1.6, at=(s * 13.6, -3.4, 11.6), rot=(0, s * 6, 0))
+        deepcut(o, ('#FF4AB8', '#B040FF', '#3AC8FF'), ((0, 0, 0), (0, 0, 28)), 64 + s)
+        # a cuff of gold, and a stone that hangs from it
+        torus(1, 0.13, pale, at=(s * 21.0, 0.8, 32.4), rot=(0, s * 17, 0), scale=(7.8, 4.2, 7))
+        torus(1, 0.10, gold, at=(s * 21.9, 0.8, 35.6), rot=(0, s * 17, 0), scale=(6.6, 3.8, 7))
+        tube([(s * 27.4, -2, 29.4), (s * 28.6, -2.4, 25.6)], 0.5, pale)
+        loose_gem(4 if s < 0 else 7, 3.6, seed=8, at=(s * 28.8, -2.4, 21.6))
+    for s, n in ((-1, 'headearL'), (1, 'headearR')):
+        with f.part(n, (2 + s * 15, -3, 80)):
+            L.group(L.collect(lambda s=s: ear(s)), **H)
+
+    def head():
+        iris = K.fresnel('#8A2CFF', '#6CF4FF', emit=0.62, rough=0.05, metal_=0.1, blend=0.62, mid='#3A8CFF')
+        lid = worked('#3A2290', '#7A58E0', '#A88CFF', '#E0D4FF', rough=0.3, coat=0.7, wear=0, dirt=0.1, soot='#2A1470')
+        ball(1, sky, at=(0, 1, 5), scale=(24.5, 18.5, 18.5))
+        for s in (-1, 1):
+            # a mask of moonlight, swept back to three points at each cheek
+            for x, z, l_, a, w in ((15.5, 0, 21, 97, 5.6), (14, -5.5, 21, 114, 5.8), (10.5, -9.5, 17, 134, 5.2)):
+                r = math.radians(a)
+                K.loft([(s * x * 0.7, -8.5, z), (s * (x + l_ * 0.36 * math.sin(r)), -10, z + l_ * 0.36 * math.cos(r)), (s * (x + l_ * math.sin(r)), -3, z + l_ * math.cos(r) + 2.5)], [w, w, 0.3], [6, 4.4, 0.3], silver, n=22, sides=18)
+            ball(1, silver, at=(s * 7.6, -13, -6), scale=(9.4, 7.6, 7.2))
+            ball(1, silver, at=(s * 11.4, -11.6, 12.4), scale=(5.4, 3.6, 2.8), rot=(0, -s * 14, 0))
+        K.loft([(0, -13, -4.4), (0, -22, -6.2), (0, -31.6, -7)], [8.6, 6.2, 3.2], [6.6, 5.0, 2.8], silver, n=24, sides=22, normal=(0, 0, 1))
+        ball(1, fc.ink, at=(0, -33.6, -5.0), scale=(3.9, 2.8, 2.9), detail=4)
+        ball(0.9, fc.spark, at=(-1.2, -36.2, -3.8), detail=2)
+        tube([(-7.0, -27.0, -7.4), (-3.8, -31.8, -11.0), (0, -33.0, -9.4), (3.8, -31.8, -11.0), (7.2, -26.8, -7.0)], 0.9, fc.ink, radii=[0.5, 1, 1, 1, 0.5])
+        for s in (-1, 1):
+            x, y, z, rx, rz = s * 11.6, -16.6, 3.0, 8.4, 10.4
+            # the lid waits behind the eye
+            ball(1, lid, at=(x, y + 3.2, z), scale=(rx + 0.6, 4.4, rz + 0.6), rot=(0, s * 10, 0))
+            ball(1, fc.ink, at=(x, y + 1.6, z), scale=(rx + 0.8, 4, rz + 0.9), rot=(0, s * 10, 0))['open'] = True
+            ball(1, fc.white, at=(x, y + 0.5, z), scale=(rx, 4, rz), rot=(0, s * 10, 0))['open'] = True
+            px = x + 0.7
+            for o in (ball(1, iris, at=(px, y - 1.8, z - 0.2), scale=(rx * 0.88, 2.6, rz * 0.9)), ball(1, rig.material('pupil', '#120630', rough=0.05, coat=1), at=(px, y - 3.5, z), scale=(rx * 0.50, 1.9, rz * 0.62)),
+                      ball(rx * 0.28, fc.spark, at=(px - rx * 0.28, y - 5.7, z + rz * 0.36), detail=3), ball(rx * 0.14, fc.spark, at=(px + rx * 0.3, y - 5.4, z - rz * 0.32), detail=3),
+                      ball(rx * 0.08, fc.spark, at=(px + rx * 0.1, y - 5.6, z - rz * 0.12), detail=2),
+                      tube([(x - s * rx * 0.62, y - 3.8, z + rz * 0.80), (x - s * rx * 0.2, y - 4.6, z + rz * 1.0), (x + s * rx * 0.45, y - 4.6, z + rz * 0.95), (x + s * rx * 1.05, y - 3.0, z + rz * 0.58), (x + s * rx * 1.7, y - 0.6, z + rz * 0.9)],
+                           1.2, fc.ink, radii=[0.2, 0.8, 1.25, 1.1, 0.25])):
+                o['open'] = True
+            ball(1, rig.material('blush', '#FF6AC0', rough=0.6, emit='#FF5AC0', emit_strength=0.3), at=(s * 17, -14.8, -7.2), scale=(3.0, 1.4, 1.8), detail=4)
+        # the crown: a crescent of gold with nine points and the nine stones in little
+        arc = [(24 * math.sin(math.radians(q)) * 0.92, -17.6 * math.cos(math.radians(q)) * 0.93 - 0.4, 15 + 1.5 * math.cos(math.radians(q))) for q in range(-64, 65, 16)]
+        tube(arc, 1.15, gold, radii=[0.5] + [1.0] * (len(arc) - 2) + [0.5])
+        for i, (x, y, z) in enumerate(arc):
+            h = 5 + 6.5 * (1 - abs(i - 4) / 4) ** 1.2
+            K.loft([(x, y, z), (x * 1.03, y * 1.0, z + h * 0.5), (x * 1.05, y * 0.94, z + h)], [1.5, 1.0, 0.2], [1.0, 0.8, 0.2], pale, n=10, sides=10)
+            if i != 4:
+                stone_(1.25, 1.5, i, (x, y - 1.0, z), rot=(0, 0, -64 + 16 * i), bezel=pale, seed=i + 60)
+        stone_(3.2, 4.6, 6, (0, -18.4, 17.4), rot=(-10, 0, 0), bezel=pale, seed=70, sides=8)
+    with f.part('head', (2, -2, 56)):
+        L.group(L.collect(head), **H)
+    with f.part('lids', (2, -26, 80)):
+        L.group(L.collect(lambda: [fc.lid(s * 11.6, -16.6, 3.0, 8.4, 10.4, sky, fc.ink, w=1.9) for s in (-1, 1)]), **H)
+    with f.part('grin', (2, -36, 56)):
+        L.group(L.collect(lambda: fc.grin(0, -31.4, -12.8, 4.6, 4.4)), **H)
+    with f.part('outfit', (0, 0, 54)):
+        # a veil of dawn, thrown over her shoulders
+        silk = enamel('#C83A8E', '#5A0E4A', '#FF9ACC', 0.24)
+        K.loft([(-15, 4, 62), (-14, -13, 58), (0, -21, 55.6), (15, -13, 58), (16, 4, 62)], [2, 3.2, 3.4, 3.2, 2], [1.4, 2, 2.2, 2, 1.4], silk, n=40, normal=(0, 0, 1), cross=lambda u, a: (1 + 0.12 * math.sin(a * 3 + u * 26),) * 2)
+        for s, x in ((-1, -14), (1, 16)):
+            K.loft([(x * 0.9, -12, 58), (x * 1.15, -13, 45), (x * 1.5, -10, 32)], [2.4, 4.4, 5.6], [1.4, 1.2, 0.6], silk, n=20)
+        stone_(3.0, 3.0, 2, (1, -23.6, 55.4), bezel=pale, seed=3)
+    for a, reach, i in TAILS:
+        r = math.radians(a)
+        bend = 0.42 * (-1 if a < 0 else 1) * (0.35 + abs(a) / 90)
+        f.point(f't{i + 1}', (4 + reach * math.sin(r - bend * 0.3), 20, 15 + reach * math.cos(r - bend * 0.3)), flat=True)
+    f.point('tip', (73, 0, 28), flat=True)
+    return f
+
+
+def hatch_voidfox(which):
+    # her two eyes in the dark
+    fc = Face()
+    iris = K.fresnel('#6A34FF', '#9CFFF4', emit=0.9, rough=0.05, metal_=0.1, blend=0.62, mid='#2AC8FF')
+    for s in (-1, 1):
+        ball(1, fc.white, at=(s * 15, 0, 0), scale=(10.4, 4, 12.6), rot=(0, s * 10, 0))
+        ball(1, iris, at=(s * 15 + 0.6, -2.6, -0.2), scale=(9.4, 2.6, 11.4))
+        ball(1, rig.material('pupil', '#120630', rough=0.05, coat=1), at=(s * 15 + 0.6, -4.4, 0), scale=(5.2, 1.9, 7.6))
+        ball(2.9, fc.spark, at=(s * 15 - 2.4, -6.6, 4.4), detail=3)
+        ball(1.4, fc.spark, at=(s * 15 + 3.6, -6.2, -4), detail=3)
+
+
+CAST = {'phoenixpup': phoenixpup, 'voidfox': voidfox}
+HATCH = {'phoenixpup': (hatch_phoenixpup, ('ash', 'ember', 'wing', 'fire'), 8), 'voidfox': (hatch_voidfox, ('eyes',))}
 
 
 def rays(n, rgb, count, inner=0.3, seed=1, top=200):
@@ -296,7 +573,7 @@ def rays(n, rgb, count, inner=0.3, seed=1, top=200):
     return Image.fromarray(np.dstack([c, k * top]).astype('uint8'), 'RGBA')
 
 
-def alone(name, make, px=4.4, at=(0, 0), joint=(0, 0), quality=80, line=1.3, samples=20):
+def alone(name, make, px=4.4, at=(0, 0), joint=(0, 0), quality=80, line=1.3, samples=20, exact=None):
     """A small thing modelled round 0,0 and laid at `at` in drawn units."""
     f = start(0)
     f.root.location.z -= B.AT[2] * U
@@ -312,17 +589,93 @@ def alone(name, make, px=4.4, at=(0, 0), joint=(0, 0), quality=80, line=1.3, sam
     full.paste(B.keyline(img, line), (left, top))
     q = full.getchannel('A').point(lambda v: 255 if v > 6 else 0).getbbox()
     q = (q[0] - 3, q[1] - 3, q[2] + 3, q[3] + 3)
+    if exact:
+        q = tuple(int(round(size / 2 + v * px)) for v in (-exact[0] / 2, -exact[1] / 2, exact[0] / 2, exact[1] / 2))
     box_ = [round((q[0] - size / 2) / px + at[0], 2), round((q[1] - size / 2) / px + at[1], 2), round((q[2] - q[0]) / px, 2), round((q[3] - q[1]) / px, 2)]
     print('PART', name, cut_.size, B.save(full.crop(q), f'buddy/{name}', quality))
     B.note(name, box_, joint)
 
 
+def rgb(c):
+    return np.array([int(c[i:i + 2], 16) for i in (1, 3, 5)], float)
+
+
+def cloud_noise(n, seed, octaves=5, start_=3):
+    """Soft clouds, 0 to 1, from resized grains of chance."""
+    g = np.random.default_rng(seed)
+    out = np.zeros((n, n))
+    amp = 1.0
+    for o in range(octaves):
+        k = start_ * 2 ** o
+        out += amp * np.asarray(Image.fromarray(g.random((k, k)).astype('float32')).resize((n, n), Image.BICUBIC))
+        amp *= 0.55
+    return (out - out.min()) / (out.max() - out.min())
+
+
+def voidfox_effects():
+    n = 340
+    y, x = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1
+    rr, aa = np.hypot(x, y), np.arctan2(y, x)
+    a, b = cloud_noise(n, 5), cloud_noise(n, 9)
+    # a nebula she sits in front of: two arms, violet into rose and blue, and stars
+    arms = 0.5 + 0.5 * np.cos(aa * 2 - rr * 5.4 + (a - 0.5) * 3)
+    k = np.clip(1 - rr, 0, 1) ** 0.9 * (0.30 + 0.9 * arms * a + 0.35 * b)
+    k = np.clip(k * 1.25, 0, 1)
+    mix = np.clip((b - 0.25) * 1.8, 0, 1)[..., None]
+    col = rgb('#5A2AE8') * (1 - mix) + rgb('#A83CF4') * mix
+    mix2 = np.clip((a - 0.5) * 2.4, 0, 1)[..., None]
+    col = col * (1 - mix2) + rgb('#48C8FF') * mix2
+    img = Image.fromarray(np.dstack([col, k * 215]).astype('uint8'), 'RGBA')
+    rnd = random.Random(4)
+    spots = []
+    for i in range(46):
+        q, r_ = rnd.uniform(0, math.tau), rnd.uniform(0.25, 0.9)
+        spots.append((0.5 + 0.5 * r_ * math.cos(q), 0.5 + 0.5 * r_ * math.sin(q), rnd.choice((0.012, 0.016, 0.022, 0.034))))
+    img.alpha_composite(Q.twinkle(n, spots, (255, 255, 255), (200, 190, 255)))
+    B.painted('voidfox_halo', img, Q.about(0, -58, 196, 196), (0, -58), 70)
+    # the nova: a ring of nine colours with nine rays
+    q9 = ((aa + math.pi / 2) / math.tau % 1) * 9
+    i0 = np.floor(q9).astype(int) % 9
+    f_ = (q9 - np.floor(q9))[..., None]
+    f_ = f_ * f_ * (3 - 2 * f_)
+    hue = np.array([rgb(c) for c in HUES])
+    col = hue[i0] * (1 - f_) + hue[(i0 + 1) % 9] * f_
+    ray = (0.5 + 0.5 * np.cos(q9 * math.tau)) ** 7
+    ring = np.exp(-((rr - 0.70) / 0.035) ** 2) + 0.4 * np.exp(-((rr - 0.70) / 0.10) ** 2)
+    beams = ray * np.clip(1 - rr, 0, 1) ** 0.6 * np.clip(rr * 5, 0, 1)
+    k = np.clip(ring + beams * 0.95, 0, 1)
+    white = np.clip(np.exp(-((rr - 0.70) / 0.014) ** 2) * 0.85 + ray ** 3 * np.clip(1 - rr * 1.5, 0, 1), 0, 1)[..., None]
+    B.painted('voidfox_glownova', Image.fromarray(np.dstack([col * (1 - white) + 255 * white, k * 240]).astype('uint8'), 'RGBA'), Q.about(0, -52, 200, 200), (0, -52), 70)
+    B.painted('voidfox_starsglint', Q.twinkle(96, ((0.5, 0.5, 0.5),), (255, 255, 255), (190, 170, 255)), Q.about(0, -50, 30, 30), (0, -50), 66)
+
+    def nine():
+        for i in range(9):
+            loose_gem(i, 7.2, seed=i + 3, at=((i % 3 - 1) * 18, 0, (1 - i // 3) * 18 + 1), rot=(14, 0, 9))
+    alone('voidfox_gems', nine, px=4.2, exact=(54, 54), line=1.2)
+    # the hole in the sky they fall into
+    m = 300
+    y, x = np.mgrid[0:m, 0:m] / (m - 1) * 2 - 1
+    rr, aa = np.hypot(x, y), np.arctan2(y, x)
+    q9 = ((aa + math.pi / 2) / math.tau % 1) * 9
+    i0, f_ = np.floor(q9).astype(int) % 9, (q9 - np.floor(q9))[..., None]
+    col = hue[i0] * (1 - f_) + hue[(i0 + 1) % 9] * f_
+    d = rr - 0.62
+    lit = np.where(d > 0, np.clip(1 - d / 0.36, 0, 1) ** 2.4 * (0.75 + 0.25 * np.cos(aa * 5 + 1)), 0)
+    core = np.exp(-(d / 0.022) ** 2)[..., None]
+    inside = np.clip((0.625 - rr) / 0.02, 0, 1)
+    out = (col * (1 - core) + 255 * core) * (1 - inside[..., None]) + rgb('#05031A') * inside[..., None]
+    B.save(Image.fromarray(np.dstack([out, np.maximum(np.maximum(lit, core[..., 0]), inside) * 255]).astype('uint8'), 'RGBA'), 'buddyhatch/voidfox_void', 74)
+    B.note('voidfox_void', [-60, -60, 120, 120])
+
+
 def effects():
     which = sys.argv[2]
+    if which == 'voidfox':
+        voidfox_effects()
     if which == 'phoenixpup':
         alone('phoenixpup_plume', lambda: feather([(-13, 0, -5), (-3, -1, -3), (6, -1, 1), (14, 0, 8)], 4.8, EMBER, K.vcol(rough=0.34, coat=0.5, emit=0.45, rim='#FFE9A0'), brass(0.1, 0.2), n=70, m=21, point=0.8, edge='#FFE27A'), px=5, at=(0, -60), joint=(0, -60))
         B.painted('phoenixpup_halo', rays(260, ((255, 226, 130), (255, 96, 20)), 9, inner=0.45, top=205), Q.about(-2, -62, 184, 184), (0, -54), 62)
-        for k, spots in (('sparksA', ((0.3, 0.8, 0.16), (0.7, 0.62, 0.11), (0.42, 0.36, 0.09), (0.66, 0.16, 0.07))), ('sparksB', ((0.68, 0.82, 0.13), (0.28, 0.55, 0.12), (0.6, 0.33, 0.1), (0.36, 0.12, 0.06)))):
+        for k, spots in (('starsA', ((0.3, 0.8, 0.16), (0.7, 0.62, 0.11), (0.42, 0.36, 0.09), (0.66, 0.16, 0.07))), ('starsB', ((0.68, 0.82, 0.13), (0.28, 0.55, 0.12), (0.6, 0.33, 0.1), (0.36, 0.12, 0.06)))):
             B.painted(f'phoenixpup_{k}', Q.twinkle(140, spots, (255, 250, 210), (255, 138, 30)), Q.about(0, -30, 44, 60), (0, -30), 66)
         n = 300
         y, x = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1
@@ -331,7 +684,7 @@ def effects():
         d = rr - wob
         k = np.where(d > 0, np.clip(1 - d / (0.09 + 0.07 * (0.5 + 0.5 * np.sin(aa * 13 + 2))), 0, 1), np.clip(1 + d / 0.09, 0, 1)) ** 1.3
         c = np.array((255, 92, 14)) * (1 - k[..., None]) + np.array((255, 244, 190)) * k[..., None]
-        B.painted('phoenixpup_ring', Image.fromarray(np.dstack([c, k * 245]).astype('uint8'), 'RGBA'), Q.about(0, -8, 124, 34), (0, -8), 66)
+        B.painted('phoenixpup_glowring', Image.fromarray(np.dstack([c, k * 245]).astype('uint8'), 'RGBA'), Q.about(0, -8, 124, 34), (0, -8), 66)
 
 
 def quick(who, px=3.6, samples=10, turn=None):
