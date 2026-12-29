@@ -224,7 +224,7 @@ const guardian: BuddyModule = {
           ctx.fillStyle = pond;
           ctx.fillRect(-half, SHORE, half * 2, low - SHORE);
           // the moon stands behind his gate
-          h.shine(0, -78, 118, dark * (0.34 + 0.12 * day), 3);
+          h.shine(0, -78, 100, dark * (0.34 + 0.12 * day), 3);
           ctx.fillStyle = '#F4F3D8';
           ctx.beginPath();
           ctx.arc(0, -78, 62, 0, TAU);
@@ -254,8 +254,7 @@ const guardian: BuddyModule = {
 
           const glory = easeOutBack(span(t, OPEN - 0.04, OPEN + 0.42), 1.5);
           if (glory > 0) {
-            h.pic('buddy/jadegolem_halo', 0, -8, t * 0.12, 1.42 * glory, undefined, Math.min(1, glory) * 0.95, HX, HY);
-            h.pic('buddy/jadegolem_halo', 0, -8, -t * 0.16, 0.98 * glory, undefined, Math.min(1, glory) * 0.6, HX, HY);
+            h.pic('buddy/jadegolem_halo', 0, -8, t * 0.12, 1.42 * glory, undefined, Math.min(1, glory), HX, HY);
           }
           // the round stone he has stood on for a thousand years
           ctx.globalAlpha = was * dark;
@@ -316,7 +315,7 @@ const guardian: BuddyModule = {
             const o = easeOutBack(span(t, OPEN + late, OPEN + late + 0.4), 1.8);
             if (o <= 0) continue;
             const y = py + 0.9 * Math.sin(t * 1.8 + px * 9);
-            h.shine(px * half, y - 8, 30 * big * o, 0.45, 2);
+            h.shine(px * half, y - 8, 22 * big * o, 0.5, 2);
             h.pic('buddy/jadegolem_xlotus', px * half, y, 0.04 * Math.sin(t * 1.4 + px * 5), big * o, undefined, 1, 0, 0);
           }
           // fireflies
