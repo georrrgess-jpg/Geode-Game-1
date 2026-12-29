@@ -70,7 +70,8 @@ export function rewardStage(kind: 'chest' | 'gift' | 'honour'): RewardStage {
     cone.classList.add('is-art');
     cone.append(spriteImg('chest/light_cone', 'rs-cone-art'));
   }
-  back.append(el('i', 'rs-shadow'), show, cone);
+  // a pillar of light that shoots up behind the thing as it opens, and a ring that runs out over the table
+  back.append(el('i', 'rs-shadow'), el('i', 'rs-beam'), el('i', 'rs-ring'), show, cone);
   const prizes = el('div', 'rs-prizes');
   const blaze = el('i', 'rs-blaze', '<i></i>');
   const pieces = kind === 'honour' || reducedMotion() ? [] : tossed(kind === 'chest' ? MOST_THROWN : 14);
@@ -87,11 +88,18 @@ export function rewardStage(kind: 'chest' | 'gift' | 'honour'): RewardStage {
     light: (grade = 'walnut') => {
       node.classList.add('is-lit');
       node.dataset.shine = grade;
+      // the whole table feels the lid
+      animate(room, KICK, { duration: 300, easing: 'ease-out' });
     },
     toss: (grade = 'walnut') => throwUp(pieces, grade, kind === 'chest' ? 1 : 0.7),
     makeRoom: () => node.classList.add('is-giving'),
   };
 }
+
+const KICK: Keyframe[] = [
+  { transform: 'none' }, { transform: 'translate(0, 7px) scale(1.012)', offset: 0.15 }, { transform: 'translate(-4px, -4px)', offset: 0.35 },
+  { transform: 'translate(3px, 2px)', offset: 0.58 }, { transform: 'translate(-1px, -1px)', offset: 0.8 }, { transform: 'none' },
+];
 
 // ====================================================================== what flies out
 
@@ -194,6 +202,8 @@ export interface ChestActor {
   breakLock(ms?: number): boolean;
   /** Its bands turn to another metal: what is inside is known now. */
   turn(grade: ChestGrade): void;
+  /** Something inside wants out: it shakes harder and harder, the lid hops and light creeps through the seam. */
+  strain(ms: number): void;
   /** The lid flies up. */
   open(ms?: number): void;
   /** Nothing to open yet: it only rattles. */
@@ -204,6 +214,14 @@ const JOLT: Keyframe[] = [
   { transform: 'none' }, { transform: 'translate(-3px, 1px) rotate(-1.4deg)' }, { transform: 'translate(3px, 0) rotate(1.2deg)' },
   { transform: 'translate(-1px, 0) rotate(-0.5deg)' }, { transform: 'none' },
 ];
+
+/** A tremble that grows until something gives. `size` is its last swing in px. */
+const tremble = (size: number, hop: number): Keyframe[] => Array.from({ length: 17 }, (_, i) => {
+  const k = (i / 16) ** 1.4;
+  const side = i % 2 ? 1 : -1;
+  if (!i) return { transform: 'none' };
+  return { transform: `translate(${side * size * k}px, ${i % 4 === 1 ? -hop * k : 0}px) rotate(${side * 1.7 * k}deg) scale(${1 + 0.035 * k})` };
+});
 
 function frame(name: string, layer: Layer | '' = ''): HTMLElement {
   const f = el('span', `rs-frame${layer ? ` is-${layer}` : ''}`);
@@ -295,6 +313,22 @@ export function chestActor(o: { grade: ChestGrade; key: boolean }): ChestActor {
       if (last) last.onfinish = gone;
       else gone();
     },
+    strain(ms) {
+      if (reducedMotion()) return;
+      animate(node, tremble(5, 7), { duration: ms });
+      const lid = frames.find((x) => x.el.classList.contains('is-lid'));
+      if (!lid) return;
+      const hop = (up: number): Keyframe => ({ transform: `translateY(${-up}%) rotate(${-up * 1.5}deg)` });
+      animate(lid.el, [hop(0), hop(0), hop(0.5), hop(0), hop(0.9), hop(0.1), hop(1.4), hop(0.5), hop(1.9)], { duration: ms });
+      const seam = el('i', 'rs-seam');
+      node.append(seam);
+      const glow = animate(seam, [
+        { opacity: 0, transform: 'rotate(-7.6deg) scale(0.3, 0.4)' }, { opacity: 0.75, transform: 'rotate(-7.6deg) scale(0.8, 0.7)', offset: 0.5 },
+        { opacity: 1, transform: 'rotate(-7.6deg) scale(1.08, 1.5)' },
+      ], { duration: ms, fill: 'forwards', easing: 'ease-in' });
+      if (glow) glow.onfinish = () => seam.remove();
+      else seam.remove();
+    },
     open(ms = 200) {
       while (broken < 3) this.breakLock(200);
       node.classList.add('is-open');
@@ -364,6 +398,8 @@ export function parcelPicture(day: number, part: ParcelPart): HTMLElement {
 export interface ParcelActor {
   el: HTMLElement;
   drop(): void;
+  /** It swells and trembles before it gives. */
+  strain(ms: number): void;
   /** The string snaps and the lid flies off. Returns when it is open (ms). */
   open(): number;
   rattle(): void;
@@ -379,7 +415,7 @@ const LIDS: ReadonlyArray<{ at: string; way: Keyframe[] }> = [
   { at: '50% 26.9%', way: [{ transform: 'translateY(-26%) rotate(12deg)', opacity: 1 }, { transform: 'translate(20%, -34%) rotate(56deg)', opacity: 0 }] },
   { at: '32.5% 61.9%', way: [{ transform: 'scaleX(0.4) skewY(-6deg)', opacity: 1 }, { transform: 'scaleX(0.12) skewY(-10deg)', opacity: 0 }] },
 ];
-const SNAP_MS = 200;
+export const SNAP_MS = 200;
 export function parcelActor(day: number, open = false): ParcelActor {
   const node = el('div', 'rs-gift');
   const shut = parcelPicture(day, 'closed');
@@ -403,6 +439,9 @@ export function parcelActor(day: number, open = false): ParcelActor {
         { transform: 'translateY(-4px)', offset: 0.84 }, { transform: 'none' },
       ], { duration: 340 });
       dust(node);
+    },
+    strain(ms) {
+      animate(node, tremble(4, 5), { duration: ms });
     },
     open() {
       const go = (): void => {
@@ -560,6 +599,9 @@ export interface LandOptions {
 }
 
 const FLY_MS = 460;
+const RISE_LANDS = 0.78;
+/** Out of a chest or a parcel a prize first rises into the light, stays a moment to be seen, then goes to its card. */
+const RISE_MS = 820;
 
 /** One prize as it stands on the table, still unseen if `hidden`. */
 function prizeTile(r: Reward, tier: number): HTMLElement {
@@ -575,7 +617,7 @@ function prizeTile(r: Reward, tier: number): HTMLElement {
 }
 
 /** A prize leaps out of the middle of the stage in an arc and lands where it stands. */
-export function leapOut(tile: HTMLElement): void {
+export function leapOut(tile: HTMLElement, rise = false): void {
   tile.classList.remove('is-waiting');
   const host = tile.closest('.rs-prizes');
   if (!host) return;
@@ -586,6 +628,20 @@ export function leapOut(tile: HTMLElement): void {
   // the mouth of a parcel is 190 u above the foot of the stage, which is 372 u wide, and that of a chest 235 u
   const dy = from.bottom - (from.width / 372) * (host.closest('.is-chest') ? 235 : 190) - (at.top + at.height / 2);
   const turn = dx > 0 ? -1 : 1;
+  if (rise) {
+    // `up` keeps it below the title, however short the screen is
+    const roof = (host.closest('.rs')?.getBoundingClientRect().top ?? 0) + at.height * 0.9 - (at.top + at.height / 2);
+    const up = Math.max(dy - at.height * 1.15, roof);
+    animate(obj, [
+      { transform: `translate(${dx}px, ${dy}px) scale(0.2)`, opacity: 0, easing: 'cubic-bezier(.15,.8,.3,1)' },
+      { transform: `translate(${dx}px, ${dy + (up - dy) * 0.6}px) scale(0.95)`, opacity: 1, offset: 0.14, easing: 'cubic-bezier(.2,.7,.4,1)' },
+      { transform: `translate(${dx}px, ${up}px) scale(1.7) rotate(${turn * 4}deg)`, opacity: 1, offset: 0.34, easing: 'ease-in-out' },
+      { transform: `translate(${dx}px, ${up - 5}px) scale(1.75) rotate(${turn * -3}deg)`, opacity: 1, offset: 0.5, easing: 'cubic-bezier(.5,0,.8,.55)' },
+      { transform: 'none', offset: RISE_LANDS }, { transform: 'scale(1.16, 0.82)', offset: 0.86 },
+      { transform: 'translateY(-5px) scale(0.98, 1.03)', offset: 0.94 }, { transform: 'none' },
+    ], { duration: RISE_MS });
+    return;
+  }
   // the way of a throw: steady sideways, up and over in height
   const top = Math.min(dy, 0) - at.height * 0.9;
   const frames: Keyframe[] = [0, 0.2, 0.4, 0.6, 0.8, 1].map((k) => {
@@ -630,19 +686,22 @@ export function landPrizes(rewards: readonly Reward[], host: HTMLElement, o: Lan
   if (best > 0) order[order.length - 1]?.classList.add('is-best');
   host.replaceChildren(...order);
   const calm = reducedMotion();
-  const gap = calm ? 0 : (o.gap ?? Math.min(160, 1300 / Math.max(1, order.length)));
+  const rise = cards && !o.hold;
+  const fly = rise ? RISE_MS : FLY_MS;
+  const lands = rise ? RISE_LANDS : 0.74;
+  const gap = calm ? 0 : (o.gap ?? (rise ? Math.min(330, 1000 / Math.max(1, order.length)) : Math.min(160, 1300 / Math.max(1, order.length))));
   const start = o.start ?? 0;
   if (!o.hold) {
     order.forEach((tile, k) => {
       later(start + k * gap, () => {
         o.onLeap?.(k);
-        leapOut(tile);
+        leapOut(tile, rise);
       });
-      later(start + k * gap + (calm ? 0 : FLY_MS * 0.74), () => {
+      later(start + k * gap + (calm ? 0 : fly * lands), () => {
         tile.classList.add('is-landed');
         o.onLand?.(tile, tiles.indexOf(tile));
       });
     });
   }
-  return { tiles, done: start + Math.max(0, order.length - 1) * gap + (calm ? 200 : FLY_MS + 120) };
+  return { tiles, done: start + Math.max(0, order.length - 1) * gap + (calm ? 200 : fly + 120) };
 }

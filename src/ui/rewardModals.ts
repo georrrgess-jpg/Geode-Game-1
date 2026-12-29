@@ -13,7 +13,7 @@ import { boostIcon, coinIcon, crossIcon, gemIcon, keyIcon, trophyIcon } from './
 import { button, meter, stateLine } from './kit';
 import { grandeur, worthOf } from './prizeStage';
 import {
-  chestActor, chestGrade, gradeOf, landPrizes, leapOut, type Landing, parcelActor, parcelPicture, prizeObject, prizeWords, rewardStage, type RewardStage,
+  chestActor, chestGrade, gradeOf, landPrizes, leapOut, type Landing, parcelActor, parcelPicture, prizeObject, prizeWords, rewardStage, SNAP_MS, type RewardStage,
 } from './rewardScene';
 import { mergeRewards, opensNow, rankAt, rankSprite } from './sheetRoad';
 import './rewards.css';
@@ -45,7 +45,11 @@ const FIRST_LOCK = 400;
 /** With several chests waiting there is a choice to make first. */
 const FIRST_LOCK_SEVERAL = 1500;
 const LOCK_EVERY = 400;
-const HOLD_BREATH = 320;
+const HOLD_BREATH = 780;
+/** A prize on its way into its counter. */
+const TAKE_MS = 480;
+/** The parcel swells before its lid goes. */
+const GIFT_STRAIN = 460;
 const PRIZES_AFTER = 200;
 /** "Open all": one chest after another at twice the pace, and never longer than this together. */
 const RUN_EACH = 1500;
@@ -71,7 +75,8 @@ interface Beat {
 interface Wallet {
   node: HTMLElement;
   /** Send what was won from the table into the counters. */
-  take(tiles: HTMLElement[], rewards: Reward[]): void;
+  /** Returns when the last of it is in (ms). */
+  take(tiles: HTMLElement[], rewards: Reward[]): number;
 }
 
 // (the modals carry a purse of their own, so the HUD's counters are no longer flown to)
@@ -186,31 +191,48 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
     const gems = chip(gemIcon(), before.gems);
     const keys = withKeys ? chip(keyIcon(), before.keys) : null;
     let shown = before;
-    const take = (tiles: HTMLElement[], rewards: Reward[]): void => {
+    const take = (tiles: HTMLElement[], rewards: Reward[]): number => {
+      const calm = reducedMotion();
       const now = purseNow();
+      // one after another, so that each is seen to arrive; many of them close up
+      const step = calm ? 0 : Math.min(170, 600 / Math.max(1, rewards.length));
+      const lastOf = { coins: 0, gems: 0, keys: 0 };
+      const home = box.getBoundingClientRect().height ? box : tiles[0] ?? box;
       rewards.forEach((r, i) => {
         const tile = tiles[i];
         if (!tile) return;
+        const wait = i * step;
         const from = centreIn(ui.root, tile);
-        const to = r.kind === 'coins' ? coins : r.kind === 'gems' ? gems : r.kind === 'keys' ? keys : null;
-        if (to) flyIcons(fxLayer, from, centreIn(ui.root, to.node), to.icon, r.kind === 'keys' ? 2 : 10);
-        // the object itself follows
-        const at = centreIn(ui.root, to ? to.node : box);
+        const kind = r.kind === 'coins' || r.kind === 'gems' || r.kind === 'keys' ? r.kind : null;
+        const to = kind === 'coins' ? coins : kind === 'gems' ? gems : kind === 'keys' ? keys : null;
+        if (kind) lastOf[kind] = wait;
+        if (to) later(wait + 90, () => flyIcons(fxLayer, from, centreIn(ui.root, to.node), to.icon, kind === 'keys' ? 2 : 10));
+        // the object itself follows, over the top and into the counter
+        const at = centreIn(ui.root, to ? to.node : home);
+        const dx = at.x - from.x;
+        const dy = at.y - from.y;
         animate(tile, [
-          { transform: 'none', opacity: 1 },
-          { transform: 'translate(0, 8px) scale(1.08)', opacity: 1, offset: 0.25 },
-          { transform: `translate(${at.x - from.x}px, ${at.y - from.y}px) scale(0.15)`, opacity: 0 },
-        ], { duration: 460, delay: i * 40, easing: 'cubic-bezier(.5,0,.75,.6)', fill: 'forwards' });
+          { transform: 'none', opacity: 1, easing: 'ease-out' },
+          { transform: `translate(${dx * -0.06}px, -16px) scale(1.14)`, opacity: 1, offset: 0.26, easing: 'cubic-bezier(.5,0,.8,.7)' },
+          { transform: `translate(${dx * 0.42}px, ${dy * 0.62}px) scale(0.72)`, opacity: 1, offset: 0.7, easing: 'linear' },
+          { transform: `translate(${dx}px, ${dy}px) scale(0.2)`, opacity: 0 },
+        ], { duration: TAKE_MS, delay: wait, fill: 'forwards' });
       });
-      later(reducedMotion() ? 0 : 420, () => {
-        sound.ui('reward');
-        for (const [c, from, to] of [[coins, shown.coins, now.coins], [gems, shown.gems, now.gems], [keys, shown.keys, now.keys]] as const) {
-          if (!c || to === from) continue;
+      let heard = false;
+      for (const [c, from, to, wait] of [
+        [coins, shown.coins, now.coins, lastOf.coins], [gems, shown.gems, now.gems, lastOf.gems], [keys, shown.keys, now.keys, lastOf.keys],
+      ] as const) {
+        if (!c || to === from) continue;
+        heard = true;
+        later(calm ? 0 : wait + TAKE_MS - 40, () => {
+          sound.ui('reward');
           roll(c.figure, from, to, 400);
-          pop(c.node, 1.16, 320);
-        }
-        shown = now;
-      });
+          pop(c.node, 1.2, 340);
+        });
+      }
+      if (!heard) later(calm ? 0 : TAKE_MS, () => sound.ui('reward'));
+      shown = now;
+      return calm ? 0 : Math.max(0, rewards.length - 1) * step + TAKE_MS + 330;
     };
     return { node: box, take };
   };
@@ -247,8 +269,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
       n.removeEventListener('click', anywhere);
       actions.querySelectorAll('button').forEach((b) => (b.disabled = true));
       sound.ui('claim');
-      bank.take(tiles, rewards);
-      later(reducedMotion() ? 0 : 820, then);
+      later(bank.take(tiles, rewards), then);
     };
     const ok = button({ kind: 'claim', label: 'Collect', testid: id, onClick: () => take(close) });
     // its room was kept from the start, so nothing moves when it comes
@@ -460,6 +481,11 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
         return;
       }
       later(120, () => box.turn(gradeOf(first!)));
+      // (its new metal is on by then: the lid that hops is the one that goes)
+      later(330, () => {
+        box.strain(HOLD_BREATH - 200);
+        sound.ui('chestShake');
+      });
       later(HOLD_BREATH + 120, () => run(1, [first!]));
     };
     const tapped = (): void => {
@@ -623,7 +649,13 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
       f.actions.replaceChildren(el('p', 'rw-hint'));
       sound.ui('parcel');
       stage.warm();
-      const snapped = parcel.open();
+      const strain = reducedMotion() ? 0 : GIFT_STRAIN;
+      if (strain) {
+        parcel.strain(strain);
+        sound.ui('chestShake');
+      }
+      later(strain, () => void parcel.open());
+      const snapped = strain && strain + SNAP_MS;
       later(snapped, () => {
         n.classList.add('is-burst');
         // the seventh day is the grand one
@@ -640,8 +672,7 @@ export function createRewardModals(layer: HTMLElement, fxLayer: HTMLElement, ui:
       const land = landPrizes(rewards, stage.prizes, { tier, later, start: snapped + 160, onLand: landed(rewards, tier) });
       later(land.done + GIFT_LIES, () => {
         sound.ui('claim');
-        bank.take(land.tiles, rewards);
-        later(820, close);
+        later(bank.take(land.tiles, rewards), close);
       });
       window.setTimeout(() => n.addEventListener('click', hurry), 0);
     };
