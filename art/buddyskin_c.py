@@ -33,6 +33,17 @@ from hammers_lib import (U, ball, box, crystal, cyl, extrude, gear, glow, lathe,
                          smooth_lathe, torus, tube, worked)
 
 B.PX = 5.2
+plain_save = B.save
+QUALITY = {'sun': 58, 'tailsL': 76, 'tailsR': 76}   # 230 KB a skin: the broad soft pieces pay for the faces
+
+
+def save(img, name, quality=82):
+    os.makedirs(os.path.join(B.SCRATCH, 'master'), exist_ok=True)
+    img.save(os.path.join(B.SCRATCH, 'master', name.split('/')[-1] + '.png'))
+    return plain_save(img, name, QUALITY.get(name.split('_')[-1], quality))
+
+
+B.save = save
 
 
 # ---------------------------------------------------------------- tools
@@ -494,8 +505,8 @@ def solarfox():
 
 
 # ---------------------------------------------------------------- lights and scene pictures
-def model(name, make, joint=(0, 0), px=None, line=1.5, quality=80, samples=24, turn=0, centred=True):
-    """A picture of its own, its origin at (0,0) of its box when centred."""
+def model(name, make, joint=(0, 0), px=None, line=1.5, quality=80, samples=24, turn=0, at=(0, 0)):
+    """A picture of its own, its origin at `at`."""
     px = px or B.PX
     f = start(turn)
     f.root.location = f.flat.location = (0, 0, 0)
@@ -508,7 +519,7 @@ def model(name, make, joint=(0, 0), px=None, line=1.5, quality=80, samples=24, t
     size = B.VIEW * px / 2
     cut = img.crop((b[0] - 2, b[1] - 2, b[2] + 2, b[3] + 2))
     n = B.save(cut, f'buddy/{name}', quality)
-    B.note(name, [round((left + b[0] - 2 - size) / px, 2), round((top + b[1] - 2 - size) / px, 2), round(cut.width / px, 2), round(cut.height / px, 2)], joint)
+    B.note(name, [round(at[0] + (left + b[0] - 2 - size) / px, 2), round(at[1] + (top + b[1] - 2 - size) / px, 2), round(cut.width / px, 2), round(cut.height / px, 2)], joint)
     print('MODEL', name, cut.size, n, flush=True)
 
 
@@ -544,7 +555,7 @@ def solar_extras(only=()):
         paint('solarfox_halo', np.dstack([blend([(0, '#FFE69A'), (0.5, '#FFB03C'), (1, '#FF6A14')], r), a]), 124, 124, (2, -88), (2, -88), 50)
     if want('corona'):
         # streamers of a total eclipse: thin rays of many lengths out of a bright ring, darkness in the middle
-        n = 560
+        n = 440
         x, y = grid(n)
         r, th = np.hypot(x, y), np.arctan2(y, x)
         rnd = np.random.RandomState(5)
@@ -556,7 +567,7 @@ def solar_extras(only=()):
         a = np.where(r < 0.40, 0, (1 - out) ** 1.7) * np.clip((1 - r) / 0.12, 0, 1)
         ring = np.exp(-((r - 0.415) / 0.02) ** 2)
         a = np.maximum(a * 0.95, ring) * np.clip((r - 0.385) / 0.02, 0, 1)
-        paint('solarfox_corona', np.dstack([blend([(0, '#FFFFFF'), (0.12, '#FFF3C0'), (0.4, '#FFC04A'), (0.75, '#FF7A20'), (1, '#E23A10')], out), a * 255]), 200, 200, quality=52)
+        paint('solarfox_corona', np.dstack([blend([(0, '#FFFFFF'), (0.12, '#FFF3C0'), (0.4, '#FFC04A'), (0.75, '#FF7A20'), (1, '#E23A10')], out), a * 255]), 200, 200, quality=44)
     if want('dawn'):
         # half a sun on the edge of the rock, its rays in two lengths
         w, h = 420, 230
@@ -592,13 +603,13 @@ def solar_extras(only=()):
         def orb():
             m = K.noisy(K.mat('#FFB02A', rough=0.3, coat=0.6), [(0.3, '#FF5A08'), (0.5, '#FFAE24'), (0.66, '#FFF0A0')], scale=4.2, detail=4, distort=1.6, emit=0.9)
             K.rock(7, 7, 7, m, amp=0.03, freq=2.0, detail=5)
-            torus(10.2, 0.8, engraved(), rot=(24, 24, 0))
-            for i in range(8):
-                a = math.tau * i / 8
-                q = Vector((10.2 * math.cos(a), 10.2 * math.sin(a), 0))
-                q.rotate(__import__('mathutils').Euler((math.radians(24), math.radians(24), 0)))
-                ball(1.3, glow('#FFF0B0', 1.6), at=tuple(q), detail=3)
-        model('solarfox_orb', orb, (0, 0))
+            fire = K.vcol(rough=0.3, coat=0.4, emit=0.7, rim='#FFF6C8')
+            for i in range(11):
+                a = math.tau * i / 11
+                k = 12.6 if i % 2 else 10.8
+                q = [(r * math.cos(a + b), 1.0, r * math.sin(a + b)) for r, b in ((5.4, 0), (7.6, 0.05), (9.4, 0.22), (k, 0.52))]
+                lock(q, 2.9, fire, [(0, '#FF6A0C'), (0.5, '#FFB02A'), (1, '#FFF4B8')], thick=0.6, n=12, shape=(1, 0.95, 0.7, 0.4, 0.04))
+        model('solarfox_orb', orb, (54, -86), at=(54, -86))
     if want('moon'):
         def moon():
             rnd = random.Random(8)
@@ -639,6 +650,34 @@ B.FACE = {k: 'head' for k in CAST}
 
 
 # ---------------------------------------------------------------- runs
+def squeeze(who, most=228_000):
+    """All pictures of a skin again from their masters, as good as the weight allows: soft lights cheap, the face dear."""
+    import glob
+    import io
+    files = sorted(glob.glob(os.path.join(rig.ASSETS, 'buddy', who + '_*.webp')))
+    imgs = {}
+    for f in files:
+        n = os.path.basename(f)[:-5]
+        m = os.path.join(B.SCRATCH, 'master', n + '.png')
+        imgs[f] = (n.split('_')[1], Image.open(m if os.path.exists(m) else f).convert('RGBA').copy())
+    for q in range(84, 40, -3):
+        out = {}
+        for f, (n, img) in imgs.items():
+            off = 8 if n in ('head', 'lids') else 0 if n not in SOFT else -30
+            buf = io.BytesIO()
+            img.save(buf, 'WEBP', quality=max(30, min(88, q + off)), alpha_quality=80, method=6)
+            out[f] = buf.getvalue()
+        total = sum(map(len, out.values()))
+        if total <= most:
+            break
+    for f, b in out.items():
+        open(f, 'wb').write(b)
+    print('SQUEEZED', who, 'quality', q, 'bytes', total, flush=True)
+
+
+SOFT = {'aura', 'glowL', 'glowR', 'halo', 'corona', 'dawn', 'disc'}
+
+
 def look(who, px=3.0, *only):
     """The figure as the game lays it together, large and at 60 px on the bench."""
     fig = CAST[who]()
@@ -675,6 +714,8 @@ if __name__ == '__main__':
         B.finals(args[0], args[1:], 24)
     elif what == 'extras':
         EXTRAS[args[0]](args[1:])
+    elif what == 'squeeze':
+        squeeze(args[0])
     elif what == 'still':
         buddies_run.still(args[0])
     elif what == 'boxes':
