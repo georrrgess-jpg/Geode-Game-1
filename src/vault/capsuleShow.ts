@@ -48,7 +48,7 @@ const ROOM = 640 / 1140;
 export const shortName = (name: string): string => name.replace(/,? (the|of) .*|,.*/, '');
 
 /** The pedestal, its plate at (x, y), `u` px a unit: 103 units are its picture's width. */
-function drawPedestal(ctx: Ctx, x: number, y: number, u: number): void {
+export function drawPedestal(ctx: Ctx, x: number, y: number, u: number): void {
   const p = pic('pedestal');
   const w = 103 * u;
   if (p) return void ctx.drawImage(p, x - w / 2, y - w * 0.082, w, w * 0.7);

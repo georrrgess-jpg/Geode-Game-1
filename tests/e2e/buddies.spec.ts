@@ -294,3 +294,67 @@ for (const [w, h] of [[320, 568], [390, 745], [430, 932]] as const) {
     expect(closest).toBeGreaterThan(1);
   });
 }
+
+for (const [w, h] of [[320, 568], [390, 745], [844, 390]] as Array<[number, number]>) {
+  test(`the wardrobe: a look is tried on, won and worn at ${w}x${h}`, async ({ page }) => {
+    const errors = await boot(page, { owned: everybody(500) }, [w, h]);
+    await toPage(page);
+    const [look] = await page.evaluate(() => window.__GEODE_DEBUG__!.listLooks().filter((l) => l.rarity !== 'PRIMORDIAL'));
+    await press(page, `buddy-${look!.buddy}`);
+    await page.getByTestId('buddy-part-looks').click();
+    const card = page.getByTestId(`look-${look!.id}`);
+    // not his yet: it can be looked at, and the way to it is told
+    await card.click();
+    await expect(card).toHaveAttribute('aria-pressed', 'true');
+    await expect(card).not.toHaveClass(/is-worn/);
+    await expect(page.locator('.bd-foot')).toContainText('buddy capsule');
+    await page.getByTestId('look-trick').click();
+    const inside = await page.evaluate(() => {
+      const foot = document.querySelector('.sheet-buddies .page-foot')!.getBoundingClientRect().top;
+      const rack = document.querySelector('.bd-rack')!.getBoundingClientRect();
+      const bar = document.querySelector('.bd-tabs')!.getBoundingClientRect();
+      const small = [...document.querySelectorAll('.bd-look, .bd-act:not([hidden])')].filter((n) => Math.min(n.clientWidth, n.clientHeight) < 44).length;
+      return { foot: foot - rack.bottom, bar: rack.top - bar.bottom, high: rack.height, small };
+    });
+    expect(inside.foot).toBeGreaterThan(0);
+    expect(inside.bar).toBeGreaterThan(-1);
+    expect(inside.high).toBeGreaterThan(120);
+    expect(inside.small).toBe(0);
+    // won: one tap puts it on, one tap takes it off, for nothing
+    await page.evaluate((id) => {
+      window.__GEODE_DEBUG__!.grantLook(id, false);
+    }, look!.id);
+    await expect(card).toHaveClass(/is-owned/, { timeout: 4000 });
+    await page.evaluate(() => document.querySelectorAll<HTMLElement>('[data-testid="hatch-skip"], [data-testid="reveal-continue"]').forEach((b) => b.click()));
+    await expect(page.locator('.k-hatch')).toHaveCount(0, { timeout: 15_000 });
+    await press(page, 'look-own');
+    await press(page, `look-${look!.id}`);
+    await expect(page.getByTestId(`look-${look!.id}`)).toHaveClass(/is-worn/);
+    await page.getByTestId('look-strike').click();
+    await press(page, 'look-own');
+    await expect(page.getByTestId('look-own')).toHaveClass(/is-worn/);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('a full buddy capsule: three looks, one is kept, shown and worn', async ({ page }) => {
+  const errors = await boot(page, { owned: everybody(150) }, [320, 568]);
+  await page.evaluate(() => window.__GEODE_DEBUG__!.grantCapsule(5));
+  await toPage(page);
+  await page.getByTestId('buddy-part-looks').click();
+  await page.getByTestId('buddy-capsule').click();
+  await expect(page.getByTestId('capsule-keep')).toBeVisible({ timeout: 8000 });
+  await page.waitForTimeout(600);
+  await page.getByTestId('capsule-next').click();
+  await page.waitForTimeout(700);
+  await page.getByTestId('capsule-keep').click();
+  await expect(page.locator('.k-hatch')).toBeVisible({ timeout: 5000 });
+  const owned = () => page.evaluate(() => window.__GEODE_DEBUG__!.listLooks().filter((l) => l.owned));
+  expect(await owned()).toHaveLength(1);
+  await expect(page.getByTestId('debut-wear')).toBeEnabled({ timeout: 15_000 });
+  await page.getByTestId('debut-wear').click();
+  await expect(page.locator('.k-hatch')).toHaveCount(0, { timeout: 5000 });
+  expect((await owned())[0]!.worn).toBe(true);
+  await expect(page.getByTestId('buddy-capsule')).toBeHidden();
+  expect(errors).toEqual([]);
+});

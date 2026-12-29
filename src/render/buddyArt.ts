@@ -49,6 +49,8 @@ export interface BuddyMood {
   lift?: number;
   /** Told by the drawing: he was poked, or is cheering. */
   glad?: boolean;
+  /** Where his tool has just met the rock, in stage pixels. */
+  met?: { x: number; y: number };
   /** And where his open hand is, in stage pixels. */
   palm?: { x: number; y: number };
 }
@@ -282,7 +284,14 @@ export function drawBuddy(ctx: CanvasRenderingContext2D, o: BuddyDrawOptions, mo
       mood!.palm.x = Math.max(26, o.x + (lunge + palm.x) * s * mirror);
       mood!.palm.y = o.y + (palm.y * squash - air) * s;
     }
-    if (contact > 0) impact(ctx, contact, form.spark, actor.module!.tip[0], actor.module!.tip[1]);
+    if (contact > 0) {
+      const [tx, ty] = actor.module!.tip;
+      impact(ctx, contact, form.spark, tx, ty);
+      if (mood!.met) {
+        mood!.met.x = o.x + (lunge + tx) * s * mirror;
+        mood!.met.y = o.y + (ty * squash - air) * s;
+      }
+    }
   } else if (mood?.actor?.module && !OWN.has(wearerOf(mood.actor.id!)) && mood.actor.life < PATIENCE) {
     // his own pictures are on their way, and nobody else should stand here meanwhile
   } else {

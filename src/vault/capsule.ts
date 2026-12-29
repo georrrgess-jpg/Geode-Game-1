@@ -104,6 +104,8 @@ export interface WardrobeController {
   takeGems(): number;
   /** Puts a look on, or his own with null. Free, always. */
   wear(buddy: BuddyId, id: string | null): boolean;
+  /** How far a deed is, up to its need. */
+  deed(feat: SkinFeat): number;
   /** The look has been looked at in the wardrobe. */
   look(id: string): void;
 }

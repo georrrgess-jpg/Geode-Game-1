@@ -8,7 +8,8 @@ import { buddyModule } from '../buddy/cast';
 import { buddyReady, drawBuddyPoses, gild, type BuddyShow } from '../buddy/draw';
 import { MASTERY_AT } from '../buddy/mastery';
 import { OLD_FORMS } from '../buddy/roster';
-import { lookOf, wearerOf } from '../buddy/skins';
+import { lookOf, wearerOf, wornLook } from '../buddy/skins';
+import { STRIKE_TIME } from '../buddy/skins/types';
 import { Actor, company, masteryLook, TOSS_TIME, TRICK_FROM } from '../buddy/stage';
 import { POSES } from '../buddy/types';
 import { BASE, type Stage } from '../shared/layout';
@@ -39,6 +40,7 @@ const moods = [mood(), mood(), mood()];
 const lead = new Actor();
 moods[0]!.actor = lead;
 moods[0]!.palm = { x: 0, y: 0 };
+const met = (moods[0]!.met = { x: 0, y: 0 });
 /** How far to the right his tool strikes, in heights: he walks only as far as he has to. */
 export const leadTip = (): number => (lead.ready ? ((lead.module!.tip[0] - 4) * lead.module!.size) / 100 : 0.36);
 
@@ -485,6 +487,23 @@ function drawParty(ctx: Ctx, stage: Stage): void {
   ctx.restore();
 }
 
+/** What the look he wears leaves on the rock, held where his first tap met it. */
+const mark = { on: false, x: 0, y: 0 };
+function drawStrike(ctx: Ctx, view: RenderView, stage: Stage): void {
+  const age = lead.blow;
+  if (age < 0 || age >= STRIKE_TIME) return void (mark.on = false);
+  const strike = view.lead ? wornLook(view.lead)?.strike : undefined;
+  if (!strike || calm() || !lead.ready || met.x === 0) return;
+  if (!mark.on) Object.assign(mark, met, { on: true });
+  ctx.save();
+  strike(ctx, mark.x, mark.y, age, stage.geode.r * 0.82); // (clear of the meter)
+  ctx.restore();
+}
+rehearse('strike of the look', ({ ctx, view, r }) => {
+  const strike = view.lead ? wornLook(view.lead)?.strike : undefined;
+  if (strike) for (const age of [0.02, 0.15, 0.35, 0.55]) strike(ctx, 0, 0, age, r * 0.82);
+});
+
 addLayer({
   handle(e, view, stage) {
     switch (e.type) {
@@ -585,6 +604,7 @@ addLayer({
 
   drawFront(ctx, view, stage) {
     if (view.frenzy || view.recut || view.buddyCount < 1) return;
+    drawStrike(ctx, view, stage);
     drawFlag(ctx, view, stage);
     drawChipPips(ctx, view, stage);
     drawParty(ctx, stage);
