@@ -61,6 +61,13 @@ export interface SkinsHooks {
   say(text: string): void;
 }
 
+/** What the next star of this skin takes and brings, in one line: a long name leaves no room to say what it looks like. */
+function nextStar(name: string, left: number, level: number): string {
+  const need = `${name}: ${left} more ${left === 1 ? 'copy' : 'copies'} for`;
+  const whole = `${need} ${STAR_LOOK[level]}`;
+  return whole.length > 54 ? `${need} star ${level + 1}` : whole;
+}
+
 export function createSkinsPage(ui: UiContext, hooks: SkinsHooks): SkinsPage {
   const { engine, sound } = ui;
   const first = engine.vault.view();
@@ -300,7 +307,7 @@ export function createSkinsPage(ui: UiContext, hooks: SkinsHooks): SkinsPage {
     const left = skin && has ? toNextStar(skin.id, copies) : 0;
     setText(line, !skin ? 'Skins change how your hammer looks, never what it does.'
       : !has ? (inVault(skin) ? skin.blurb : FEAT[skin.source as 'titan' | 'pass'] ?? skin.blurb)
-      : left ? `${left} more ${left === 1 ? 'copy' : 'copies'}: ${STAR_LOOK[level]}`
+      : left ? nextStar(skin.name, left, level)
       : `All stars earned. ${skin.blurb}`);
     const crafts = !!skin && !has && inVault(skin);
     heart.hidden = again.hidden = !skin || !has;

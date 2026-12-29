@@ -130,8 +130,13 @@ const FALL = 0.3;
 /** Room beside a skin for the round buttons. */
 const SIDE_PX = 46;
 
+/** A stage lower than this (the smallest phones) shows a skin without the stand, whole and as large as the stage is high. */
+const CLOSE_PX = 170;
+/** Its foot keeps this far from the lower edge then. */
+const FOOT_PX = 6;
+
 /** A skin on the stand: as large as its own outline and the stage allow, its foot in the notch. */
-function skinBox(id: string, notch: number, w: number): { unit: number; foot: number } {
+function skinBox(id: string, notch: number, w: number, h: number): { unit: number; foot: number } {
   const line = SKIN_BOUNDS[id]?.[2];
   let [wide, top, low] = [62, -128, 24];
   if (line) {
@@ -142,7 +147,12 @@ function skinBox(id: string, notch: number, w: number): { unit: number; foot: nu
       low = Math.max(low, line[i + 1]!);
     }
   }
-  const unit = Math.min((notch - EDGE_PX * 3) / (low - top), Math.max(60, w / 2 - SIDE_PX) / wide) * 100;
+  const room = Math.max(60, w / 2 - SIDE_PX) / wide;
+  if (h < CLOSE_PX) {
+    const unit = Math.min((h - EDGE_PX * 2 - FOOT_PX) / (low - top), room) * 100;
+    return { unit, foot: notch - h + FOOT_PX + (low / 100) * unit };
+  }
+  const unit = Math.min((notch - EDGE_PX * 3) / (low - top), room) * 100;
   return { unit, foot: (low / 100) * unit };
 }
 
@@ -171,16 +181,18 @@ function paintShow(c: CanvasRenderingContext2D, show: Show, time: number, w: num
   const ring = hit > 0 && hit < 0.5 ? Math.exp(-hit * 11) * Math.sin(hit * 46) : 0;
 
   // the stand gives a little when something lands on it
-  c.save();
-  c.translate(cx, floor);
-  c.scale(1 + ring * 0.02, 1 - ring * 0.05);
-  drawStand(c, 0, notch - floor, tall);
-  c.restore();
+  if (!now.skin || h >= CLOSE_PX) {
+    c.save();
+    c.translate(cx, floor);
+    c.scale(1 + ring * 0.02, 1 - ring * 0.05);
+    drawStand(c, 0, notch - floor, tall);
+    c.restore();
+  }
 
   /** One of them, its foot at the origin. */
   const put = (held: Held, degrees: number, flash = 0): void => {
     if (held.skin) {
-      const { unit, foot } = skinBox(held.skin, notch, w);
+      const { unit, foot } = skinBox(held.skin, notch, w, h);
       // it has no turntable: it narrows and shears a little, as a thing does that turns
       const a = (degrees * Math.PI) / 180;
       c.transform(Math.cos(a), Math.sin(a) * 0.1, 0, 1, 0, 0);
