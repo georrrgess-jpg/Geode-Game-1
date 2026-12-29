@@ -96,6 +96,7 @@ class Mats:
     def __init__(self):
         self.brass = turned(worked('#7A5014', '#E8B44C', '#FFD27A', '#FFF8DC', metal=1, rough=0.24, coat=0.3, wear=0.9, dirt=0.85, relief='fine', strength=0.05))
         self.gold = worked('#8A5A14', '#FFCB50', '#FFDF86', '#FFFBEA', metal=1, rough=0.15, coat=0.4, wear=0.9, dirt=0.8, strength=0)
+        self.bronze = turned(worked('#2E1A08', '#8A5A20', '#B07A34', '#FFDFA0', metal=1, rough=0.3, coat=0.3, wear=0.8, dirt=0.9, relief='fine', strength=0.05))
         self.pale = worked('#9A6A20', '#FFE39A', '#FFF0C4', '#FFFFFF', metal=1, rough=0.1, coat=0.5, wear=0.6, dirt=0.6, strength=0)
         self.copper = worked('#4E1E0A', '#C06A34', '#DD8A4C', '#FFD2A0', metal=1, rough=0.3, wear=0.9, dirt=0.9, relief='hammered', strength=0.12)
         self.steel = turned(worked('#101722', '#44546A', '#62748C', '#D9E8F6', metal=1, rough=0.3, coat=0.3, wear=0.95, dirt=0.7, soot='#05060A', relief='fine', strength=0.08), 0.6)
@@ -103,9 +104,9 @@ class Mats:
         self.bright = worked('#3A4452', '#B9C6D2', '#E4EEF5', '#FFFFFF', metal=1, rough=0.16, coat=0.3, wear=0.7, dirt=0.75, soot='#0A0D14', strength=0)
         self.black = rig.material('black', '#0B0A10', rough=0.5)
         e = rig.material('enamel', '#05684A', metal=0.8, rough=0.26, coat=0.45)
-        self.enamel, wave = polar(e, 64, 46, 0.42)
+        self.enamel, wave = polar(e, 96, 7, 0.1)
         n, l, p = L._nodes(self.enamel)
-        l.new(L._ramp(n, l, L_half(n, l, wave), (0.0, '#02533C'), (1.0, '#12B87C')), p.inputs['Base Color'])
+        l.new(L._ramp(n, l, L_half(n, l, wave), (0.0, '#013526'), (1.0, '#046B4A')), p.inputs['Base Color'])
         p.inputs['Coat Roughness'].default_value = 0.03
         b = rig.material('blue', '#0B1E4A', metal=0.8, rough=0.24, coat=1.0)
         self.blue, _ = polar(b, 48, 40, 0.4)
@@ -330,66 +331,47 @@ def part(name, size, share, build, samples=24, line=1.4, shade=0.0, drop=0.0, qu
 
 # ---------------------------------------------------------------- the door, from the outside in (radius 100)
 def jamb(m):
-    """The fixed ring in the wall: gunmetal, a brass lip, eight mouths that take the bolts."""
+    """The fixed ring in the wall: plain gunmetal with one lip of gold, and eight mouths that take the bolts."""
     dish([(104.6, -6), (104.6, 5), (105.4, 7), (107.5, 7.5), (108.5, 5.5), (110, 4.5), (119, 5.5), (120.5, 8), (124, 9), (126.5, 7), (127, -6)], m.gun, 160)
-    hoop(106.2, 1.5, m.gold, 6.6)
-    hoop(123.4, 2.0, m.brass, 8.4)
-    rope(119.4, 0.75, m.gold, 7.2, 130)
+    hoop(106.2, 1.2, m.gold, 6.8)
+    hoop(122.8, 1.5, m.bronze, 8.6)
 
     def mouth(i, x, z, a):
         d = -math.degrees(a)
-        extrude([(-4, -9.5), (8, -11.5), (10.5, 0), (8, 11.5), (-4, 9.5)], 9, m.brass, at=(cos(a) * 109, -5.5, sin(a) * 109), rot=(0, d, 0), bevel=1.6)
-        extrude([(-6, -6), (3, -7), (5, 0), (3, 7), (-6, 6)], 4, m.steel, at=(cos(a) * 110, -10, sin(a) * 110), rot=(0, d, 0), bevel=1.0)
-        gem(2.9, 2.9, m.ruby if i % 2 else m.emerald, m.gold, cos(a) * 110.5, sin(a) * 110.5, 13, sides=8, claws=4)
-        for s in (-1, 1):
-            b = a + s * 0.13
-            ball(1.7, m.pale, at=(cos(b) * 114, -7, sin(b) * 114), detail=3)
+        extrude([(-4, -9.5), (8, -11.5), (10.5, 0), (8, 11.5), (-4, 9.5)], 9, m.bronze, at=(cos(a) * 109, -5.5, sin(a) * 109), rot=(0, d, 0), bevel=1.8)
+        extrude([(-6, -6), (3, -7), (5, 0), (3, 7), (-6, 6)], 4, m.steel, at=(cos(a) * 110, -10, sin(a) * 110), rot=(0, d, 0), bevel=1.2)
+        ball(1.9, m.pale, at=(cos(a) * 110.5, -12, sin(a) * 110.5), detail=3)
     around(8, 110, mouth, rad(22.5))
-
-    def between(i, x, z, a):
-        for s in (-1, 1):
-            curl(cos(a + s * 0.075) * 114, sin(a + s * 0.075) * 114, a + math.pi, 7.5, s, m.gold, 6, 0.85)
-            petal(cos(a + s * 0.12) * 113.4, sin(a + s * 0.12) * 113.4, a + s * (math.pi / 2 + 0.05), 10, 2.2, m.gold, 5.5)
-        ball(2.3, m.pale, at=(cos(a) * 114, -7, sin(a) * 114), detail=3)
-    around(8, 114, between)
 
 
 def leaf(m):
-    """The door's plate: engine-turned emerald enamel, eight great stones between leaves of gold."""
-    dish([(60, -6), (60, 3), (62, 4), (96, 0.5), (98, -6)], m.enamel, 192)
-    dish([(58.2, -6), (58.2, 4), (59.2, 7), (62, 7.6), (64, 5.5), (64.6, 2)], m.brass, 160)
-    beads(72, 61.4, 0.95, m.pale, 7.5)
-    hoop(86.6, 0.8, m.gold, 2.4)
-    stones = (m.ruby, m.amber, m.sapphire, m.amber)
+    """The door's plate: a wide calm field of dark emerald enamel with four great stones in it."""
+    dish([(59, -6), (59, 3), (61, 4), (96, 0.5), (98, -6)], m.enamel, 192)
+    dish([(58.2, -6), (58.2, 4), (59, 6.4), (61.6, 6.8), (63, 5), (63.6, 2)], m.gold, 160)
+    hoop(83.4, 0.6, m.gold, 2.2)
+    stones = (m.ruby, m.sapphire)
 
     def rosette(i, x, z, a):
-        big = i % 2 == 0
-        k = 1 if big else 0.8
-        dish([(5 * k, 1.4), (6.4 * k, 2), (9.2 * k, 2), (10 * k, 1), (10 * k, -3)], m.copper, 64, at=(x, -2.4, z))
-        around(12, 1, lambda j, px, pz, b: petal(x + px * 6.5 * k, z + pz * 6.5 * k, b, 5.4 * k, 1.9 * k, m.gold, 4), a)
-        gem(6 * k, 6 * k, stones[i % 4], m.gold, x, z, 6.4, turn=a)
+        dish([(8.6, 1.4), (10, 2.4), (12, 2.4), (13, 1), (13, -3)], m.brass, 72, at=(x, -2.4, z))
+        around(16, 1, lambda j, px, pz, b: petal(x + px * 8.6, z + pz * 8.6, b, 3.6, 1.7, m.pale, 5), a)
+        gem(8, 8, stones[i % 2], m.gold, x, z, 6.4, turn=a)
         for s in (-1, 1):
-            b = a + s * 0.215
-            curl(cos(b) * 79, sin(b) * 79, a + math.pi / 2 * s + math.pi, 8.5, -s, m.gold, 3.6, 0.8)
-            curl(cos(b) * 69.6, sin(b) * 69.6, a + math.pi / 2 * s + math.pi, 6, s, m.gold, 4.2, 0.66)
-            petal(cos(b) * 82, sin(b) * 82, a + s * 1.1, 6.5, 1.5, m.pale, 3)
-    around(8, 75, rosette)
+            petal(cos(a + s * 0.19) * 73, sin(a + s * 0.19) * 73, a + s * (math.pi / 2 + 0.1), 8, 2.4, m.gold, 3.4)
+    around(4, 73, rosette)
 
 
 def rim(m):
-    """The brass that holds the leaf together, and the eight clamps the bolts run through."""
-    dish([(85.5, -4), (85.5, 3), (86.5, 5), (88.5, 5.5), (89.5, 4), (90, 3.2), (93.4, 3.2), (94, 4.6), (96, 6.6), (98.6, 6), (100, 3.5), (100.6, -4)], m.brass, 192)
-    rope(91.7, 0.72, m.gold, 4.2, 110)
-    beads(96, 87.4, 0.72, m.pale, 5.6)
+    """The dark bronze that holds the leaf together, and the eight clamps the bolts run through."""
+    dish([(85.5, -4), (85.5, 3), (86.5, 5), (88.5, 5.5), (89.5, 4), (90, 3.2), (93.4, 3.2), (94, 4.6), (96, 6.6), (98.6, 6), (100, 3.5), (100.6, -4)], m.bronze, 192)
+    dish([(89.8, 3.4), (93.6, 3.4)], m.gun, 192)
+    hoop(86.6, 0.6, m.gold, 5.2)
 
     def clamp(i, x, z, a):
         d = -math.degrees(a)
-        extrude([(-4.6, -8), (4.6, -9), (6, 0), (4.6, 9), (-4.6, 8), (-6, 0)], 7, m.brass, at=(cos(a) * 75, -6, sin(a) * 75), rot=(0, d, 0), bevel=1.4)
+        extrude([(-4.6, -8), (4.6, -9), (6, 0), (4.6, 9), (-4.6, 8), (-6, 0)], 7, m.bronze, at=(cos(a) * 75, -6, sin(a) * 75), rot=(0, d, 0), bevel=1.6)
         extrude([(-3, -4.4), (3, -4.8), (3, 4.8), (-3, 4.4)], 2, m.gun, at=(cos(a) * 75, -10, sin(a) * 75), rot=(0, d, 0), bevel=0.6)
-        for s in (-1, 1):
-            ball(1.35, m.pale, at=(cos(a) * 75 - sin(a) * 6.8 * s, -9.8, sin(a) * 75 + cos(a) * 6.8 * s), detail=3)
-        extrude([(-5, -7), (5, -7.6), (7, 0), (5, 7.6), (-5, 7)], 5, m.gold, at=(cos(a) * 92, -6.6, sin(a) * 92), rot=(0, d, 0), bevel=1.3)
-        gem(2.7, 3.6, m.emerald, m.pale, cos(a) * 92, sin(a) * 92, 10, turn=a, sides=8, claws=4)
+        extrude([(-5, -7), (5, -7.6), (7, 0), (5, 7.6), (-5, 7)], 5, m.brass, at=(cos(a) * 92, -6.6, sin(a) * 92), rot=(0, d, 0), bevel=1.5)
+        ball(1.8, m.pale, at=(cos(a) * 92, -10, sin(a) * 92), detail=3)
     around(8, 75, clamp, rad(22.5))
 
 
@@ -403,28 +385,18 @@ def bolt(m):
 
 
 def ringa(m):
-    """The first turning ring: gunmetal pierced like a rose window, so that the light behind it shows."""
-    dish([(51.8, -3), (51.8, 3.6), (53, 4.6), (55, 4.6), (56.4, 3.4), (56.6, -3)], m.steel, 160)
-    dish([(37.6, -3), (37.6, 4), (38.4, 5), (40.6, 5), (41.4, 3.6), (41.6, -3)], m.steel, 128)
-    around(40, 56.4, lambda i, x, z, a: extrude([(-1.2, -1.7), (1.6, -1.1), (1.6, 1.1), (-1.2, 1.7)], 5, m.steel, at=(x, -0.6, z), rot=(0, -math.degrees(a), 0), bevel=0.4))
-    hoop(54, 0.55, m.gold, 5)
-    hoop(39.5, 0.55, m.gold, 5.4)
+    """The first turning ring: a wide band of plain dark steel, its teeth black against the light in the seam round it."""
+    dish([(37.6, -3), (37.6, 4), (38.4, 5), (40.2, 5), (41, 3.4), (50.6, 3.0), (51.4, 4.2), (53.2, 4.2), (54.2, 3), (54.4, -3)], m.steel, 192)
+    around(40, 54.6, lambda i, x, z, a: extrude([(-1.4, -1.9), (2.2, -1.2), (2.2, 1.2), (-1.4, 1.9)], 5, m.gun, at=(x, -0.6, z), rot=(0, -math.degrees(a), 0), bevel=0.4))
+    hoop(39.4, 0.8, m.gold, 5.2)
 
-    def arch(i, x, z, a):
-        d = -math.degrees(a)
-        w = TAU / 16
-        box(11, 4, 2.6, m.gun, at=(cos(a) * 46.6, -1.6, sin(a) * 46.6), rot=(0, d, 0), bevel=0.7)
-        tube([(cos(a) * r, -4, sin(a) * r) for r in (41, 46.5, 52)], 0.5, m.gold, smooth=False)
-        # a pointed arch between two bars, a drop of gold hanging in it
-        tube([(cos(a + w * t) * r, -2.4, sin(a + w * t) * r) for t, r in ((0.08, 45), (0.16, 49), (0.34, 50.8), (0.5, 51.8))], 1.0, m.steel)
-        tube([(cos(a + w * (1 - t)) * r, -2.4, sin(a + w * (1 - t)) * r) for t, r in ((0.08, 45), (0.16, 49), (0.34, 50.8), (0.5, 51.8))], 1.0, m.steel)
-        ball(1.35, m.gold, at=(cos(a + w / 2) * 48.6, -3, sin(a + w / 2) * 48.6), detail=3)
-        if i % 2 == 0:
-            gem(2.9, 2.9, (m.sapphire, m.ruby)[i // 2 % 2], m.gold, cos(a) * 46.6, sin(a) * 46.6, 6.2, sides=8, claws=4)
-        else:
-            around(6, 2.2, lambda j, px, pz, b: ball(0.95, m.gold, at=(cos(a) * 46.6 + px, -4.6, sin(a) * 46.6 + pz), detail=3))
-            ball(1.3, m.pale, at=(cos(a) * 46.6, -5, sin(a) * 46.6), detail=3)
-    around(16, 46.6, arch)
+    def rivet(i, x, z, a):
+        if i % 2:
+            ball(1.5, m.gold, at=(x, -3.4, z), detail=3)
+            return
+        dish([(0, 2.2), (3, 2.2), (4, 1), (4.2, -2)], m.brass, 40, at=(x, -2.4, z))
+        around(3, 1.35, lambda j, px, pz, b: ball(0.9, m.pale, at=(x + px, -5.2, z + pz), detail=3), a)
+    around(12, 45.8, rivet)
 
 
 def ringb(m):
@@ -734,21 +706,49 @@ def chamber(name, w, h, wide, cz, build, opaque, quality, dim, samples=16):
 
 
 def hoard(m):
-    """What shines behind the door: coins and stones heaped up, seen only through the gaps."""
+    """What lies behind the door: a deep heap of thick coins with big cut stones, a goblet and a crown, lit from within."""
     rnd = seeded(5)
-    coin = L.metal('#FFC02C', 0.2, coat=0.4)
-    gems = [m.ruby, m.emerald, m.sapphire, m.violet, m.amber]
-    for _ in range(620):
-        a, r = rnd.uniform(0, TAU), 66 * math.sqrt(rnd.random())
-        cyl(5, 1.3, coin, at=(cos(a) * r, 8 + rnd.uniform(-4, 6), sin(a) * r), rot=(90 + rnd.uniform(-50, 50), 0, rnd.uniform(-50, 50)), bevel=0.4, sides=20)
-    for i in range(34):
-        a, r = rnd.uniform(0, TAU), rnd.uniform(18, 60)
-        s = rnd.uniform(3.4, 6.5)
-        gem(s, s, gems[i % 5], m.gold, cos(a) * r, sin(a) * r, 2, turn=rnd.random(), claws=0)
-    glow_ = bpy.data.lights.new('l', 'POINT')
-    glow_.energy, glow_.color, glow_.shadow_soft_size = 900, (1, 0.72, 0.3), 0.4
-    o = L.link(bpy.data.objects.new('l', glow_))
-    o.location = V(0, -50, 0)
+    gold, old, deep = L.metal('#FFBE3A', 0.2, coat=0.4), L.metal('#D98E22', 0.28, coat=0.3), L.metal('#8A4A12', 0.4)
+    dish([(0, 0), (70, 0)], rig.material('hollow', '#1A0A04', rough=1.0), 64, at=(0, 34, 0))
+
+    def coin(x, y, z, size, mat, tip, lean, spin):
+        def make():
+            dish([(0, 1.5), (3.9, 1.5), (4.3, 2.1), (5.0, 2.1), (5.3, 1.6), (5.3, -1.6), (5.0, -2.1), (0, -2.1)], mat, 36)
+            pts = [(cos(TAU * k / 10 + 1.57) * (2.7 if k % 2 == 0 else 1.25), sin(TAU * k / 10 + 1.57) * (2.7 if k % 2 == 0 else 1.25)) for k in range(10)]
+            extrude(pts, 0.8, mat, at=(0, -1.7, 0), bevel=0.2)
+        parts = L.collect(make)
+        o = L.group(parts, at=(x, y, z), rot=(tip, spin, lean))
+        o.scale = (size, size, size)
+    # from the back to the front the coins grow brighter; none stands upright, each leans on those below it
+    for layer, (n, y, mats) in enumerate(((70, 24, (deep, old)), (70, 14, (old, gold, deep)), (58, 5, (gold, old, gold)))):
+        for i in range(n):
+            a = i * 2.39996 + layer
+            r = 67 * math.sqrt((i + 0.5) / n)
+            coin(cos(a) * r + rnd.uniform(-3, 3), y + rnd.uniform(-3, 3), sin(a) * r + rnd.uniform(-3, 3), rnd.uniform(1.3, 1.65), mats[i % len(mats)],
+                 rnd.uniform(-52, 12), rnd.uniform(-34, 34), rnd.uniform(0, 72))
+    jew = (m.ruby, m.sapphire, m.emerald, m.violet, m.ruby, m.emerald, m.amber, m.sapphire)
+    for i in range(13):
+        a, r = i * 2.39996 + 0.5, 60 * math.sqrt((i + 0.9) / 13)
+        k = rnd.uniform(7.5, 10.5)
+        gem(k, k * rnd.uniform(1, 1.25), jew[i % 8], m.gold, cos(a) * r, sin(a) * r, 9, turn=rnd.random() * 3, sides=8, claws=4)
+    # the crown, tipped back, and the goblet lying across
+    def crown():
+        lathe([(15, -4), (16, -3), (16, 3), (15, 4)], m.gold, sides=64)
+        for k in range(8):
+            a = TAU * k / 8
+            c, s_ = cos(a) * 15.6, sin(a) * 15.6
+            extrude([(-4.6, 3), (4.6, 3), (0, 16)], 1.6, m.gold, at=(c, s_, 0), rot=(0, 0, 90 + math.degrees(a)), bevel=0.5)
+            ball(2.1, m.pale, at=(c, s_, 17.4), detail=3)
+            ball(1.9, m.ruby if k % 2 else m.sapphire, at=(cos(a) * 16.6, sin(a) * 16.6, 0), detail=3)
+    L.group(L.collect(crown), at=(-24, -20, 24), rot=(24, -14, 0))
+
+    def goblet():
+        lathe([(0.1, -20), (9, -20), (9.4, -18.6), (3, -16), (2, -12), (3.6, -9), (2, -6), (4, -3), (10, 2), (12, 9), (12.6, 18), (13.4, 18.6), (12, 18.6), (11, 9), (0.1, 3)], m.gold, sides=64)
+        around(8, 11.6, lambda i, x, z, a: ball(1.9, (m.emerald, m.ruby)[i % 2], at=(x, z, 8), detail=3))
+    L.group(L.collect(goblet), at=(27, -16, -25), rot=(24, 52, 0))
+    lamp((4, -60, 10), 95, (1, 0.74, 0.36), 0.5)
+    lamp((-30, 10, -20), 60, (1, 0.5, 0.15), 0.3)
+    lamp((34, 10, 30), 60, (1, 0.5, 0.15), 0.3)
 
 
 PARTS = dict(
@@ -756,12 +756,12 @@ PARTS = dict(
     leaf=(800, 1.02, leaf, dict(line=0)),
     rim=(820, 1.04, rim, dict(shade=0.5, drop=4, outside=101.1)),
     bolt=(200, 0.27, bolt, dict(shade=0.45, line=1.2)),
-    ringa=(480, 0.62, ringa, dict(shade=0.45, line=1.0)),
+    ringa=(480, 0.62, ringa, dict(shade=0.15, line=1.0)),
     ringb=(320, 0.40, ringb, dict(shade=0.45, line=1.0)),
     core=(200, 0.23, core, dict(line=0.8)),
     wheel=(400, 0.48, wheel, dict(shade=0.5, line=1.2)),
     keyhole=(150, 0.155, keyhole, dict(shade=0.45, line=1.0)),
-    hoard=(480, 0.68, hoard, dict(line=0, quality=74, gain=1.45)),
+    hoard=(480, 0.68, hoard, dict(line=0, quality=80)),
 )
 
 ROOMS = dict(
