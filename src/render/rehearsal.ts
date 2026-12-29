@@ -250,6 +250,8 @@ export class Rehearsal {
       drawRevealPlate(ctx, stage, rv, t, calm);
       // a kind found before has no stamp, and so a plate of its own
       drawRevealPlate(ctx, stage, { ...rv, isNew: false, newRadiant: false }, t, calm);
+      // and one that is the heaviest so far has the smaller stamp
+      drawRevealPlate(ctx, stage, { ...rv, isNew: false, best: true }, t, calm);
       setStrain(null);
     };
     /** They cheer at a good blow and strike in their own time: poses that may not have been seen yet. */

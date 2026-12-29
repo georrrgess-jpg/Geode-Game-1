@@ -47,8 +47,54 @@ export interface Haul {
   tier: number;
   /** Where a prize flies to in the end; null where the screen shows no purse for it. */
   purse(kind: Reward['kind']): Element | null;
+  /** What the player holds of it now, the prize included: a counter comes down for it and counts it in. */
+  held?(kind: Reward['kind']): number | null;
 }
 const HAUL_MS = 1400;
+
+/** The counters of a haul. Each waits with the old sum, catches its prize and runs up to the new one. */
+function hangCounters(ui: { root: HTMLElement; fx: HTMLElement }, h: Haul): Map<Reward['kind'], { icon: Element; land(): void }> {
+  const { fx } = ui;
+  fx.querySelector('.gm-counters')?.remove();
+  const out = new Map<Reward['kind'], { icon: Element; land(): void }>();
+  const bar = el('div', 'gm-counters');
+  for (const r of h.rewards) {
+    const now = h.held?.(r.kind) ?? null;
+    if (now === null || out.has(r.kind)) continue;
+    const node = el('span', '', `${rewardTile(r, h.tier).icon}<b></b>`);
+    const text = node.querySelector('b')!;
+    const old = Math.max(0, now - r.amount);
+    text.textContent = formatNum(old);
+    // as wide as it will be: nothing beside it moves while it counts
+    text.style.minWidth = `${Math.max(formatNum(now).length, formatNum(old).length) * 0.6}em`;
+    bar.append(node);
+    out.set(r.kind, {
+      icon: node.firstElementChild!,
+      land() {
+        if (reducedMotion()) return void (text.textContent = formatNum(now));
+        const at = centreIn(ui.root, node.firstElementChild!);
+        burst(fx, at.x, at.y, ['#FFF0B4', '#FFC53F', '#FFFFFF'], 12, 54);
+        pop(node, 1.16, 420);
+        const born = performance.now();
+        const run = (): void => {
+          const k = Math.min(1, (performance.now() - born) / 420);
+          text.textContent = formatNum(Math.round(old + (now - old) * (1 - (1 - k) ** 3)));
+          if (k < 1 && node.isConnected) requestAnimationFrame(run);
+        };
+        run();
+      },
+    });
+  }
+  if (!out.size) return out;
+  fx.append(bar);
+  animate(bar, [{ transform: 'translateY(-90px)' }, { transform: 'translateY(5px)', offset: 0.7 }, { transform: 'none' }], { duration: 380, delay: h.medal ? 420 : 80, easing: 'ease-out', fill: 'backwards' });
+  window.setTimeout(() => {
+    const away = animate(bar, [{ transform: 'none', opacity: 1 }, { transform: 'translateY(-60px)', opacity: 0 }], { duration: 240, easing: 'ease-in', fill: 'forwards' });
+    if (away) away.onfinish = () => bar.remove();
+    else bar.remove();
+  }, HAUL_MS + 1000);
+  return out;
+}
 
 /** The medal is struck, the prize leaps out of it and leaves for its purse: 1.4 s, and nothing waits for it. */
 export function showHaul(ui: Pick<UiContext, 'root' | 'sound'> & { fx: HTMLElement }, h: Haul): void {
@@ -86,9 +132,19 @@ export function showHaul(ui: Pick<UiContext, 'root' | 'sound'> & { fx: HTMLEleme
     { transform: `translateY(${h.medal ? 96 : 40}px) scale(.2)`, opacity: 0 }, { transform: 'translateY(-16px) scale(1.12)', opacity: 1, offset: 0.62 },
     { transform: 'none', opacity: 1 },
   ], { duration: 340, delay: start + i * 60, easing: 'ease-out', fill: 'backwards' }));
+  const counters = hangCounters(ui, h);
   window.setTimeout(() => {
     prizes.forEach((p, i) => {
       const r = h.rewards[i]!;
+      const counter = counters.get(r.kind);
+      if (counter) {
+        // it bursts out of its place and streams up into its counter
+        const at = centreIn(ui.root, p);
+        burst(fx, at.x, at.y, ['#FFF0B4', '#FFC53F', '#FFB46B'], 14, 80);
+        flyIcons(fx, at, centreIn(ui.root, counter.icon), `<span class="gm-fly">${rewardTile(r, h.tier).icon}</span>`, 9);
+        window.setTimeout(counter.land, reducedMotion() ? 0 : 430);
+        return;
+      }
       const to = h.purse(r.kind);
       if (to && node.isConnected) flyIcons(fx, centreIn(ui.root, p), centreIn(ui.root, to), rewardTile(r, h.tier).icon, 6);
     });
@@ -234,7 +290,8 @@ export const goalsSheet: SheetFactory = (ctx) => {
 
   const purse = (kind: Reward['kind']): Element | null => (kind === 'coins' ? ctx.root.querySelector('.coin-pill') : null);
   const haul = (title: string, rewards: readonly Reward[], medal?: string): void =>
-    showHaul(ctx, { title, rewards, medal, tier: engine.state().selectedTier, purse });
+    showHaul(ctx, { title, rewards, medal, tier: engine.state().selectedTier, purse,
+      held: (kind) => (kind === 'coins' ? engine.state().coins : kind === 'gems' ? engine.state().gems : null) });
   const pass = passPart(ctx, haul);
 
   // ---------------------------------------------------------------- collecting
@@ -524,6 +581,11 @@ export const goalsSheet: SheetFactory = (ctx) => {
       show(tab);
     },
     shown() {
+      // the light runs into the tubes, one after the other
+      if (tab === 0) {
+        now?.querySelectorAll<HTMLElement>('.gw-bar i').forEach((light, i) =>
+          animate(light, [{ transform: 'translateX(-100%)' }, { transform: light.style.transform || 'none' }], { duration: 620, delay: i * 70, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'backwards' }));
+      }
       if (tab === 1) pass.shown();
     },
     patch: sync,

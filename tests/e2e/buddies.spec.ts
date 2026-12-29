@@ -336,8 +336,9 @@ for (const [w, h] of [[320, 568], [390, 745], [844, 390]] as Array<[number, numb
     await press(page, 'look-off');
     await expect(page.getByTestId('look-own')).toHaveClass(/is-worn/);
     // all of them are there, and a card far down brings its own buddy to the stage without moving the list
-    await expect(page.locator('.bd-look')).toHaveCount(21);
-    await expect(page.locator('.bd-next.is-looks b')).toHaveText('1 of 20');
+    const many = await page.evaluate(() => window.__GEODE_DEBUG__!.listLooks().length);
+    await expect(page.locator('.bd-look')).toHaveCount(many + 1);
+    await expect(page.locator('.bd-next.is-looks b')).toHaveText(`1 of ${many}`);
     const last = page.locator('.bd-look').last();
     await last.scrollIntoViewIfNeeded();
     const at = await page.locator('.bd-rack').evaluate((n) => n.scrollTop);

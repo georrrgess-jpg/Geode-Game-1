@@ -67,8 +67,9 @@
 .tt-armour > span { position: relative; flex: 0 1 108px; overflow: hidden; border-radius: 5px; background: #2a1108; box-shadow: 0 0 0 1.5px var(--line); }
 .tt-armour > span:first-child { border-radius: 8px 5px 5px 8px; }
 .tt-armour > span:last-child { border-radius: 5px 8px 8px 5px; }
-.tt-armour i, .tt-armour u { position: absolute; inset: 0; background: linear-gradient(180deg, #d99a52, #9c5a1c 60%, #7c420f); transition: transform 0.12s ease-out; }
-.tt-armour u { background: #ffffff; transition: transform 0.45s ease-in 0.22s; }
+.tt-armour i, .tt-armour u { position: absolute; inset: 0; background: linear-gradient(180deg, #d99a52, #9c5a1c 60%, #7c420f); transition: transform 0.1s ease-out 0.085s; }
+.tt-armour u { background: linear-gradient(180deg, #ffffff, #ffe27a 55%, #ffb52e); transition: transform 0.5s cubic-bezier(0.6, 0, 0.7, 1) 0.42s; }
+.tt-armour em { position: absolute; top: 0; bottom: 0; width: 26px; margin-left: -13px; opacity: 0; background: radial-gradient(closest-side, #ffffff, #fff3b8 45%, transparent); }
 .tt-armour b { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font: 400 14px/1 var(--display); color: #ffe9c4; text-shadow: var(--outline-sm); opacity: 0.8; }
 .tt-armour .is-live i { background: linear-gradient(180deg, #ffd9a0, #ff8a2a 40%, #d63a12); }
 .tt-armour .is-live b { opacity: 1; }
