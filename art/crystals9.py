@@ -76,7 +76,7 @@ def stand(c):
     elif kind == 'EPIC':
         walnut, brass = G.wood(), G.metal('brass')
         G.carved([(0.9, -1.24, 0), (1.09, -1.23, 0), (1.12, -1.17, 0), (1.05, -1.12, 0), (0.92, -1.1, 0)], brass)
-        G.carved([(1.0, -1.11, 0), (1.03, -1.08, 0), (1.0, -1.06, 0.3), (0.99, -1.0, 1), (0.93, -0.88, 1), (0.88, -0.81, 0.3), (0.86, -0.77, 0), (0.7, -0.74, 0)], walnut, lobes=30, cut=0.06, power=0.5)
+        G.carved([(1.0, -1.11, 0), (1.03, -1.08, 0), (1.0, -1.06, 0.3), (0.99, -1.0, 1), (0.93, -0.88, 1), (0.88, -0.81, 0.3), (0.86, -0.77, 0), (0.7, -0.74, 0)], walnut, lobes=24, cut=0.085, power=0.62)
         G.carved([(0.8, -0.79, 0), (0.92, -0.76, 0), (0.95, -0.7, 0), (0.9, -0.64, 0), (0.78, -0.62, 0), (0.1, -0.64, 0)], brass)
         G.beads(21, 0.945, -0.7, 0.028, G.metal('gold'), start=183, sweep=174)
         L.extrude(L.ngon(6, 0.24, rad(90), 0.0, -0.95), 0.09, brass, y=-0.72, bev=0.03)
@@ -166,13 +166,13 @@ def m_agate(c, m, side, deep):
                             (1.0, '#5A2814')])
     inner = rim(0.36, 1.6, 0.1, -0.03)
     outer = rim(0.965)
-    floor = Glass('floor', '#CFE0EE', '#FFFFFF', flaws=0, frost=0.3)
+    floor = Glass('floor', '#CFE0EE', '#FFFFFF', flaws=0, frost=0.3, depth=0.4, glow=0.5)
     C.brilliant(floor, inner[::4], 0.05, y=0.0, seed=3, center=(0.1, 0.21), table=0.8)
     vs = [(x, -0.17, z) for x, z in outer] + [(x * 0.98, -0.2, 0.24 + (z - 0.24) * 0.98) for x, z in outer] + [(x, -0.205, z) for x, z in inner] + \
          [(0.1 + (x - 0.1) * 0.8, 0.04, 0.21 + (z - 0.21) * 0.8) for x, z in inner]
     fs = [[a * n + i, a * n + (i + 1) % n, (a + 1) * n + (i + 1) % n, (a + 1) * n + i] for a in range(3) for i in range(n)] + [list(range(3 * n, 4 * n))]
     G.smooth_mesh(vs, fs, face, 30)['gem'] = 1
-    druse = Glass('druse', '#DCEBF6', '#FFFFFF', glow=0.5, flaws=0)
+    druse = Glass('druse', '#DCEBF6', '#FFFFFF', glow=0.8, depth=0.3, flaws=0)
     for i in range(46):
         a, q = rnd.uniform(0, TAU), rnd.uniform(0, 1) ** 0.5
         x, z = inner[int(a / TAU * n) % n]
@@ -290,20 +290,38 @@ def honey_glass(name, color, color2, **_):
     return Glass(name, color, color2, depth=0.5 if name == 'honey' else 0.8, glow=0.6 if name == 'honey' else 0.4)
 
 
+HEARTS = dict(rim=dict(glow=0.8, depth=0.4), white=dict(glow=1.7, depth=0.2), core=dict(glow=1.0, depth=0.5), sun=dict(glow=0.7, depth=0.55), dark=dict(glow=0.7, depth=0.55), green=dict(glow=0.8, depth=0.5),
+              leaf=dict(glow=0.8, depth=0.55))
+
+
+def lit_glass(name, color, color2='#FFFFFF', **_):
+    """The parts that a shape names itself: hearts shine, the floor of the geode is rock."""
+    if name == 'hollow':
+        return G.stone('#1C0A3C', '#3A1676', '#5E2CB4', '#9A6AF0', glint='#D8A8FF', cracks=0.0)
+    return Glass(name, color, color2, **HEARTS.get(name, {}))
+
+
 def play_glass(name, color, color2, **_):
     return Glass(name, color, L.mix(color, color2, 0.5), play=0.16, glow=0.4, depth=1.3)
+
+
+def m_geode(c, m, side, deep):
+    with_gem(C.v_geode, lit_glass)(c, m, side, deep)
+    G.lamp((-0.35, -0.75, 0.75), 16, '#F0D8FF', 0.25)
 
 
 SPECIAL.update({
     'sun-topaz': m_topaz, 'milky-opal': m_opal_egg, 'tiger-eye': m_tiger, 'moss-jasper': with_gem(C.v_boulder, jasper_mat),
     'desert-rose': with_gem(C.v_desert_rose, sand_mat), 'jade-leaf': with_gem(C.s_leaf, lambda n, a, b, **_: G.jade(a, b)),
+    'violet-geode': m_geode, 'arctic-nova': with_gem(C.v_nova, lit_glass), 'dawn-star': with_gem(C.s_star, lit_glass),
+    'solar-crown': with_gem(C.v_solar, lit_glass), 'emerald-spire': with_gem(C.v_spire, lit_glass),
     'honey-calcite': with_gem(C.v_honey, honey_glass), 'boreal-opal': with_gem(C.v_aurora, play_glass),
 })
 # what makes a stone its own: cloudiness from the root, frost on the skin, how deep its colour runs
 WAYS = {
     'chalk-quartz': dict(milk=0.8), 'ice-shard': dict(frost=0.12, glow=0.36), 'glacier-quartz': dict(milk=0.25, glow=0.34), 'smoky-quartz': dict(depth=0.8, glow=0.5),
-    'royal-amethyst': dict(depth=0.8, milk=0.3), 'plum-quartz': dict(milk=0.2, glow=0.6, depth=0.8, main='#C048C4'), 'dusk-sovereign': dict(depth=0.75, glow=0.55), 'mint-beryl': dict(glow=0.5, depth=0.65), 'emerald-spire': dict(glow=0.75, depth=0.75),
-    'diamond-needle': dict(ior=1.9),
+    'royal-amethyst': dict(depth=0.8, milk=0.3), 'plum-quartz': dict(milk=0.2, glow=0.6, depth=0.8, main='#C048C4'), 'dusk-sovereign': dict(depth=0.75, glow=0.55), 'mint-beryl': dict(glow=0.5, depth=0.65), 'emerald-spire': dict(glow=0.8, depth=0.55), 'oasis-heart': dict(main='#1BCFCB', depth=0.45, glow=0.6),
+    'diamond-needle': dict(ior=1.9), 'violet-geode': dict(main='#B258F4', depth=0.4, glow=1.0),
 }
 
 
