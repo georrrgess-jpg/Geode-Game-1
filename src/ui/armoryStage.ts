@@ -130,10 +130,10 @@ const FALL = 0.3;
 /** Room beside a skin for the round buttons. */
 const SIDE_PX = 46;
 
-/** A stage lower than this (the smallest phones) shows a skin close up, as its card does: no stand, the haft runs out of the picture. */
+/** A stage lower than this (the smallest phones) shows a skin without the stand, whole and as large as the stage is high. */
 const CLOSE_PX = 170;
-/** How far down the haft is still seen then, in design units (the grip is 0). */
-const CLOSE_LOW = -20;
+/** Its foot keeps this far from the lower edge then. */
+const FOOT_PX = 6;
 
 /** A skin on the stand: as large as its own outline and the stage allow, its foot in the notch. */
 function skinBox(id: string, notch: number, w: number, h: number): { unit: number; foot: number } {
@@ -149,8 +149,8 @@ function skinBox(id: string, notch: number, w: number, h: number): { unit: numbe
   }
   const room = Math.max(60, w / 2 - SIDE_PX) / wide;
   if (h < CLOSE_PX) {
-    const unit = Math.min((h - EDGE_PX * 3) / (CLOSE_LOW - top), room) * 100;
-    return { unit, foot: notch - h + (CLOSE_LOW / 100) * unit };
+    const unit = Math.min((h - EDGE_PX * 2 - FOOT_PX) / (low - top), room) * 100;
+    return { unit, foot: notch - h + FOOT_PX + (low / 100) * unit };
   }
   const unit = Math.min((notch - EDGE_PX * 3) / (low - top), room) * 100;
   return { unit, foot: (low / 100) * unit };
