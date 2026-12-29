@@ -4,6 +4,7 @@ import { loadPack } from '../render/sprites';
 import { animate, burst, button, centreIn, el, flyIcons, pop, setClass, setText, type UiContext } from '../ui/dom';
 import { skinById, SKINS } from './catalog';
 import { dayVein, primordialDay } from './scenes/_day';
+import { DOOR } from './doorParts';
 import { setSkinStars } from './skinFx';
 import { starsOf } from './stars';
 import { art, cardNode, dustImg, img, keyImg, keyUrl } from './uiArt';
@@ -18,6 +19,27 @@ const SOURCE: Partial<Record<KeySource, string>> = {
   cracks: 'Key from your cracks', boss: 'Key from the dig boss',
   crystal: 'Key from a crystal', shelf: 'Keys from a full shelf', wanted: 'The wanted crystal', titan: 'Keys from the Titan',
   radiant: 'Keys from a Radiant row', pass: 'Key from the pass', critter: 'Key from the mole', streak: 'Key from your streak',
+};
+
+/** The room, the desk and the door of the page, the room first: fetched while the button is only being looked at, so the page opens whole. */
+const PAGE = ['vault-room9', 'vault-desk9', 'vault-door9', 'wardrobe-set'];
+const ready: HTMLImageElement[] = [];
+let pageAsked = false;
+const fetchPage = (): void => {
+  if (pageAsked) return;
+  pageAsked = true;
+  const go = (): void => void PAGE.reduce((before, pack) => before.then(() => loadPack(pack)), Promise.resolve())
+    // unpacked one after the other while nobody waits; the browser may let go of them again when it needs the room
+    .then(async () => {
+      for (const name of ['room9_front', 'room9_back', ...Object.values(DOOR).map((part) => part.art)]) {
+        if (!art(name)) continue;
+        const pic = img(art(name), '');
+        ready.push(pic);
+        await pic.decode().catch(() => {});
+      }
+    });
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 1500 });
+  else window.setTimeout(go, 400);
 };
 
 const rarest = (): void => void loadPack('scene-primordial');
@@ -84,7 +106,7 @@ export function createVaultEntry(
       closeFound(false);
       closeIntro();
       // the pictures of the usual openings come while the page is being looked at
-      void Promise.all(['vault-door9', 'vault-room9', 'vault-roll', 'scene-common', 'scene-rare', 'scene-epic'].map(loadPack))
+      void Promise.all(['vault-room9', 'vault-desk9', 'vault-door9', 'vault-roll', 'scene-common', 'scene-rare', 'scene-epic'].map(loadPack))
         // the rarest scene is the heaviest: it comes when all that is likely has come and the page has nothing to do
         .then(() => (typeof requestIdleCallback === 'function' ? requestIdleCallback(rarest, { timeout: 4000 }) : window.setTimeout(rarest, 2500)));
       hooks.open();
@@ -226,6 +248,7 @@ export function createVaultEntry(
       setSkinStars(s.vault.worn ? starsOf(s.vault.worn, s.vault.owned[s.vault.worn] ?? 0) : 0);
       const unlocked = s.tutorial >= TUTORIAL_DONE;
       if (node.hidden === unlocked) node.hidden = !unlocked;
+      if (unlocked) fetchPage();
       if (!unlocked) return;
       const keys = Math.max(0, s.vault.keys - pending - flying);
       if (keys !== shown && performance.now() >= said) {

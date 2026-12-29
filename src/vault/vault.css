@@ -194,8 +194,18 @@
 .vp-open > * { flex: none; }
 .vp-open.has-goal { --rest: calc(376px + env(safe-area-inset-bottom, 0px)); }
 .vp-open > .vd-room { position: sticky; z-index: -1; top: 0; height: 100%; margin-bottom: calc(-1 * var(--tall)); overflow: hidden; overflow: clip; }
-/* the wall in plain colours, for when its picture is missing */
-.vd-room::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at var(--cx) var(--cy), #37505a, #131d22 60%, #0c1114); }
+/* wall, collar and pillars in plain colours, until their pictures are there */
+.vd-room::before { content: ''; position: absolute; inset: 0; background:
+  radial-gradient(circle at var(--cx) var(--cy), #4a4335 calc(var(--D) * 0.62), #3a362c calc(var(--D) * 0.78), #6b4c1c calc(var(--D) * 0.785), #6b4c1c calc(var(--D) * 0.8), transparent calc(var(--D) * 0.805)),
+  repeating-linear-gradient(0deg, rgba(8, 14, 16, 0.5) 0 2px, transparent 2px calc(var(--D) * 0.17)),
+  linear-gradient(180deg, #5d7476, #46585c 45%, #232d30 78%, #14191b); }
+.vd-archwall { position: absolute; left: calc(var(--cx) - var(--D) * 0.91); top: calc(var(--cy) - var(--D) * 0.91); width: calc(var(--D) * 1.82); height: calc(var(--D) * 1.7); }
+/* (it waits until the pictures have faded in) */
+.is-built > .vd-archwall { visibility: hidden; transition: visibility 0s 0.3s; }
+/* the arch over the door */
+.vd-archwall::before { content: ''; position: absolute; inset: 0 0 calc(var(--D) * 1.08); background: repeating-conic-gradient(from 0deg at 50% calc(var(--D) * 0.91), rgba(10, 18, 20, 0.55) 0 0.8deg, transparent 0.8deg 9deg), radial-gradient(circle at 50% calc(var(--D) * 0.91), transparent calc(var(--D) * 0.725), #e2ac45 calc(var(--D) * 0.73), #a06a1e calc(var(--D) * 0.75), #55696c calc(var(--D) * 0.755), #7d9290 calc(var(--D) * 0.88), #d9a13c calc(var(--D) * 0.885), #d9a13c calc(var(--D) * 0.9), transparent calc(var(--D) * 0.905)); }
+/* and its two pillars */
+.vd-archwall::after { content: ''; position: absolute; inset: calc(var(--D) * 0.25) 0 0; --gold: linear-gradient(90deg, #4a2806, #f0bf55 20%, #8a5518 33%, #ffdf90 50%, #7a4a14 65%, #e0a640 82%, #4a2806); background: linear-gradient(180deg, #e8b850, #8a5a1a) 0 0 / calc(var(--D) * 0.26) calc(var(--D) * 0.09) no-repeat, linear-gradient(180deg, #e8b850, #8a5a1a) 100% 0 / calc(var(--D) * 0.26) calc(var(--D) * 0.09) no-repeat, var(--gold) calc(var(--D) * 0.04) 0 / calc(var(--D) * 0.18) 100% no-repeat, var(--gold) calc(100% - var(--D) * 0.04) 0 / calc(var(--D) * 0.18) 100% no-repeat; }
 .vd-room img { position: absolute; max-width: none; }
 /* 700 x 536.5 and 400 x 420 units, where the leaf has 200; their middles lie 8 below and 30 above the axis */
 .vd-backwall { left: calc(var(--cx) - var(--D) * 1.75); top: calc(var(--cy) - var(--D) * 1.301); width: calc(var(--D) * 3.5); animation: vd-drift 17s ease-in-out infinite alternate; }
@@ -204,7 +214,8 @@
 .vd { position: absolute; left: var(--cx); top: var(--cy); width: var(--D); height: var(--D); margin: calc(var(--D) / -2) 0 0 calc(var(--D) / -2); }
 .vd > * { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
 /* the door in plain colours, for when its pictures are missing */
-.vd::before { content: ''; position: absolute; inset: 0; border: calc(var(--D) * 0.05) solid #d99a2b; border-radius: 50%; background: radial-gradient(circle at 40% 30%, #12857d, #0a4f52 70%); box-shadow: 0 calc(var(--D) * 0.07) calc(var(--D) * 0.11) calc(var(--D) * 0.17) rgba(4, 3, 8, 0.7); }
+.vd::before { content: ''; position: absolute; inset: -14%; border-radius: 50%; background: radial-gradient(closest-side, #0b0a10 4.5%, #f0bf55 5.5% 9%, #8a4c20 10% 15%, #e0a640 19% 22%, #1d2430 23% 30%, #3b4758 31% 41%, #b9771d 43% 47%, #05593f 48%, #04432f 65%, #8a5a20 67% 78%, #1c2430 80% 96%, #8a5a20 97%); box-shadow: 0 calc(var(--D) * 0.07) calc(var(--D) * 0.11) calc(var(--D) * 0.03) rgba(4, 3, 8, 0.7); }
+.vd-room:not(.is-hung) .vd > *, .vd-room:not(.is-built) > img { visibility: hidden; }
 /* light that comes out from behind: on the wall round the door, through the gap at its rim, through the pierced rings */
 .vd > .vd-halo { width: 205%; height: 205%; background: radial-gradient(closest-side, rgba(255, 176, 60, 0.8) 63.5%, rgba(255, 140, 40, 0.2) 67%, rgba(255, 120, 30, 0.07) 76%, transparent 88%); opacity: 0.18; }
 .vd > .vd-light { width: 108%; height: 108%; border-radius: 50%; background: radial-gradient(closest-side, #ff9a1e 60%, #ffc94e 96%, #ff9d20); }
