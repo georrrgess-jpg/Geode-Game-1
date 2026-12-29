@@ -1,13 +1,13 @@
 /**
- * The Treasure Vault: a page with two tabs. "Open" spends keys (openPage.ts), "My skins" finds, tries and uses
- * skins (skinsPage.ts). This file holds the page itself, the cards that ask, and the openings put on over it.
+ * The Treasure Vault: the chamber with its door, where keys are spent (openPage.ts), and behind a button beside it
+ * the skins one has (skinsPage.ts). This file holds the page itself, the cards that ask, and the openings put on over it.
  */
 import { animate, button, el, reducedMotion, shake, type UiContext } from '../ui/dom';
 import { crossIcon } from '../ui/icons';
 import { skinById } from './catalog';
 import { createOpenPage } from './openPage';
 import { createSkinsPage, type SkinsPage } from './skinsPage';
-import { art, cardNode, dustImg, keyImg, rarityClass } from './uiArt';
+import { cardNode, dustImg, keyImg, rarityClass } from './uiArt';
 import { foundCard } from './uiEntry';
 import { openingsIn, playOpening, replayOpening, type After, type Opening } from './uiOpening';
 import { CRAFT_COST, SKIN_RARITIES, SKIN_RARITY, type OpenResult, type SkinRarity } from './types';
@@ -123,7 +123,6 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     node.setAttribute('aria-modal', 'true');
     node.setAttribute('aria-label', 'Vault');
     node.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-    node.style.setProperty('--room', `url(${art('room')})`);
     // caught on the way down: a focused button keeps its own key presses from reaching the window
     node.addEventListener('keydown', (ev) => {
       if (ev.key !== 'Escape') return;
@@ -142,7 +141,7 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     head.append(el('h1', '', 'Vault'), dust, keys, close);
 
     const door = createOpenPage(ui, {
-      open: (count, from) => void start(count, from), ask: facts,
+      open: (count, from) => void start(count, from), ask: facts, skins: () => press('skins'),
       place: (tier) => {
         api.hide();
         ui.root.dispatchEvent(new CustomEvent('go-place', { detail: tier }));
@@ -155,24 +154,17 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     });
     skins = cabinet;
 
-    const tabs = el('div', 'page-tabs vs-tabs');
-    tabs.setAttribute('role', 'tablist');
-    tabs.style.setProperty('--n', '2');
-    const mark = el('i', 'page-tabs-mark');
-    const press = (tab: Tab) => (): void => {
+    const press = (tab: Tab): void => {
       if (node.dataset.tab === tab) return;
       sound.ui('tabTick');
       turn(tab);
     };
-    const tabOpen = button('page-tab', '<span>Open</span>', 'vault-tab-open', press('open'));
-    const tabSkins = button('page-tab', '<span>My skins</span>', 'vault-tab-skins', press('skins'));
-    for (const b of [tabOpen, tabSkins]) b.setAttribute('role', 'tab');
-    tabs.append(tabOpen, tabSkins, mark);
+    const back = button('vs-back', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Back to the door</span>', 'vault-tab-open', () => press('open'));
     const body = el('div', 'vs-body');
     body.append(door.node, cabinet.node);
     const note = el('p', 'vs-say', '', 'vault-note');
     note.setAttribute('role', 'status');
-    node.append(head, tabs, body, note);
+    node.append(head, back, body, note);
 
     // what was said belongs to the last tap: the next one takes it away, before it may say something itself
     node.addEventListener('click', () => {
@@ -189,11 +181,6 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
     turn = (tab, quiet = false) => {
       const was = node.dataset.tab;
       node.dataset.tab = tab;
-      for (const [b, id] of [[tabOpen, 'open'], [tabSkins, 'skins']] as const) {
-        b.setAttribute('aria-selected', String(id === tab));
-        b.classList.toggle('is-active', id === tab);
-      }
-      mark.style.transform = `translateX(${tab === 'skins' ? 100 : 0}%)`;
       if (tab === 'skins') {
         if (was !== 'skins') cabinet.enter();
       } else cabinet.leave();
@@ -317,7 +304,7 @@ export function createVaultScreen(layer: HTMLElement, ui: UiContext): VaultScree
       layer.appendChild(screen);
       openingsIn(screen, ui);
       ui.lock('vault', true);
-      turn(engine.vault.view().keys ? 'open' : 'skins', true);
+      turn('open', true);
       sound.ui('open');
       animate(screen, [{ opacity: 0, transform: 'translateY(30px) scale(0.98)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.3,1)' });
       screen.querySelector<HTMLElement>('.vs-close')?.focus({ preventScroll: true });
