@@ -165,12 +165,12 @@ def rope(r, w, mat, y, turns=60):
         tube(pts, w, mat, closed=True, smooth=False, res=5)
 
 
-def lit_foil(mat, foil):
+def lit_foil(mat, foil, power):
     """Bright foil that also glows in the stone's own colour, so that its heart is never grey."""
     m = rig.material('foil', foil, metal=1.0, rough=0.05)
     p = m.node_tree.nodes['Principled BSDF']
     p.inputs['Emission Color'].default_value = mat.node_tree.nodes['Principled BSDF'].inputs['Emission Color'].default_value
-    p.inputs['Emission Strength'].default_value = 0.6
+    p.inputs['Emission Strength'].default_value = power
     return m
 
 
@@ -195,15 +195,17 @@ def gem(rx, rz, mat, bezel, x, z, y=0.0, turn=0.0, sides=8, claws=6, foil='#FFF2
         # under the clear crown a pavilion of bright foil: each facet catches another part of the hall
         bm = bmesh.new()
         n = sides * 2
-        outer = [bm.verts.new(V(rx * 0.98 * cos(TAU * i / n), 0.1 * h, rz * 0.98 * sin(TAU * i / n))) for i in range(n)]
-        inner = [bm.verts.new(V(rx * 0.5 * cos(TAU * (i + 0.5) / sides), (1.0 if i % 2 else 0.7) * h, rz * 0.5 * sin(TAU * (i + 0.5) / sides))) for i in range(sides)]
-        culet = bm.verts.new(V(0.06 * rx, 1.3 * h, -0.05 * rz))
+        outer = [bm.verts.new(V(rx * 0.98 * cos(TAU * i / n), 0.08 * h, rz * 0.98 * sin(TAU * i / n))) for i in range(n)]
+        inner = [bm.verts.new(V(rx * 0.5 * cos(TAU * (i + 0.5) / sides), (0.4 if i % 2 else 0.3) * h, rz * 0.5 * sin(TAU * (i + 0.5) / sides))) for i in range(sides)]
+        culet = bm.verts.new(V(0.06 * rx, 0.5 * h, -0.05 * rz))
         for i in range(sides):
             a, b, c = outer[2 * i], outer[2 * i + 1], outer[(2 * i + 2) % n]
             p, q = inner[i - 1], inner[i]
-            for f in ((a, b, q), (b, c, q), (a, q, p), (p, q, culet)):
-                bm.faces.new(f)
-        L.mesh_obj('foil', bm, lit_foil(mat, foil), False)
+            for k, f in enumerate(((a, b, q), (b, c, q), (a, q, p), (p, q, culet))):
+                bm.faces.new(f).material_index = (0, 1, 2, i % 2)[k]
+        o = L.mesh_obj('foil', bm, lit_foil(mat, foil, 1.0), False)
+        for power in (0.1, 0.4):
+            o.data.materials.append(lit_foil(mat, foil, power))
         torus(rx + 0.9, 1.25, bezel, rot=(90, 0, 0), scale=(1, (rz + 0.9) / (rx + 0.9), 1))
         torus(rx + 2.4, 0.7, bezel, at=(0, 0.9, 0), rot=(90, 0, 0), scale=(1, (rz + 2.4) / (rx + 2.4), 1))
         for i in range(claws):
@@ -354,7 +356,7 @@ def leaf(m):
     def rosette(i, x, z, a):
         big = i % 2 == 0
         k = 1 if big else 0.8
-        dish([(0, 2), (9.2 * k, 2), (10 * k, 1), (10 * k, -3)], m.copper, 64, at=(x, -2.4, z))
+        dish([(5 * k, 1.4), (6.4 * k, 2), (9.2 * k, 2), (10 * k, 1), (10 * k, -3)], m.copper, 64, at=(x, -2.4, z))
         around(12, 1, lambda j, px, pz, b: petal(x + px * 6.5 * k, z + pz * 6.5 * k, b, 5.4 * k, 1.9 * k, m.gold, 4), a)
         gem(6 * k, 6 * k, stones[i % 4], m.gold, x, z, 6.4, turn=a)
         for s in (-1, 1):
@@ -409,7 +411,7 @@ def ringa(m):
         tube([(cos(a + w * (1 - t)) * r, -2.4, sin(a + w * (1 - t)) * r) for t, r in ((0.08, 45), (0.16, 49), (0.34, 50.8), (0.5, 51.8))], 1.0, m.steel)
         ball(1.35, m.gold, at=(cos(a + w / 2) * 48.6, -3, sin(a + w / 2) * 48.6), detail=3)
         if i % 2 == 0:
-            gem(2.9, 2.9, (m.sapphire, m.ruby)[i // 2 % 2], m.gold, cos(a) * 46.6, sin(a) * 46.6, 5, sides=10, claws=4)
+            gem(2.9, 2.9, (m.sapphire, m.ruby)[i // 2 % 2], m.gold, cos(a) * 46.6, sin(a) * 46.6, 6.2, sides=8, claws=4)
         else:
             around(6, 2.2, lambda j, px, pz, b: ball(0.95, m.gold, at=(cos(a) * 46.6 + px, -4.6, sin(a) * 46.6 + pz), detail=3))
             ball(1.3, m.pale, at=(cos(a) * 46.6, -5, sin(a) * 46.6), detail=3)

@@ -145,7 +145,7 @@ export const SCREENS: Screen[] = [
   { name: 'vault', open: ['vault-btn'], close: ['vault-close'] },
   { name: 'vault-odds', open: ['vault-btn', 'vault-odds-btn'], close: [() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })), 'vault-close'] },
   { name: 'vault-keys', open: ['vault-btn', 'vault-keys-btn'], close: [() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })), 'vault-close'] },
-  { name: 'vault-skins', open: ['vault-btn', 'vault-tab-skins'], close: ['vault-tab-open', 'vault-close'] },
+  { name: 'skins', open: ['vault-btn', 'vault-skins-btn'], close: ['armory-tab-hammers', 'drawer-close'] },
   { name: 'titans', open: ['nav-goals', 'goals-tab-now', 'goals-titans'], close: ['drawer-close'] },
   { name: 'titan-card', open: [() => window.__GEODE_DEBUG__!.openTitan(3)], close: ['drawer-close', 'drawer-close'] },
   { name: 'dig-gear', open: [() => window.__GEODE_DEBUG__!.openDig(70), 'dig-btn'], close: ['dig-close'] },
