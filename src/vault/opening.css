@@ -76,6 +76,14 @@
 /* how thick the leaf is: seen when it stands open */
 .vo-edge { position: absolute; inset: 0; border: calc(9 * var(--u)) solid #6b4418; border-radius: 50%; background: #140a08; }
 .vo-edge:nth-child(odd) { border-color: #d59a3c; }
+/* the inside of the leaf, seen once it stands open: a steel plate, brass bands, eight bars run out from the boss */
+.vo-edge:first-child {
+  background:
+    radial-gradient(circle at 46% 44%, #fff0b8 0, #e9b04a 4%, #8a5518 9%, transparent 9.5%),
+    radial-gradient(circle, #3a2210 0 10%, #d79c3b 10.5% 13%, #5f390f 14%, transparent 14.5% 38%, #4a2a0c 38.5%, #e2ab4b 39.5% 41.5%, #6d4314 43%, transparent 43.5% 62%, #4a2a0c 62.5%, #c98f35 63.5% 66%, #3a2210 67.5%),
+    repeating-conic-gradient(from 19.5deg, #6d4314 0 0.6deg, #dba548 1.4deg 3.6deg, #7d4f1a 5.4deg 6deg, transparent 6.4deg 45deg),
+    radial-gradient(circle at 40% 34%, #8b9ba0, #55656b 38%, #2b373c 66%);
+}
 /* the front of the leaf, should its pictures be missing */
 .vo-edge:nth-child(7) { background: radial-gradient(circle, #ffd361 0 9%, #5b2f10 10% 30%, #c98a2c 31% 34%, #1c5a48 35% 78%, #c98a2c 79%); }
 .vo-lock { transform: translateZ(calc(17 * var(--u))); }

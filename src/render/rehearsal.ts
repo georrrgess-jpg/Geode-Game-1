@@ -292,7 +292,9 @@ export class Rehearsal {
       () => moment(0.3, 'PERFECT'),
       () => moment(0.6, 'PERFECT'),
       // a great find tells its story for longer: its last points, the spark of a pair, the written word
-      ...(rarity === 'MYTHIC' || g.shine || g.isGolden || g.twinCrystalId ? [0.75, 0.9, 1.3].map((u) => () => moment(u, 'PERFECT')) : []),
+      ...(rarity === 'MYTHIC' || g.shine || g.isGolden || g.twinCrystalId ? [0.75, 0.9].map((u) => () => moment(u, 'PERFECT')) : []),
+      // any find stands in the end, and light runs over it
+      () => moment(1.3, 'PERFECT'),
       () => warmPay(r, layout.dpr),
       () => warmWords(layout.dpr),
       ...(['lid', 'shatter', 'peel', 'spin'] as const).map((style) => () => moment(0.3, 'PERFECT', style)),

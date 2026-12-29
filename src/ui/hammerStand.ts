@@ -33,7 +33,7 @@ export const TURN_MOST = 7 * STEP;
 /** The turntable of a hammer: as listed, or simply there because its picture is. */
 function sheetOf(visual: HammerVisual): HammerSheet | null {
   const picture = `hammer/${visual}_turn`;
-  return hammerSheet(visual) ?? (hasSprite(picture) ? { pack: `hammer-${visual}`, picture, cols: 4, rows: 4, w: 432, h: 576, rest: 8, forge: null } : null);
+  return hammerSheet(visual) ?? (hasSprite(picture) ? { pack: `hammer-${visual}`, picture, cols: 4, rows: 4, w: 384, h: 512, rest: 8, forge: null } : null);
 }
 
 export const turns = (visual: HammerVisual): boolean => {

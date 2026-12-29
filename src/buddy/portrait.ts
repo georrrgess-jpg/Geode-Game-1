@@ -12,7 +12,8 @@ import { moduleOf } from './cast';
 import { buddyReady, drawBuddyModule, extentOf, gild, type BuddyShow, FORESHORTEN, LIGHT, SWUNG } from './draw';
 import { masteryStep } from './mastery';
 import { masteryLook, TRICK_FROM, TRICK_TIME } from './stage';
-import { lookOf, type LookRarity } from './skins';
+import { lookOf, type BuddySkin, type LookRarity } from './skins';
+import { STRIKE_TIME } from './skins/types';
 import type { BuddyModule } from './types';
 import { getBuddy, OLD_FORMS, type BuddyDef, type BuddyId, type BuddyRarity, type PerkKind } from './roster';
 
@@ -244,6 +245,10 @@ export interface Figure {
   draw(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, dt: number): void;
   /** Glad to see you: a jump, and his trick once he has learned it. */
   greet(): void;
+  /** His trick, learned or not: to look at a look. */
+  trick(): void;
+  /** One blow into the air before him, and what the look leaves where it lands. */
+  strike(effect?: BuddySkin['strike']): void;
   /** -1 far left to 1 far right: he turns to it and leans over a little. */
   look(at: number): void;
   /** Half the px he has to each side: where his arms would swing out further he ducks a little meanwhile. 0 for enough. */
@@ -251,6 +256,7 @@ export interface Figure {
 }
 
 const GLAD = 0.95;
+const WINDUP = 0.36;
 
 /** Somebody alive on a page: he breathes, blinks, has his habit, and turns to the finger. */
 export function createFigure(id: BuddyId, rocks: number, calm: boolean, look?: Look): Figure {
@@ -260,6 +266,9 @@ export function createFigure(id: BuddyId, rocks: number, calm: boolean, look?: L
   let t = 0;
   let glad = 99;
   let gilded = false;
+  let asked = false;
+  let blow = 99;
+  let burst: BuddySkin['strike'];
   let at = 0.3;
   let lean = 0.3;
   let face = 1;
@@ -268,7 +277,22 @@ export function createFigure(id: BuddyId, rocks: number, calm: boolean, look?: L
   return {
     room: 0,
     greet() {
-      if (glad > GLAD * 0.8) glad = 0;
+      if (glad > GLAD * 0.8 && blow > 0.4) {
+        glad = 0;
+        asked = false;
+      }
+    },
+    trick() {
+      if (glad < GLAD * 0.8) return;
+      glad = 0;
+      blow = 99;
+      asked = true;
+    },
+    strike(effect) {
+      if (blow < STRIKE_TIME * 0.7) return;
+      burst = effect;
+      blow = -WINDUP;
+      glad = 99;
     },
     look(v) {
       at = Math.max(-1, Math.min(1, v));
@@ -278,6 +302,7 @@ export function createFigure(id: BuddyId, rocks: number, calm: boolean, look?: L
     draw(ctx, x, y, size, dt) {
       t += dt;
       glad += dt;
+      blow += dt;
       const ease = calm ? 1 : Math.min(1, dt * 9);
       lean += (at - lean) * ease;
       face += (turned - face) * ease;
@@ -296,7 +321,7 @@ export function createFigure(id: BuddyId, rocks: number, calm: boolean, look?: L
         masteryLook(step, show);
         // the gold edge of a master is painted a part a frame
         if (show.aura && !gilded) gilded = gild(module);
-        show.effect = step >= TRICK_FROM && glad < TRICK_TIME;
+        show.effect = (asked || step >= TRICK_FROM) && glad < TRICK_TIME;
         show.trick = show.effect && !calm ? glad : undefined;
         if (!buddyReady(module, show)) {
           show.outfit = show.aura = show.effect = false;
@@ -308,13 +333,23 @@ export function createFigure(id: BuddyId, rocks: number, calm: boolean, look?: L
           const low = 1 - duck * Math.min(1, 1.5 * Math.sin(up * Math.PI));
           ctx.scale(low, low);
         }
-        if (up > 0 && show.trick === undefined) drawn = drawBuddyModule(ctx, module, 'cheer', 'idle', up, t, show);
+        if (blow < 0.5) {
+          const [pose, from, much] = blow < -0.07 ? (['windup', 'idle', Math.min(1, (blow + WINDUP) / 0.16)] as const)
+            : blow < 0.22 ? (['hit', 'windup', Math.min(1, (blow + 0.07) / 0.07)] as const) : (['hit', 'idle', 1 - (blow - 0.22) / 0.28] as const);
+          drawn = drawBuddyModule(ctx, module, pose, from, much, t, show);
+        } else if (up > 0 && show.trick === undefined) drawn = drawBuddyModule(ctx, module, 'cheer', 'idle', up, t, show);
         else if (wink < 0.16 && !calm) drawn = drawBuddyModule(ctx, module, 'blink', 'idle', Math.sin((wink / 0.16) * Math.PI), t, show);
         else drawn = drawBuddyModule(ctx, module, 'idle', 'idle', 1, t, show);
         ctx.restore();
       }
       if (!drawn) drawStill(ctx, id, size, look);
       ctx.restore();
+      if (module && burst && blow >= 0 && blow < STRIKE_TIME) {
+        const k = (size / 100) * module.size;
+        ctx.save();
+        burst(ctx, x + module.tip[0] * k * (face < 0 ? -1 : 1), y + module.tip[1] * k, blow, size * 0.42);
+        ctx.restore();
+      }
     },
   };
 }

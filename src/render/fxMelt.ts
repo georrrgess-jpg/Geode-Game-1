@@ -9,6 +9,7 @@ import { clamp, easeOutBack, easeOutCubic, hash, sparkle, TAU, type Ctx } from '
 import { onRock, shellOf, stampShell } from './fxRarity';
 import { registerFind, type FindMoment } from './fxReveal';
 import { coinSprite, glowSprite } from './fxSprites';
+import { flipped } from './geodeRenderer';
 import { FLOOR } from './geodeShell';
 import { BOX_TOP, BOX_W, BOX_X } from './geodeSprites';
 import { makeCanvas, remember } from './geodeUtil';
@@ -275,7 +276,7 @@ function runOff(at: FindMoment, o: GeodeDrawOptions): void {
   const own = 1 - clamp(k / 0.4, 0, 1);
   const size = 1 + ((o.look?.scale ?? 1) - 1) * own;
   ctx.rotate((o.look?.tilt ?? 0) * own);
-  ctx.scale((o.look?.mirror ? -size : size) * o.r, size * o.r);
+  ctx.scale((flipped(o) ? -size : size) * o.r, size * o.r);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   // the ink round it, as round everything that stands on this bench

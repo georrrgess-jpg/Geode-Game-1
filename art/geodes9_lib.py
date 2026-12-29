@@ -269,8 +269,8 @@ def sheet(p, f):
     t = Nodes('film')
     t.bsdf.inputs['Base Color'].default_value = (0.85, 0.96, 1.0, 1)
     t.bsdf.inputs['Roughness'].default_value = 0.25
-    t.bsdf.inputs['Emission Color'].default_value, t.bsdf.inputs['Emission Strength'].default_value = (0.6, 0.85, 1.0, 1), 0.35
-    veil = t.fit(t.noise(t('TexCoord').outputs['Object'], 16, 3), 0.35, 0.7, 0.04, 0.55)
+    t.bsdf.inputs['Emission Color'].default_value, t.bsdf.inputs['Emission Strength'].default_value = (0.6, 0.85, 1.0, 1), 0.6
+    veil = t.fit(t.noise(t('TexCoord').outputs['Object'], 16, 3), 0.35, 0.7, 0.10, 0.75)
     x = t('MixShader', _0=veil, _1=t('BsdfTransparent'), _2=t.bsdf)
     t.L.new(x.outputs[0], t.out.inputs['Surface'])
     return g.mesh(p, f, Paint(len(p)), t.m)

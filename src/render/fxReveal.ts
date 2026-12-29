@@ -11,6 +11,7 @@ import { GOLDEN_MULT } from '../game/balance';
 import { RADIANT_PAY } from '../game/radiant';
 import { FLIGHT_TIME, isGreat, JUMP_HOLD, QUALITY_NAME, QUALITY_SCALE } from '../game/find';
 import { drawSpecimenSprite, warmSpecimen } from './crystalArt';
+import { drawCrystalLight } from './crystalLight';
 import { drawRadiantGlints, drawRadiantSprite, RADIANT_GOLD, warmRadiant } from './crystalRadiant';
 import { drawRadiantBadge, drawRarityBadge } from './rarity';
 import { clamp, easeInOut, easeOutBack, easeOutCubic, hash, sparkle, TAU, type Ctx } from './fxMath';
@@ -656,6 +657,8 @@ function drawFind(
   if (shines) drawRadiantSprite(ctx, c, 0, 0, size, R * PAINTED, time);
   else {
     drawSpecimenSprite(ctx, c, 0, 0, size, R * PAINTED, false);
+    // the light that wanders over its facets, as in the Crystals cabinet
+    if (!calm) drawCrystalLight(ctx, c, 0, 0, size, time, clamp((u - 0.15) / 0.4, 0, 1));
     // it stands, and catches the light: once at once, and again for as long as it is shown
     const stood = u - (mythic ? 0.95 : plain ? LEAP_LAND + 0.05 : 0.34);
     if (!calm && stood > 0) sweep(ctx, sheenSprite(c, R * PAINTED), size, (stood % 1.9) / 0.42);
