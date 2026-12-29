@@ -4,7 +4,7 @@ import { acting, clamp, easeInOut, easeOutBack, easeOutCubic, play, span, TAU, t
 import { breath, FOLDED, HALF, habit, hold, smooth, type BuddyModule, type SetPart } from '../cast/_kit';
 import { partsOf } from '../cast/_kitNew';
 import { lerp, type Ctx } from '../../render/fxMath';
-import { row, set5, size, starPath, type Row } from './_showA';
+import { framed, row, set5, size, starPath, type Row } from './_showA';
 import type { BuddySkin } from './types';
 
 const petalA = row();
@@ -116,9 +116,10 @@ const queen: BuddyModule = {
     build(s) {
       const { ctx } = s;
       const k = Math.min(s.w / 184, (s.h * 0.94) / 178);
-      const half = s.w / 2 / k;
-      const top = -(s.h * 0.5 + 72 * k) / k;
-      const low = (s.h * 0.5 - 72 * k) / k;
+      // a little more than the screen: the scene may shake
+      const half = s.w / 2 / k + 8;
+      const top = -(s.h * 0.5 + 72 * k) / k - 8;
+      const low = (s.h * 0.5 - 72 * k) / k + 8;
       const night = ctx.createLinearGradient(0, top, 0, low);
       night.addColorStop(0, '#12041E');
       night.addColorStop(0.5, '#3A0A3E');
@@ -131,11 +132,20 @@ const queen: BuddyModule = {
       dawn.addColorStop(1, 'rgba(120,20,110,0)');
       const HEART = -60;
       /** The flower goes into the dark behind her, so that she stands out from it. */
-      const dusk = ctx.createRadialGradient(0, HEART, 8, 0, HEART, 122);
-      dusk.addColorStop(0, 'rgba(64,0,42,0.84)');
-      dusk.addColorStop(0.5, 'rgba(128,0,66,0.6)');
-      dusk.addColorStop(0.8, 'rgba(176,8,90,0.22)');
-      dusk.addColorStop(1, 'rgba(176,8,90,0)');
+      const wine = ctx.createRadialGradient(0, HEART, 8, 0, HEART, 124);
+      wine.addColorStop(0, 'rgba(58,0,34,0.86)');
+      wine.addColorStop(0.55, 'rgba(84,2,48,0.74)');
+      wine.addColorStop(0.8, 'rgba(70,4,46,0.6)');
+      wine.addColorStop(1, 'rgba(10,24,30,0)');
+      const garden = ctx.createLinearGradient(0, top, 0, low);
+      garden.addColorStop(0, '#0C3A44');
+      garden.addColorStop(0.35, '#06262C');
+      garden.addColorStop(0.7, '#041A1C');
+      garden.addColorStop(1, '#020C10');
+      const moon = ctx.createRadialGradient(0, top - 10, 4, 0, top - 10, Math.min(-top + 20, 230));
+      moon.addColorStop(0, 'rgba(222,248,255,0.62)');
+      moon.addColorStop(0.35, 'rgba(150,214,232,0.26)');
+      moon.addColorStop(1, 'rgba(90,180,200,0)');
       const BLOOM = 2.35;
       const RISE = 3.05;
       const FLY = 5.35;
@@ -231,7 +241,7 @@ const queen: BuddyModule = {
             h.burst('ring', 1, 0, -58, 0, 0, 60, 0.7, 0);
           }],
         ],
-        draw(h, t) {
+        draw: framed(s, { from: 3.5, to: 4.9, zoom: 1.32, tall: 142 }, (h, t) => {
           at = t;
           const was = ctx.globalAlpha;
           const dark = easeInOut(span(t, 0, 0.45));
@@ -245,6 +255,14 @@ const queen: BuddyModule = {
             ctx.fillRect(-half, top, half * 2, low - top);
           }
           ctx.globalAlpha = was;
+          // when she comes, the garden turns to night and only the moon is left
+          const eve = easeInOut(span(t, 3.4, 4.1));
+          if (eve > 0) {
+            ctx.globalAlpha = was * eve;
+            ctx.fillStyle = garden;
+            ctx.fillRect(-half, top, half * 2, low - top);
+            ctx.globalAlpha = was;
+          }
           // fireflies of the garden
           for (let i = 0; i < 18; i++) {
             const x = (((i * 0.618 + 0.02 * t * (1 + (i % 3))) % 1) * 2 - 1) * half;
@@ -279,12 +297,15 @@ const queen: BuddyModule = {
           const throb = 0.07 * (hold(span(t, 1.98, 2.18), 0.5) + 1.6 * hold(span(t, 2.2, 2.42), 0.5));
           h.shine(0, HEART - 12, 62, 0.8 * lit * (1 - span(t, 2.6, 3.2)), 0);
           if (t > BLOOM) {
-            h.shine(0, HEART, 110, day * (0.7 - 0.45 * back), 0);
+            h.shine(0, HEART, 110, day * (0.7 - 0.45 * back) * (1 - eve), 0);
             flower(h, t, 0.86 + 0.5 * back, 1 - 0.25 * back);
-            if (back > 0) {
-              ctx.globalAlpha = was * back;
-              ctx.fillStyle = dusk;
-              ctx.fillRect(-half, HEART - 124, half * 2, 248);
+            if (eve > 0) {
+              // the flower keeps a third of its light
+              ctx.globalAlpha = was * eve;
+              ctx.fillStyle = wine;
+              ctx.fillRect(-half, HEART - 126, half * 2, 252);
+              ctx.fillStyle = moon;
+              ctx.fillRect(-half, top, half * 2, low - top);
               ctx.globalAlpha = was;
             }
           }
@@ -292,8 +313,8 @@ const queen: BuddyModule = {
           if (swell > 0 && bud > 0) h.pic('buddy/rosequartz_xbud', 0, HEART + 3, 0.05 * Math.sin(t * 3), (swell + throb) * 0.95, undefined, bud);
           const glory = easeOutBack(span(t, FLY - 0.05, FLY + 0.45), 1.5);
           if (glory > 0) {
-            h.pic('buddy/rosequartz_halo', 0, -6, t * 0.12, 1.62 * glory, undefined, Math.min(1, glory), 0, -52);
-            h.pic('buddy/rosequartz_halo', 0, -6, -t * 0.16, 1.05 * glory, undefined, Math.min(1, glory) * 0.7, 0, -52);
+            h.pic('buddy/rosequartz_halo', 0, -6, t * 0.12, 1.62 * glory, undefined, Math.min(1, glory) * 0.6, 0, -52);
+            h.pic('buddy/rosequartz_halo', 0, -6, -t * 0.16, 1.05 * glory, undefined, Math.min(1, glory) * 0.4, 0, -52);
           }
           if (t < RISE) return;
           storm(h, t, false);
@@ -331,7 +352,7 @@ const queen: BuddyModule = {
             h.shine(46, -106 + y, 30, tip * 0.8, 0);
             h.pic('buddy/rosequartz_glint', 46, -54 + y, t * 0.8, 1.9 * tip, undefined, tip, 0, -52);
           }
-        },
+        }),
       });
     },
   },

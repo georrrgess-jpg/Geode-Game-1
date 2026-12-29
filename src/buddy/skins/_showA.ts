@@ -1,5 +1,7 @@
 /** What the looks of clockprince, rosequartz, sungolem, deepdiver and firstspark share: rows that change size, and small shapes drawn by path. Nothing here makes an object in a frame. */
 import { TAU, type Ctx } from '../../render/fxMath';
+import { easeInOut, span, type Hatch } from '../cast/_hatch';
+import type { HatchStage } from '../types';
 
 /** A part whose size changes while it lives: its row stands in every pose and live() writes into it. */
 export type Row = [dx: number, dy: number, turn: number, sx: number, sy: number];
@@ -47,4 +49,22 @@ export function starPath(ctx: Ctx, x: number, y: number, r: number, inner: numbe
     else ctx.moveTo(x + Math.cos(a) * q, y + Math.sin(a) * q);
   }
   ctx.closePath();
+}
+
+export interface Near { from: number; to: number; zoom: number; /** What is `tall` units high must stay on the screen, whatever its shape. */ tall: number; dx?: number }
+/** Goes near for the last picture: larger, his feet at two thirds of the height where the screen is tall enough. */
+export function framed(s: HatchStage, near: Near, draw: (h: Hatch, t: number) => void): (h: Hatch, t: number) => void {
+  const k = Math.min(s.w / 184, (s.h * 0.94) / 178);
+  const zoom = Math.max(1, Math.min(near.zoom, (s.h * 0.86) / (near.tall * k)));
+  const feet = Math.min(s.h * 0.93, Math.max(s.h * 0.667, s.h * 0.06 + near.tall * k * zoom));
+  const dy = (feet - s.h * 0.5) / k - 72;
+  return (h, t) => {
+    const e = easeInOut(span(t, near.from, near.to));
+    const { ctx } = h;
+    ctx.save();
+    ctx.translate((near.dx ?? 0) * e, dy * e);
+    ctx.scale(1 + (zoom - 1) * e, 1 + (zoom - 1) * e);
+    draw(h, t);
+    ctx.restore();
+  };
 }

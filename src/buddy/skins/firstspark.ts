@@ -4,7 +4,7 @@ import { acting, clamp, easeInOut, easeOutBack, easeOutCubic, jolt, play, span, 
 import { breath, FOLDED, habit, hold, smooth, type BuddyModule } from '../cast/_kit';
 import { partsOf } from '../cast/_kitNew';
 import type { Ctx } from '../../render/fxMath';
-import { gearPath, HUSH, row, set5, size, starPath, type Row } from './_showA';
+import { framed, gearPath, HUSH, row, set5, size, starPath, type Row } from './_showA';
 import type { BuddySkin } from './types';
 
 /** The handle slides through his glove: he chokes up for the blow. */
@@ -132,9 +132,10 @@ const first: BuddyModule = {
     build(s) {
       const { ctx } = s;
       const k = Math.min(s.w / 184, (s.h * 0.94) / 178);
-      const half = s.w / 2 / k;
-      const top = -(s.h * 0.5 + 72 * k) / k;
-      const low = (s.h * 0.5 - 72 * k) / k;
+      // a little more than the screen: the scene may shake
+      const half = s.w / 2 / k + 8;
+      const top = -(s.h * 0.5 + 72 * k) / k - 8;
+      const low = (s.h * 0.5 - 72 * k) / k + 8;
       const far = Math.hypot(half, Math.max(-top, low));
       const MX = 0;
       const MY = -56;
@@ -278,7 +279,7 @@ const first: BuddyModule = {
             h.burst('spark', 30, 0, -90, 260, 170, 6, 1.4, 0, 90);
           }],
         ],
-        draw(h, t) {
+        draw: framed(s, { from: 3.7, to: 5.1, zoom: 1.28, tall: 134, dx: -4 }, (h, t) => {
           const was = ctx.globalAlpha;
           const here = easeInOut(span(t, 0, 0.3));
           ctx.globalAlpha = was * here;
@@ -304,7 +305,7 @@ const first: BuddyModule = {
             ctx.save();
             ctx.translate(MX, MY + 4);
             ctx.rotate(-0.24);
-            const g = (0.12 + 1.02 * open + 0.1 * Math.min(1, call)) * Math.max(1, half / 100);
+            const g = (0.12 + 1.02 * open + 0.1 * Math.min(1, call)) * clamp(half / 100, 1, 1.45);
             ctx.scale(g * 1.12, g * 0.62);
             h.pic('buddy/firstspark_xgalaxy', 0, 0, -t * 0.42 - 4 * open, 1, 1, Math.min(1, open * 2) * 0.95);
             ctx.restore();
@@ -454,7 +455,7 @@ const first: BuddyModule = {
           h.buddy(act, 0, y, cheer > 0 ? 'cheer' : 'idle', 'idle', cheer > 0 ? cheer : 1, t, 0.94);
           ctx.restore();
           if (fire > 0 && t < LIGHT + 0.6) h.shine(0, -92, 60 * (1 - span(t, LIGHT, LIGHT + 0.6)), 0.8, 0);
-        },
+        }),
       });
     },
   },

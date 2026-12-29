@@ -4,7 +4,7 @@ import { acting, clamp, easeInOut, easeOutBack, easeOutCubic, jolt, play, span, 
 import { breath, FOLDED, habit, hold, smooth, type BuddyModule } from '../cast/_kit';
 import { partsOf } from '../cast/_kitNew';
 import type { Ctx } from '../../render/fxMath';
-import { row, size, type Row } from './_showA';
+import { framed, row, size, type Row } from './_showA';
 import type { BuddySkin } from './types';
 
 /** What closes the claw into one point. */
@@ -108,9 +108,10 @@ const diver: BuddyModule = {
     build(s) {
       const { ctx } = s;
       const k = Math.min(s.w / 184, (s.h * 0.94) / 178);
-      const half = s.w / 2 / k;
-      const top = -(s.h * 0.5 + 72 * k) / k;
-      const low = (s.h * 0.5 - 72 * k) / k;
+      // a little more than the screen: the scene may shake
+      const half = s.w / 2 / k + 8;
+      const top = -(s.h * 0.5 + 72 * k) / k - 8;
+      const low = (s.h * 0.5 - 72 * k) / k + 8;
       const sea = ctx.createLinearGradient(0, top, 0, 10);
       sea.addColorStop(0, '#0B4A78');
       sea.addColorStop(0.45, '#062A52');
@@ -195,7 +196,7 @@ const diver: BuddyModule = {
             h.burst('spark', 22, 0, -76, 170, 110, 6, 1.1, 3, 90);
           }],
         ],
-        draw(h, t) {
+        draw: framed(s, { from: 3.9, to: 5.0, zoom: 1.28, tall: 132, dx: -20 }, (h, t) => {
           const was = ctx.globalAlpha;
           const here = easeInOut(span(t, 0, 0.35));
           const day = easeInOut(span(t, CALL - 0.1, CALL + 0.7));
@@ -346,7 +347,7 @@ const diver: BuddyModule = {
             ctx.fillRect(-half, top, half * 2, low - top);
             ctx.globalAlpha = was;
           }
-        },
+        }),
       });
     },
   },
