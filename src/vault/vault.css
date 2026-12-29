@@ -197,7 +197,7 @@
 .vd-room img { position: absolute; max-width: none; }
 /* 700 x 536.5 and 400 x 420 units, where the leaf has 200; their middles lie 8 below and 30 above the axis */
 .vd-back { left: calc(var(--cx) - var(--D) * 1.75); top: calc(var(--cy) - var(--D) * 1.301); width: calc(var(--D) * 3.5); animation: vd-drift 17s ease-in-out infinite alternate; }
-.vd-front { left: calc(var(--cx) - var(--D)); top: calc(var(--cy) - var(--D) * 1.2); width: calc(var(--D) * 2); animation: vd-drift 17s ease-in-out infinite alternate-reverse; }
+.vd-frontwall { left: calc(var(--cx) - var(--D)); top: calc(var(--cy) - var(--D) * 1.2); width: calc(var(--D) * 2); animation: vd-drift 17s ease-in-out infinite alternate-reverse; }
 @keyframes vd-drift { from { transform: translateX(-1.1%); } to { transform: translateX(1.1%); } }
 .vd { position: absolute; left: var(--cx); top: var(--cy); width: var(--D); height: var(--D); margin: calc(var(--D) / -2) 0 0 calc(var(--D) / -2); }
 .vd > * { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
