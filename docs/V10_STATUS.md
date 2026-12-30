@@ -6,7 +6,11 @@ Read this first when picking the work up. The rules for working beside other cha
 ## In short
 - Version 10, a general update made in one hour on 29 December 2026 (22:55 to 23:51 UTC), on `claude/focused-lamport-p8itqt`, by one leading chat and fifteen helpers.
   The helpers pushed to `claude/v10-*` or, where their session allowed only that, to their old `claude/v9-*` branch. All of it is merged here.
-  It was merged into the shared branch on 29 December 2026 on the person's word, with version 9. It is **not** on the game link yet.
+  It was merged into the shared branch on 29 December 2026 on the person's word, with version 9. It is on the game link since 30 December 2026, 01:06 UTC.
+- **On the game link since 30 December 2026, 01:06 UTC:** the build of `c4475dc`, updated by account A in one step (161 files sent, 7 old Vault pictures removed).
+  All 478 files were compared with the build by checksum; the player's save was untouched, and a real version 8 save opened in this build with nothing lost.
+  Before it: type check clean, 1246 of 1246 unit tests, 463 of 471 browser tests with `LAYOUT_FULL=1`, and the bench, Hammers, Skins and Vault looked at
+  in WebKitGTK. The person was told of the eight failures and chose to update all the same; they are the first entry under "Open". The link held `5c7a771` (version 8) before.
 - A private test copy with separate progress exists on the account that built it. It is not the game link.
 - Prices, pay, odds, keys and the pace of the game are as in version 9. Old saves load unchanged; nothing new in the save.
 - Design and the teams: `docs/DESIGN_V10.md`.
@@ -58,6 +62,14 @@ Read this first when picking the work up. The rules for working beside other cha
   100 of 114 at the usual sizes with no failure.
 
 ## Open, for the next round
+- **Eight browser tests fail on `c4475dc`** (full run of 471, `LAYOUT_FULL=1`, 30 December 2026). Mend the game, not the tests:
+  - `overlap.spec.ts:279` at 844x390, places 1, 5 and 8: "Perfect!" or "Jackpot!" stands over the start of "Streak x1.1" for about half a second
+    (`src/render/fxGrade.ts`; seen in pictures too).
+  - `overlap.spec.ts:50` at 390x844 and 430x932: `.rs-still-part` is cut at the left on the Goals page, in Goals and in Titans (`src/ui/rewards.css`).
+  - `overlap.spec.ts:151` at 844x390: `.rs-ring` is cut at the left of the "granted" reward (`src/ui/rewards.css`).
+  - `scroll.spec.ts:113`, early player at 390x745: the Goals list on its side is 329 px long, then 328.
+  - `buddies.spec.ts:217`: 95.32 where less than 95.11 is allowed after the Buddies page closes (as under "Tests").
+  "Sixty strikes" passed in this run.
 - **Reduced motion on the bench**: a crack still plays the whole swing, the shards, the streaks of light, and on a golden rock a dark frame and then a
   bright flare (`src/render/renderer.ts`). Older than version 10, but it should go.
 - **Reduced motion in the Vault**: an opening may start with about 0.2 s of a large bright disc where the door will be (see the commit log for whether it was fixed).

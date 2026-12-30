@@ -4,6 +4,7 @@ Read this first when picking the work up in a new session. It is kept current at
 The rules for working beside other chats are in `CLAUDE.md`; preferences and handoffs are in `docs/HANDOFF.md`.
 
 ## Safe points
+- **The game link today:** version 10, commit `c4475dc`, since 30 December 2026, 01:06 UTC. See `docs/V10_STATUS.md`; what follows is older.
 - **Last tested version:** merge commit `e2a7433`, 26 December 2026, which holds `work/lockfile-sync` and `work/crystals-scroll`.
   `npm ci`, the type check, 598 unit tests and the build (498 files) passed. Browser tests: 44 of 44 in a trial merge of the same
   files, then 43 of 44 after the push. The version before it is `0cee8e3`.

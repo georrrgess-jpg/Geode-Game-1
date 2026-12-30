@@ -5,7 +5,7 @@ Read this first when picking the work up. The rules for working beside other cha
 
 ## In short
 - Version 9, "the beautiful update", was built on 29 December 2026 on `claude/focused-lamport-p8itqt` by one leading chat and sixteen helpers
-  on branches `claude/v9-*`. All of them are merged there. It was merged into the shared branch together with version 10 on 29 December 2026. It is **not** on the game link yet.
+  on branches `claude/v9-*`. All of them are merged there. It was merged into the shared branch together with version 10 on 29 December 2026. It is on the game link since 30 December 2026, 01:06 UTC.
 - A private test copy with separate progress exists on the account that built it. It is not the game link.
 - Tests: every browser test ran on `beb94d5` with `LAYOUT_FULL=1` for the layout files: 468 of 470 passed. The two others named the bare back wall of the Vault and of
   the hammer room, which are wider than their frame on purpose; the walls now count as scenery like the front wall and the curtains (`tests/e2e/fit.ts`), and both pass.
