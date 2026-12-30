@@ -1,7 +1,7 @@
 # claude/laughing-ramanujan-sbiq91
-- Status: done, on the game link
-- Chat: account A, the game link's updater
-- Claimed: 2026-12-29 23:58 UTC. Last update: 2026-12-30 01:09 UTC
-- Goal: test the shared branch (`c4475dc`, versions 9 and 10) in full and put it on the game link, as the person asked.
-- Files: `docs/V7_STATUS.md`, `docs/V8_STATUS.md`, `docs/V9_STATUS.md`, `docs/V10_STATUS.md`, `docs/HANDOFF.md` (only what they say about the link)
-- Touches prices, saves, build or the game link: the game link
+- Status: active
+- Chat: account A, the eight open faults of version 10
+- Claimed: 2026-12-30 01:07 UTC. Last update: 2026-12-30 01:07 UTC
+- Goal: mend the eight failures named first under "Open" in `docs/V10_STATUS.md`. The person agreed that this touches files of account C's finished version 10 claim.
+- Files: `src/render/fxGrade.ts`, `src/ui/rewards.css`, the Goals page and the Buddies page (small edits), `docs/V10_STATUS.md`
+- Touches prices, saves, build or the game link: no
