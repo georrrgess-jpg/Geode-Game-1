@@ -62,7 +62,10 @@ Read this first when picking the work up. The rules for working beside other cha
   100 of 114 at the usual sizes with no failure.
 
 ## Open, for the next round
-- **Eight browser tests fail on `c4475dc`** (full run of 471, `LAYOUT_FULL=1`, 30 December 2026). Mend the game, not the tests:
+- **Mended in `5824fb0`: the eight browser tests that failed on `c4475dc`** (full run of 471, `LAYOUT_FULL=1`, 30 December 2026). No test was changed.
+  On `5824fb0`: types clean, 1246 of 1246 unit tests, 478 files, 470 of 471 browser tests, the eight among them. The one failure is new:
+  `shelf.spec.ts:294` saw the closing page move 2.5 px where more than 10 is asked, with three parts of the suite running at once. Alone it passed
+  6 of 6, and so did the build of `c4475dc`: it samples frames, and a busy machine drops them. Not on the game link yet. What the eight were:
   - `overlap.spec.ts:279` at 844x390, places 1, 5 and 8: "Perfect!" or "Jackpot!" stands over the start of "Streak x1.1" for about half a second
     (`src/render/fxGrade.ts`; seen in pictures too).
   - `overlap.spec.ts:50` at 390x844 and 430x932: `.rs-still-part` is cut at the left on the Goals page, in Goals and in Titans (`src/ui/rewards.css`).
