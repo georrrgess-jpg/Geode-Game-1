@@ -78,7 +78,9 @@ export const buddiesSheet: SheetFactory = (ctx) => {
     const before = giveBack;
     shown = id;
     // a look around the grid should not leave everybody in a phone's memory
-    giveBack = id ? [borrow(`buddy/${id}_`, 8), borrow('wardrobe/set_', 8)] : [];
+    // (with the picture of his old form, which stands in for him until his own has come)
+    const form = OLD_FORMS.findIndex((f) => f.id === chosen);
+    giveBack = id ? [`buddy/${id}_`, 'wardrobe/set_', ...(form < 0 ? [] : [`buddy/${form}-`])].map((g) => borrow(g, 8)) : [];
     for (const back of before) back();
     if (!id) return;
     void partsReady(chosen, looked()?.id ?? null);

@@ -63,7 +63,9 @@
 .rs.is-lit .rs-ring { animation: rs-ring 0.6s ease-out both; }
 .is-honour .rs-beam { display: none; }
 @keyframes rs-beam { 0% { opacity: 1; transform: scale(0.15, 0.1); } 16% { opacity: 1; transform: scale(1.25, 1.05); } 42% { opacity: 0.75; transform: scale(0.8, 1); } 100% { opacity: 0; transform: scale(0.35, 1); } }
-@keyframes rs-ring { 0% { opacity: 1; transform: scale(0.35); } 100% { opacity: 0; transform: scale(1.7); } }
+@keyframes rs-ring { 0% { opacity: 1; transform: scale(0.35); } 100% { opacity: 0; transform: scale(var(--ring, 1.7)); } }
+/* on its side the chest stands close to the left edge, and the ring is not to be cut by it */
+@media (orientation: landscape) { .rs-ring { --ring: 1.2; } }
 /* light through the seam of a chest that wants to open */
 .rs-seam { position: absolute; left: 14%; top: 61.5%; width: 72%; height: 9%; pointer-events: none; border-radius: 50%; opacity: 0; background: radial-gradient(closest-side, #fff 0 12%, rgba(255, 236, 160, 0.95) 34%, rgba(255, 178, 50, 0.5) 62%, transparent); }
 
@@ -129,7 +131,8 @@
 /* a small still of it, for a dish: its layers fill six tenths of their picture */
 .rs-still { position: relative; display: block; width: 100%; height: 100%; }
 .rs-still > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.rs-still > .rs-still-part { inset: -26% -26% -26% -24%; width: 150%; height: 150%; }
+/* (nothing is painted in the outer 13 to 17 hundredths of a layer: cut off, that air cannot run into the edge of a page as the chest knocks) */
+.rs-still > .rs-still-part { inset: -26% -26% -26% -24%; width: 150%; height: 150%; clip-path: inset(12% 12% 6% 12%); }
 
 /* ---------- a parcel ---------- */
 .rs-tap { position: absolute; left: calc(var(--u) * -115); bottom: calc(var(--u) * -46); width: calc(var(--u) * 230); height: calc(var(--u) * 230); padding: 0; border: 0; background: none; cursor: pointer; }

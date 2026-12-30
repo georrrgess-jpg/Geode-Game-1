@@ -117,6 +117,19 @@ export class GradeWord {
     return { x: right - (img.width * s) / dpr / 2, s };
   }
 
+  /**
+   * The middle of the line under the rock. On a phone on its side the word stands in the same row: the line then
+   * begins where the word ends, and stays there when the word has gone.
+   */
+  private lineAt(stage: Stage, band: { x: number; y: number; maxWidth: number }, row: number, dpr: number): number {
+    if (this.grade === null || this.grade === 'GOOD') return stage.geode.x;
+    const img = wordOf(this.word, dpr);
+    const { x, s } = this.place(img, stage, band, dpr);
+    const k = s / dpr;
+    if (Math.abs(row - band.y) > (img.height * k + SUB_H) / 2) return stage.geode.x;
+    return x + (img.width * k) / 2 + 4 + this.box.w / 2;
+  }
+
   /** The band of news is taken. */
   get up(): boolean {
     return this.grade !== null && this.grade !== 'GOOD' && this.age < LIFE;
@@ -165,7 +178,7 @@ export class GradeWord {
       if (this.written !== this.sub) this.writeSub(dpr);
       ctx.save();
       ctx.globalAlpha *= clamp(age / 0.08, 0, 1) * clamp((this.subLife - age) / 0.1, 0, 1);
-      this.label.draw(ctx, stage.geode.x, row);
+      this.label.draw(ctx, this.lineAt(stage, band, row, dpr), row);
       ctx.restore();
     }
     if (age >= LIFE) return;
@@ -218,7 +231,7 @@ export class GradeWord {
   /** What is written on the stage now, for the list of words. */
   list(out: WordBox[], stage: Stage, band: { x: number; y: number; maxWidth: number }, row: number | null): void {
     if (!this.grade) return;
-    if (this.sub && row !== null && this.age < this.subLife) out.push({ text: this.sub, x: stage.geode.x - this.box.w / 2, y: row - SUB_H / 2, w: this.box.w, h: SUB_H });
+    if (this.sub && row !== null && this.age < this.subLife) out.push({ text: this.sub, x: this.lineAt(stage, band, row, this.dpr || 1) - this.box.w / 2, y: row - SUB_H / 2, w: this.box.w, h: SUB_H });
     if (!this.up || this.grade === 'GOOD') return;
     const dpr = this.dpr || 1;
     const img = wordOf(this.word, dpr);
